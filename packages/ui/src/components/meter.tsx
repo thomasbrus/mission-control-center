@@ -1,4 +1,4 @@
-import * as React from "react"
+import type * as React from "react"
 import {
   Meter as MeterRoot,
   MeterIndicator as MeterIndicatorPrimitive,
@@ -38,7 +38,10 @@ function MeterValue({
 }: React.ComponentProps<typeof MeterValuePrimitive>) {
   return (
     <MeterValuePrimitive
-      className={cn("font-mono text-xs tabular-nums text-foreground", className)}
+      className={cn(
+        "font-mono text-xs text-foreground tabular-nums",
+        className
+      )}
       {...props}
     />
   )

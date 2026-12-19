@@ -1,4 +1,4 @@
-import * as React from "react"
+import type * as React from "react"
 import { Separator as SeparatorPrimitive } from "@ui-sdk/react/separator"
 import { cn } from "cn"
 

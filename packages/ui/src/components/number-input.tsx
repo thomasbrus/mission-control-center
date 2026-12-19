@@ -1,4 +1,4 @@
-import * as React from "react"
+import type * as React from "react"
 import {
   NumberInput as NumberInputRoot,
   NumberInputControl as NumberInputControlPrimitive,
@@ -45,7 +45,7 @@ function NumberInputControl({
   return (
     <NumberInputControlPrimitive
       className={cn(
-        "w-full min-w-0 bg-transparent px-2 text-center font-mono text-xs font-medium tabular-nums text-foreground outline-none placeholder:text-muted-foreground",
+        "w-full min-w-0 bg-transparent px-2 text-center font-mono text-xs font-medium text-foreground tabular-nums outline-none placeholder:text-muted-foreground",
         className
       )}
       {...props}

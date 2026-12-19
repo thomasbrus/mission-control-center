@@ -1,4 +1,4 @@
-import * as React from "react"
+import type * as React from "react"
 import { cn } from "cn"
 
 function Card({ className, ...props }: React.ComponentProps<"div">) {
@@ -28,7 +28,10 @@ function CardTitle({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="card-title"
-      className={cn("text-base leading-none font-semibold tracking-tight", className)}
+      className={cn(
+        "text-base leading-none font-semibold tracking-tight",
+        className
+      )}
       {...props}
     />
   )
@@ -64,11 +67,4 @@ function CardFooter({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
-export {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-}
+export { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }

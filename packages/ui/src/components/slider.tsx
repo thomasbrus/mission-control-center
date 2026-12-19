@@ -11,11 +11,10 @@ import { cn } from "cn"
 
 type SliderRootProps = React.ComponentProps<typeof SliderRoot>
 
-interface SliderProps
-  extends Omit<
-    SliderRootProps,
-    "value" | "defaultValue" | "onValueChange" | "onValueCommit"
-  > {
+interface SliderProps extends Omit<
+  SliderRootProps,
+  "value" | "defaultValue" | "onValueChange" | "onValueCommit"
+> {
   value?: number[]
   defaultValue?: number[]
   onValueChange?: (value: number[]) => void
@@ -31,7 +30,10 @@ function clamp(val: number, min: number, max: number) {
   return Math.min(max, Math.max(min, val))
 }
 
-function toArray(val: number | number[] | undefined, fallback: number[]): number[] {
+function toArray(
+  val: number | number[] | undefined,
+  fallback: number[]
+): number[] {
   if (Array.isArray(val)) return val
   if (typeof val === "number") return [val]
   return fallback
@@ -58,16 +60,15 @@ function Slider({
     createSliderController<number | number[]>()
   )
   const activeController = controller ?? internalController
-  const [uncontrolledValue, setUncontrolledValue] = React.useState<number[]>(() =>
-    toArray(defaultValue, [min])
+  const [uncontrolledValue, setUncontrolledValue] = React.useState<number[]>(
+    () => toArray(defaultValue, [min])
   )
   const startValueRef = React.useRef<number[] | null>(null)
 
   const currentValues = value ?? uncontrolledValue
   const thumbCount = currentValues.length
 
-  const hasOrigin =
-    origin !== undefined && thumbCount === 1 && max > min
+  const hasOrigin = origin !== undefined && thumbCount === 1 && max > min
   const range = max - min
   const originPercent = hasOrigin
     ? ((clamp(origin, min, max) - min) / range) * 100
@@ -78,7 +79,10 @@ function Slider({
   const fillStart = Math.min(originPercent, valuePercent)
   const fillSize = Math.abs(valuePercent - originPercent)
 
-  const handleValueChange: SliderRootProps["onValueChange"] = (next, details) => {
+  const handleValueChange: SliderRootProps["onValueChange"] = (
+    next,
+    details
+  ) => {
     const nextArray = toArray(next, [min])
     if (
       sticky &&
@@ -189,17 +193,14 @@ function Slider({
             }
             className={cn(
               variant === "fader"
-                ? "tactile-cap flex h-6 w-5 shrink-0 items-center justify-center rounded-sm border border-border bg-card ring-ring/40 transition-[color,box-shadow] select-none hover:border-primary/70 has-[:focus-visible]:ring-2 has-[:focus-visible]:outline-hidden focus-visible:ring-2 focus-visible:outline-hidden data-[dragging]:border-primary data-[dragging]:ring-2 disabled:pointer-events-none disabled:opacity-50 dark:bg-secondary"
-                : "block size-4 shrink-0 rounded-full border border-primary bg-white shadow-xs ring-ring/40 transition-[color,box-shadow] select-none hover:ring-2 has-[:focus-visible]:ring-2 has-[:focus-visible]:outline-hidden focus-visible:ring-2 focus-visible:outline-hidden data-[dragging]:ring-2 disabled:pointer-events-none disabled:opacity-50",
+                ? "tactile-cap flex h-6 w-5 shrink-0 items-center justify-center rounded-sm border border-border bg-card ring-ring/40 transition-[color,box-shadow] select-none hover:border-primary/70 focus-visible:ring-2 focus-visible:outline-hidden disabled:pointer-events-none disabled:opacity-50 has-[:focus-visible]:ring-2 has-[:focus-visible]:outline-hidden data-[dragging]:border-primary data-[dragging]:ring-2 dark:bg-secondary"
+                : "block size-4 shrink-0 rounded-full border border-primary bg-white shadow-xs ring-ring/40 transition-[color,box-shadow] select-none hover:ring-2 focus-visible:ring-2 focus-visible:outline-hidden disabled:pointer-events-none disabled:opacity-50 has-[:focus-visible]:ring-2 has-[:focus-visible]:outline-hidden data-[dragging]:ring-2",
               sticky &&
                 "not-data-[dragging]:transition-[inset-inline-start,left,bottom,color,box-shadow] not-data-[dragging]:duration-150 not-data-[dragging]:ease-out"
             )}
           >
             {variant === "fader" && (
-              <span
-                aria-hidden="true"
-                className="flex items-center gap-0.5"
-              >
+              <span aria-hidden="true" className="flex items-center gap-0.5">
                 <span className="h-3 w-px rounded-full bg-foreground/35" />
                 <span className="h-3.5 w-0.5 rounded-full bg-primary" />
                 <span className="h-3 w-px rounded-full bg-foreground/35" />
