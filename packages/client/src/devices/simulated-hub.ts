@@ -79,6 +79,8 @@ interface SimMotor {
   stalled: boolean
   activeSeq: number
   remainingAngle: number
+  trackTargetAngle: number | null
+  stallMode: boolean
 }
 
 const textEncoder = new TextEncoder()
@@ -177,6 +179,8 @@ export function createSimulatedTransport(
           stalled: false,
           activeSeq: 0,
           remainingAngle: 0,
+          trackTargetAngle: null,
+          stallMode: false,
         }
       : null
   )
@@ -197,11 +201,16 @@ export function createSimulatedTransport(
 
   const preemptMotor = (transport: MockTransport, idx: number) => {
     const m = motors[idx]
-    if (m && m.activeSeq !== 0) {
-      const prevSeq = m.activeSeq
-      m.activeSeq = 0
-      m.remainingAngle = 0
-      emitAck(transport, prevSeq, ACK_STATUS.CANCELLED)
+    if (m) {
+      m.trackTargetAngle = null
+      m.stallMode = false
+      m.stalled = false
+      if (m.activeSeq !== 0) {
+        const prevSeq = m.activeSeq
+        m.activeSeq = 0
+        m.remainingAngle = 0
+        emitAck(transport, prevSeq, ACK_STATUS.CANCELLED)
+      }
     }
   }
 
@@ -342,6 +351,10 @@ export function createSimulatedTransport(
             m.remainingAngle = 0
             m.speed = 0
             m.targetSpeed = 0
+            if (m.stallMode) {
+              m.stalled = true
+              m.stallMode = false
+            }
             const doneSeq = m.activeSeq
             m.activeSeq = 0
             emitAck(transport, doneSeq, ACK_STATUS.DONE)
@@ -349,6 +362,17 @@ export function createSimulatedTransport(
             m.angle += step
             m.remainingAngle -= step
             m.speed = Math.sign(m.remainingAngle) * Math.abs(m.targetSpeed)
+          }
+        } else if (m.trackTargetAngle !== null) {
+          const diff = m.trackTargetAngle - m.angle
+          const maxStep = 900 * dtSec
+          if (Math.abs(diff) <= 0.5) {
+            m.angle = m.trackTargetAngle
+            m.speed = 0
+          } else {
+            const step = Math.sign(diff) * Math.min(Math.abs(diff), maxStep)
+            m.angle += step
+            m.speed = step / dtSec
           }
         } else {
           m.speed += (m.targetSpeed - m.speed) * 0.45
@@ -634,6 +658,53 @@ export function createSimulatedTransport(
                   break
                 }
                 m.angle = angle
+                emitAck(t, frame.seq, ACK_STATUS.ACK)
+                break
+              }
+              case HOST_OPCODE.MOTOR_TRACK_TARGET: {
+                const portIdx = view.getUint8(0)
+                const targetAngle = view.getInt32(1, true)
+                const m = motors[portIdx]
+                if (!m) {
+                  emitAck(t, frame.seq, ACK_STATUS.ERR, 2)
+                  break
+                }
+                preemptMotor(t, portIdx)
+                m.trackTargetAngle = targetAngle
+                emitAck(t, frame.seq, ACK_STATUS.ACK)
+                break
+              }
+              case HOST_OPCODE.MOTOR_RUN_TARGET: {
+                const portIdx = view.getUint8(0)
+                const speed = view.getInt16(1, true)
+                const targetAngle = view.getInt32(3, true)
+                const m = motors[portIdx]
+                if (!m) {
+                  emitAck(t, frame.seq, ACK_STATUS.ERR, 2)
+                  break
+                }
+                preemptMotor(t, portIdx)
+                m.activeSeq = frame.seq
+                m.targetSpeed = Math.max(100, Math.abs(speed))
+                m.remainingAngle = targetAngle - m.angle
+                emitAck(t, frame.seq, ACK_STATUS.ACK)
+                break
+              }
+              case HOST_OPCODE.MOTOR_RUN_UNTIL_STALLED: {
+                const portIdx = view.getUint8(0)
+                const speed = view.getInt16(1, true)
+                const m = motors[portIdx]
+                if (!m) {
+                  emitAck(t, frame.seq, ACK_STATUS.ERR, 2)
+                  break
+                }
+                preemptMotor(t, portIdx)
+                m.activeSeq = frame.seq
+                m.stallMode = true
+                m.targetSpeed = Math.max(100, Math.abs(speed))
+                // Simulate a physical end-stop at +/-90 degrees from zero
+                const virtualStop = speed >= 0 ? 90 : -90
+                m.remainingAngle = virtualStop - m.angle
                 emitAck(t, frame.seq, ACK_STATUS.ACK)
                 break
               }

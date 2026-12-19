@@ -227,6 +227,47 @@ export function encodeMotorResetAnglePayload(
   return new Uint8Array(buf)
 }
 
+export function encodeMotorTrackTargetPayload(
+  portIndex: number,
+  targetAngle: number
+): Uint8Array {
+  const buf = new ArrayBuffer(5)
+  const view = new DataView(buf)
+  view.setUint8(0, portIndex & 0xff)
+  view.setInt32(1, clampInt32(targetAngle), true)
+  return new Uint8Array(buf)
+}
+
+export function encodeMotorRunTargetPayload(
+  portIndex: number,
+  speed: number,
+  targetAngle: number,
+  thenMode: StopModeName = "hold"
+): Uint8Array {
+  const buf = new ArrayBuffer(8)
+  const view = new DataView(buf)
+  view.setUint8(0, portIndex & 0xff)
+  view.setInt16(1, clampInt16(speed), true)
+  view.setInt32(3, clampInt32(targetAngle), true)
+  view.setUint8(7, STOP_MODE[thenMode])
+  return new Uint8Array(buf)
+}
+
+export function encodeMotorRunUntilStalledPayload(
+  portIndex: number,
+  speed: number,
+  thenMode: StopModeName = "coast",
+  dutyLimit = 0
+): Uint8Array {
+  const buf = new ArrayBuffer(5)
+  const view = new DataView(buf)
+  view.setUint8(0, portIndex & 0xff)
+  view.setInt16(1, clampInt16(speed), true)
+  view.setUint8(3, STOP_MODE[thenMode])
+  view.setUint8(4, Math.max(0, Math.min(100, Math.round(dutyLimit))))
+  return new Uint8Array(buf)
+}
+
 function clampInt16(value: number): number {
   return Math.max(-32768, Math.min(32767, Math.round(value)))
 }

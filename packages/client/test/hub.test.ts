@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { describe, expect, it } from "vitest"
 import {
+  ACK_STATUS,
   HubCommandCancelledError,
   PYBRICKS_COMMAND,
   PYBRICKS_EVENT,
@@ -279,6 +280,30 @@ describe("connectHub end-to-end", () => {
       onFlashProgress: (progress) => restartPhases.push(progress.phase),
     })
     expect(restartPhases).toEqual(["checking", "ready"])
+
+    await hub.disconnect()
+  })
+
+  it("supports motor trackTarget, runTarget, and runUntilStalled on simulated hub", async () => {
+    const transport = createSimulatedTransport({
+      requireFlash: false,
+      writeLatencyMs: 1,
+    })
+    const hub = await connectHub({ transport, watchdogTimeoutMs: 1000 })
+    const motor = hub.motor("A")
+
+    const targetAck = await motor.runTarget(900, 60, "hold")
+    expect(targetAck.status).toBe(ACK_STATUS.DONE)
+    expect(Math.abs(motor.angle - 60)).toBeLessThanOrEqual(5)
+
+    const trackAck = await motor.trackTarget(-30, { delivery: "queued" })
+    expect(trackAck.status).toBe(ACK_STATUS.ACK)
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    expect(Math.abs(motor.angle - -30)).toBeLessThanOrEqual(5)
+
+    const stallAck = await motor.runUntilStalled(600, "coast", 50)
+    expect(stallAck.status).toBe(ACK_STATUS.DONE)
+    expect(motor.angle).toBeGreaterThanOrEqual(80)
 
     await hub.disconnect()
   })

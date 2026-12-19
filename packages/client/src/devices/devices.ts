@@ -5,7 +5,10 @@ import {
   encodeMotorResetAnglePayload,
   encodeMotorRunAnglePayload,
   encodeMotorRunPayload,
+  encodeMotorRunTargetPayload,
+  encodeMotorRunUntilStalledPayload,
   encodeMotorStopPayload,
+  encodeMotorTrackTargetPayload,
   type AckPacket,
 } from "../protocol/codec"
 import {
@@ -208,6 +211,72 @@ export class Motor {
       this.resourceKey,
       HOST_OPCODE.MOTOR_RESET_ANGLE,
       payload
+    )
+  }
+
+  trackTarget(targetAngle: number): void
+  trackTarget(
+    targetAngle: number,
+    options: { delivery: "queued" }
+  ): Promise<AckPacket>
+  trackTarget(
+    targetAngle: number,
+    options?: { delivery?: "coalesce" }
+  ): void
+  trackTarget(
+    targetAngle: number,
+    options?: DeliveryOptions
+  ): void | Promise<AckPacket> {
+    const payload = encodeMotorTrackTargetPayload(this.portIndex, targetAngle)
+    if (options?.delivery === "queued") {
+      return this.scheduler.enqueue(
+        this.resourceKey,
+        HOST_OPCODE.MOTOR_TRACK_TARGET,
+        payload
+      )
+    }
+    this.scheduler.coalesce(
+      this.resourceKey,
+      HOST_OPCODE.MOTOR_TRACK_TARGET,
+      payload
+    )
+  }
+
+  runTarget(
+    speed: number,
+    targetAngle: number,
+    then: StopModeName = "hold"
+  ): Promise<AckPacket> {
+    const payload = encodeMotorRunTargetPayload(
+      this.portIndex,
+      speed,
+      targetAngle,
+      then
+    )
+    return this.scheduler.enqueue(
+      this.resourceKey,
+      HOST_OPCODE.MOTOR_RUN_TARGET,
+      payload,
+      { expectDone: true }
+    )
+  }
+
+  runUntilStalled(
+    speed: number,
+    then: StopModeName = "coast",
+    dutyLimit = 0
+  ): Promise<AckPacket> {
+    const payload = encodeMotorRunUntilStalledPayload(
+      this.portIndex,
+      speed,
+      then,
+      dutyLimit
+    )
+    return this.scheduler.enqueue(
+      this.resourceKey,
+      HOST_OPCODE.MOTOR_RUN_UNTIL_STALLED,
+      payload,
+      { expectDone: true }
     )
   }
 }

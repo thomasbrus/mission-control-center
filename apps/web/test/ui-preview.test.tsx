@@ -89,17 +89,18 @@ it("keeps each hub's status button gradients and colors independent", async () =
   expect(schematics[1]).toContain('stop-color="rgb(0 255 0)"')
 })
 
-it("labels the gamepad mapping preview without enabling device controls", async () => {
+it("renders the gamepad panel with controller wake-up prompt, mode toggle, and no storage jargon", async () => {
   await connectSimulatedHub(false)
   const { hubs } = getHubRegistrySnapshot()
   const markup = renderToStaticMarkup(
-    <GamepadPanel devices={collectHubDevices(hubs)} />
+    <GamepadPanel hubs={hubs} devices={collectHubDevices(hubs)} />
   )
 
-  expect(markup).toContain("does not connect a gamepad or control devices")
-  expect(markup).toContain('aria-label="Gamepad control 1"')
-  expect(markup).toContain('aria-label="Motor or sensor 1"')
-  expect(markup).toContain("Mappings are temporary")
+  expect(markup).toContain("Press any button on your controller")
+  expect(markup).toContain('aria-label="Gamepad mode"')
+  expect(markup).toContain("Add control")
+  expect(markup).not.toContain("IndexedDB")
+  expect(markup).not.toContain("In-memory")
 })
 
 it("connects icon buttons to descriptive tooltips", async () => {

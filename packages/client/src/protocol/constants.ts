@@ -11,6 +11,9 @@ export const HOST_OPCODE = {
   MOTOR_STOP: 0x32,
   MOTOR_RUN_ANGLE: 0x33,
   MOTOR_RESET_ANGLE: 0x34,
+  MOTOR_TRACK_TARGET: 0x35,
+  MOTOR_RUN_TARGET: 0x36,
+  MOTOR_RUN_UNTIL_STALLED: 0x37,
 } as const
 
 export type HostOpcode = (typeof HOST_OPCODE)[keyof typeof HOST_OPCODE]

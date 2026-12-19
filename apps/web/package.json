@@ -15,6 +15,7 @@
   "dependencies": {
     "@tailwindcss/vite": "^4",
     "@tanstack/charts": "^1.5.1",
+    "@tanstack/react-db": "^1.0.0-rc.1.10",
     "@tanstack/react-devtools": "latest",
     "@tanstack/react-router": "latest",
     "@tanstack/react-router-devtools": "latest",

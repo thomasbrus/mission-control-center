@@ -142,7 +142,7 @@ it.each([
   ["/hubs", "Demo Technic Hub"],
   ["/motors-sensors", "All Motors &amp; Sensors"],
   ["/console", "Demo Technic Hub Console"],
-  ["/gamepad", "Mappings are temporary"],
+  ["/gamepad", "Press any button on your controller"],
 ])(
   "renders the %s route and marks its sidebar link active",
   async (path, content) => {

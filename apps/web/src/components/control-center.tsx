@@ -1,4 +1,3 @@
-import { createContext, useContext, useEffect, useRef, useState } from "react"
 import { Link, Outlet, useLocation, useRouter } from "@tanstack/react-router"
 import {
   Alert,
@@ -18,6 +17,7 @@ import {
   SlidersHorizontalIcon,
   TerminalIcon,
 } from "lucide-react"
+import { createContext, useContext, useEffect, useRef, useState } from "react"
 
 import {
   MotorsSection,
@@ -25,8 +25,8 @@ import {
   collectHubDevices,
   findDeviceCategoryByAnchorId,
 } from "../components/device-grids"
-import { HeaderActions } from "../components/header-actions"
 import { GamepadPanel } from "../components/gamepad-panel"
+import { HeaderActions } from "../components/header-actions"
 import { HubCard } from "../components/hub-card"
 import { HubConsolePanel } from "../components/hub-console-panel"
 import { useHubRegistry } from "../lib/hub-registry"
@@ -137,22 +137,6 @@ export function ControlCenterPage() {
             </Link>
 
             <Link
-              to="/console"
-              activeOptions={{ exact: true }}
-              activeProps={{ className: "bg-secondary text-foreground" }}
-              inactiveProps={{
-                className:
-                  "text-muted-foreground hover:bg-secondary/50 hover:text-foreground",
-              }}
-              className="flex shrink-0 items-center justify-between gap-3 rounded-md px-2.5 py-2 text-sm font-medium transition-colors"
-            >
-              <span className="flex items-center gap-2">
-                <TerminalIcon className="size-4" />
-                Console
-              </span>
-            </Link>
-
-            <Link
               to="/gamepad"
               activeOptions={{ exact: true }}
               activeProps={{ className: "bg-secondary text-foreground" }}
@@ -166,7 +150,22 @@ export function ControlCenterPage() {
                 <Gamepad2Icon className="size-4" />
                 Gamepad
               </span>
-              <Badge variant="secondary">Preview</Badge>
+            </Link>
+
+            <Link
+              to="/console"
+              activeOptions={{ exact: true }}
+              activeProps={{ className: "bg-secondary text-foreground" }}
+              inactiveProps={{
+                className:
+                  "text-muted-foreground hover:bg-secondary/50 hover:text-foreground",
+              }}
+              className="flex shrink-0 items-center justify-between gap-3 rounded-md px-2.5 py-2 text-sm font-medium transition-colors"
+            >
+              <span className="flex items-center gap-2">
+                <TerminalIcon className="size-4" />
+                Console
+              </span>
             </Link>
           </nav>
         )}
@@ -333,6 +332,6 @@ export function ConsolePage() {
 }
 
 export function GamepadPage() {
-  const { allDevices } = useWorkspace()
-  return <GamepadPanel devices={allDevices} />
+  const { hubs, allDevices } = useWorkspace()
+  return <GamepadPanel hubs={hubs} devices={allDevices} />
 }

@@ -27,6 +27,9 @@ OP_MOTOR_DC = 0x31
 OP_MOTOR_STOP = 0x32
 OP_MOTOR_RUN_ANGLE = 0x33
 OP_MOTOR_RESET_ANGLE = 0x34
+OP_MOTOR_TRACK_TARGET = 0x35
+OP_MOTOR_RUN_TARGET = 0x36
+OP_MOTOR_RUN_UNTIL_STALLED = 0x37
 
 PKT_HELLO = 0x01
 PKT_ACK = 0x02
@@ -408,6 +411,7 @@ def main():
     hub, hub_type, ports = _init_hub()
     devices, device_types = _probe_ports(ports)
     active_seq = [0] * len(ports)
+    stall_tasks = [None] * len(ports)
 
     # Boot manifest & initial static/slow telemetry
     send_hello(hub_type, device_types)
@@ -431,6 +435,7 @@ def main():
         prev = active_seq[port_idx]
         if prev != 0:
             active_seq[port_idx] = 0
+            stall_tasks[port_idx] = None
             send_ack(prev, STATUS_CANCELLED, 0)
 
     def ensure_device(port_idx, require_motor):
@@ -599,6 +604,60 @@ def main():
             send_ack(seq, STATUS_ACK, 0)
             return
 
+        if opcode == OP_MOTOR_TRACK_TARGET:
+            if len(payload) < 5:
+                send_ack(seq, STATUS_ERR, 1)
+                return
+            port_idx, target_angle = ustruct.unpack("<Bi", payload)
+            if port_idx >= len(devices):
+                send_ack(seq, STATUS_ERR, 2)
+                return
+            preempt_port(port_idx)
+            if not invoke_device(port_idx, True, lambda d: d.track_target(target_angle)):
+                send_ack(seq, STATUS_ERR, 2)
+                return
+            send_ack(seq, STATUS_ACK, 0)
+            return
+
+        if opcode == OP_MOTOR_RUN_TARGET:
+            if len(payload) < 8:
+                send_ack(seq, STATUS_ERR, 1)
+                return
+            port_idx, speed, target_angle, then_mode = ustruct.unpack("<BhiB", payload)
+            if port_idx >= len(devices):
+                send_ack(seq, STATUS_ERR, 2)
+                return
+            preempt_port(port_idx)
+            then_stop = STOP_MODES[then_mode] if then_mode < 3 else Stop.HOLD
+            if not invoke_device(
+                port_idx,
+                True,
+                lambda d: d.run_target(speed, target_angle, then=then_stop, wait=False),
+            ):
+                send_ack(seq, STATUS_ERR, 2)
+                return
+            active_seq[port_idx] = seq
+            send_ack(seq, STATUS_ACK, 0)
+            return
+
+        if opcode == OP_MOTOR_RUN_UNTIL_STALLED:
+            if len(payload) < 5:
+                send_ack(seq, STATUS_ERR, 1)
+                return
+            port_idx, speed, then_mode, _duty_limit = ustruct.unpack("<BhBB", payload)
+            if port_idx >= len(devices):
+                send_ack(seq, STATUS_ERR, 2)
+                return
+            preempt_port(port_idx)
+            if not invoke_device(port_idx, True, lambda d: d.run(speed)):
+                send_ack(seq, STATUS_ERR, 2)
+                return
+            now_ms = watch.time()
+            active_seq[port_idx] = seq
+            stall_tasks[port_idx] = (then_mode, now_ms + 150, now_ms + 4000)
+            send_ack(seq, STATUS_ACK, 0)
+            return
+
         send_ack(seq, STATUS_ERR, 3)
 
     while True:
@@ -634,10 +693,24 @@ def main():
 
         now = watch.time()
 
-        # 3. Check active motor run_angle completions
+        # 3. Check active motor run_angle / run_target / run_until_stalled completions
         for idx, seq in enumerate(active_seq):
             if seq != 0 and device_types[idx] == DEV_MOTOR:
-                if devices[idx].done():
+                st = stall_tasks[idx]
+                if st is not None:
+                    then_mode, ready_ms, timeout_ms = st
+                    dev = devices[idx]
+                    if now >= timeout_ms or (now >= ready_ms and dev.stalled()):
+                        stall_tasks[idx] = None
+                        active_seq[idx] = 0
+                        if then_mode == 0:
+                            dev.stop()
+                        elif then_mode == 2:
+                            dev.hold()
+                        else:
+                            dev.brake()
+                        send_ack(seq, STATUS_DONE, 0)
+                elif devices[idx].done():
                     active_seq[idx] = 0
                     send_ack(seq, STATUS_DONE, 0)
 

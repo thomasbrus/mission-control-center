@@ -26,6 +26,7 @@
 ## Contextual Copy
 
 - Write UI copy with its surrounding context in mind. Avoid spelling out information that is already clear from a control's placement or nearby interface, such as adding "All" to actions in the all-hubs controls.
+- Communicate what matters to the user rather than implementation details — avoid exposing internal storage engines (such as IndexedDB), protocol opcodes, or low-level method names in the UI. Only mention persistence or technical behavior when it helps the user make a decision (e.g., noting that something is stored locally on this device), and leave it out altogether when it isn't needed.
 
 ## Pybricks Terminology
 
