@@ -12,6 +12,8 @@ export interface HubRegistryState {
   readonly hub: Hub | null
   readonly snapshot: HubSnapshot | null
   readonly connecting: boolean
+  readonly programBusy: boolean
+  readonly isSimulated: boolean
   readonly flashProgress: FlashProgress | null
   readonly error: string | null
 }
@@ -20,13 +22,20 @@ const INITIAL_STATE: HubRegistryState = {
   hub: null,
   snapshot: null,
   connecting: false,
+  programBusy: false,
+  isSimulated: false,
   flashProgress: null,
   error: null,
 }
 
 let state: HubRegistryState = INITIAL_STATE
 let unsubscribeHub: (() => void) | null = null
+let simulatedForceN: number | null = null
 const listeners = new Set<() => void>()
+
+export function setSimulatedForce(newtons: number | null): void {
+  simulatedForceN = newtons
+}
 
 function emit(next: HubRegistryState): void {
   state = next
@@ -68,6 +77,8 @@ async function connectWithTransport(
     hub: null,
     snapshot: null,
     connecting: true,
+    programBusy: false,
+    isSimulated: mode === "simulated",
     flashProgress: null,
     error: null,
   })
@@ -79,6 +90,7 @@ async function connectWithTransport(
         : createSimulatedTransport({
             requireFlash,
             writeLatencyMs: 6,
+            forceSource: () => simulatedForceN,
           })
 
     const hub = await connectHub({
@@ -104,6 +116,8 @@ async function connectWithTransport(
       hub,
       snapshot: hub.snapshot,
       connecting: false,
+      programBusy: false,
+      isSimulated: mode === "simulated",
       flashProgress: null,
       error: null,
     })
@@ -113,6 +127,8 @@ async function connectWithTransport(
       hub: null,
       snapshot: null,
       connecting: false,
+      programBusy: false,
+      isSimulated: false,
       flashProgress: null,
       error: message,
     })
@@ -125,6 +141,40 @@ export function connectRealHub(): Promise<void> {
 
 export function connectSimulatedHub(requireFlash = true): Promise<void> {
   return connectWithTransport("simulated", requireFlash)
+}
+
+export async function stopActiveProgram(): Promise<void> {
+  const currentHub = state.hub
+  if (!currentHub || state.programBusy) {
+    return
+  }
+  emit({ ...state, programBusy: true, error: null })
+  try {
+    await currentHub.stopProgram()
+    emit({ ...state, programBusy: false })
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err)
+    emit({ ...state, programBusy: false, error: message })
+  }
+}
+
+export async function startActiveProgram(): Promise<void> {
+  const currentHub = state.hub
+  if (!currentHub || state.programBusy) {
+    return
+  }
+  emit({ ...state, programBusy: true, flashProgress: null, error: null })
+  try {
+    await currentHub.startProgram({
+      onFlashProgress: (progress) => {
+        emit({ ...state, flashProgress: progress })
+      },
+    })
+    emit({ ...state, programBusy: false, flashProgress: null })
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err)
+    emit({ ...state, programBusy: false, flashProgress: null, error: message })
+  }
 }
 
 export async function disconnectActiveHub(): Promise<void> {
@@ -141,4 +191,12 @@ export async function disconnectActiveHub(): Promise<void> {
     }
   }
   emit(INITIAL_STATE)
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("pagehide", () => {
+    if (state.hub && state.snapshot?.connectionState === "connected") {
+      void disconnectActiveHub()
+    }
+  })
 }

@@ -1,12 +1,14 @@
+import { useState } from "react"
+import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
+import { Card, CardContent, CardHeader, CardTitle } from "@workspace/ui/components/card"
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@workspace/ui/components/card"
-import { TerminalIcon, Trash2Icon } from "lucide-react"
+  Collapsible,
+  CollapsiblePanel,
+  CollapsibleTrigger,
+} from "@workspace/ui/components/collapsible"
+import { cn } from "@workspace/ui/lib/utils"
+import { ChevronDownIcon, TerminalIcon, Trash2Icon } from "lucide-react"
 
 interface StdoutViewerProps {
   lines: readonly string[]
@@ -14,38 +16,51 @@ interface StdoutViewerProps {
 }
 
 export function StdoutViewer({ lines, onClear }: StdoutViewerProps) {
-  return (
-    <Card>
-      <CardHeader>
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex flex-col gap-1">
-            <CardTitle className="flex items-center gap-2">
-              <TerminalIcon className="size-4" />
-              Hub stdout
-            </CardTitle>
-            <CardDescription>
-              Raw MicroPython print logs and tracebacks
-            </CardDescription>
-          </div>
-          <Button
-            variant="outline"
-            size="xs"
-            disabled={lines.length === 0}
-            onClick={onClear}
-          >
-            <Trash2Icon data-icon="inline-start" />
-            Clear
-          </Button>
-        </div>
-      </CardHeader>
+  const [open, setOpen] = useState(true)
 
-      <CardContent>
-        <pre className="max-h-56 min-h-28 overflow-auto rounded-xl border border-border bg-muted/50 p-3 font-mono text-xs leading-relaxed text-foreground">
-          {lines.length === 0
-            ? "No stdout output yet."
-            : lines.join("\n")}
-        </pre>
-      </CardContent>
+  return (
+    <Card className="py-3">
+      <Collapsible open={open} onOpenChange={setOpen}>
+        <CardHeader className="py-0">
+          <div className="flex items-center justify-between gap-2">
+            <CollapsibleTrigger className="flex flex-1 items-center gap-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <ChevronDownIcon
+                className={cn(
+                  "size-4 text-muted-foreground transition-transform duration-150",
+                  !open && "-rotate-90"
+                )}
+              />
+              <CardTitle className="flex items-center gap-2 text-sm">
+                <TerminalIcon className="size-4 text-muted-foreground" />
+                Hub Console
+              </CardTitle>
+              <Badge variant="secondary" className="font-mono text-[10px]">
+                {lines.length} {lines.length === 1 ? "line" : "lines"}
+              </Badge>
+            </CollapsibleTrigger>
+
+            <Button
+              variant="outline"
+              size="xs"
+              disabled={lines.length === 0}
+              onClick={onClear}
+            >
+              <Trash2Icon data-icon="inline-start" />
+              Clear
+            </Button>
+          </div>
+        </CardHeader>
+
+        <CollapsiblePanel>
+          <CardContent className="pt-3">
+            <pre className="instrument-screen max-h-56 min-h-24 overflow-auto rounded-xl p-3 font-mono text-xs leading-relaxed text-emerald-300/95">
+              {lines.length === 0
+                ? "// Waiting for MicroPython stdout…"
+                : lines.join("\n")}
+            </pre>
+          </CardContent>
+        </CollapsiblePanel>
+      </Collapsible>
     </Card>
   )
 }
