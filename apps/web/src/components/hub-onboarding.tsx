@@ -309,12 +309,6 @@ export function HubOnboarding({
               "border-primary/50 bg-linear-to-b from-primary/[0.07] via-transparent to-transparent ring-1 ring-primary/20 dark:from-primary/15"
           )}
         >
-          {webBluetoothSupported && (
-            <div
-              aria-hidden="true"
-              className="absolute inset-x-0 top-0 h-1 bg-primary"
-            />
-          )}
           <div className="flex flex-col gap-4">
             <CardHeader>
               <div className="flex items-center justify-between gap-2">
