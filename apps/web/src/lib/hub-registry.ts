@@ -104,14 +104,45 @@ const INITIAL_STATE: HubRegistryState = {
   error: null,
 }
 
-let state: HubRegistryState = INITIAL_STATE
-let nextColorIndex = 0
-let nextSimSequence = 0
-const hubUnsubscribers = new Map<string, () => void>()
-const intentionalDisconnects = new Set<string>()
-const simulatedForceByHub = new Map<string, number | null>()
-const simulatedUltrasonicByHub = new Map<string, number | null>()
-const listeners = new Set<() => void>()
+interface HubRegistryStore {
+  state: HubRegistryState
+  nextColorIndex: number
+  nextSimSequence: number
+  readonly hubUnsubscribers: Map<string, () => void>
+  readonly intentionalDisconnects: Set<string>
+  readonly simulatedForceByHub: Map<string, number | null>
+  readonly simulatedUltrasonicByHub: Map<string, number | null>
+  readonly listeners: Set<() => void>
+}
+
+function createHubRegistryStore(): HubRegistryStore {
+  return {
+    state: INITIAL_STATE,
+    nextColorIndex: 0,
+    nextSimSequence: 0,
+    hubUnsubscribers: new Map(),
+    intentionalDisconnects: new Set(),
+    simulatedForceByHub: new Map(),
+    simulatedUltrasonicByHub: new Map(),
+    listeners: new Set(),
+  }
+}
+
+// Shared across hot updates of this module, so connected hubs (and the
+// subscriptions closed over by older module versions) survive edits in dev.
+const previousRegistry = import.meta.hot?.data.registry as
+  HubRegistryStore | undefined
+const registry = previousRegistry ?? createHubRegistryStore()
+if (import.meta.hot) {
+  import.meta.hot.data.registry = registry
+}
+const {
+  hubUnsubscribers,
+  intentionalDisconnects,
+  simulatedForceByHub,
+  simulatedUltrasonicByHub,
+  listeners,
+} = registry
 
 function loadStoredAliases(): Record<string, string> {
   if (typeof window === "undefined") {
@@ -164,8 +195,9 @@ function pickHubColor(existingHubs: readonly HubEntry[]): string {
       return color
     }
   }
-  const color = HUB_ACCENT_COLORS[nextColorIndex % HUB_ACCENT_COLORS.length]!
-  nextColorIndex += 1
+  const color =
+    HUB_ACCENT_COLORS[registry.nextColorIndex % HUB_ACCENT_COLORS.length]!
+  registry.nextColorIndex += 1
   return color
 }
 
@@ -181,7 +213,7 @@ export function setSimulatedUltrasonicMm(
 }
 
 function emit(next: HubRegistryState): void {
-  state = next
+  registry.state = next
   for (const listener of listeners) {
     listener()
   }
@@ -191,14 +223,14 @@ function updateHubEntry(
   id: string,
   updater: (entry: HubEntry) => HubEntry
 ): void {
-  const index = state.hubs.findIndex((entry) => entry.id === id)
-  const current = state.hubs[index]
+  const index = registry.state.hubs.findIndex((entry) => entry.id === id)
+  const current = registry.state.hubs[index]
   if (current === undefined) {
     return
   }
-  const nextHubs = state.hubs.slice()
+  const nextHubs = registry.state.hubs.slice()
   nextHubs[index] = updater(current)
-  emit({ ...state, hubs: nextHubs })
+  emit({ ...registry.state, hubs: nextHubs })
 }
 
 function subscribe(listener: () => void): () => void {
@@ -209,7 +241,7 @@ function subscribe(listener: () => void): () => void {
 }
 
 function getSnapshot(): HubRegistryState {
-  return state
+  return registry.state
 }
 
 function getServerSnapshot(): HubRegistryState {
@@ -217,7 +249,7 @@ function getServerSnapshot(): HubRegistryState {
 }
 
 export function getHubRegistrySnapshot(): HubRegistryState {
-  return state
+  return registry.state
 }
 
 export function useHubRegistry(): HubRegistryState {
@@ -225,8 +257,8 @@ export function useHubRegistry(): HubRegistryState {
 }
 
 export function clearHubRegistryError(): void {
-  if (state.error !== null) {
-    emit({ ...state, error: null })
+  if (registry.state.error !== null) {
+    emit({ ...registry.state, error: null })
   }
 }
 
@@ -235,12 +267,12 @@ async function connectWithTransport(
   requireFlash = false,
   replaceEntryId?: string
 ): Promise<void> {
-  if (state.connecting) {
+  if (registry.state.connecting) {
     return
   }
 
   emit({
-    ...state,
+    ...registry.state,
     connecting: true,
     connectingMode: mode,
     flashProgress: null,
@@ -254,7 +286,9 @@ async function connectWithTransport(
     if (mode === "bluetooth") {
       transport = webBluetoothTransport({
         onDeviceSelected: (deviceId) => {
-          const existing = state.hubs.find((entry) => entry.id === deviceId)
+          const existing = registry.state.hubs.find(
+            (entry) => entry.id === deviceId
+          )
           if (existing && existing.snapshot.connectionState === "connected") {
             throw new Error(
               m.hub_already_connected_error({ name: existing.displayName })
@@ -264,10 +298,12 @@ async function connectWithTransport(
       })
       hubId = ""
     } else {
-      const existingSimCount = state.hubs.filter((e) => e.isSimulated).length
+      const existingSimCount = registry.state.hubs.filter(
+        (e) => e.isSimulated
+      ).length
       const preset =
         DEMO_HUB_PRESETS[existingSimCount % DEMO_HUB_PRESETS.length]!
-      const simIndex = nextSimSequence++
+      const simIndex = registry.nextSimSequence++
       hubId = replaceEntryId ?? `sim-${simIndex}`
       const presetName =
         existingSimCount >= DEMO_HUB_PRESETS.length
@@ -292,7 +328,7 @@ async function connectWithTransport(
       watchdogTimeoutMs: 500,
       onFlashProgress: (progress) => {
         emit({
-          ...state,
+          ...registry.state,
           flashProgress: progress,
         })
       },
@@ -307,15 +343,16 @@ async function connectWithTransport(
     }
 
     if (mode === "bluetooth") {
-      hubId = transport.deviceId || `ble-${Date.now()}-${nextSimSequence++}`
+      hubId =
+        transport.deviceId || `ble-${Date.now()}-${registry.nextSimSequence++}`
     }
 
-    const existingIndex = state.hubs.findIndex(
+    const existingIndex = registry.state.hubs.findIndex(
       (entry) =>
         entry.id === hubId || (replaceEntryId && entry.id === replaceEntryId)
     )
     const previousEntry =
-      existingIndex !== -1 ? state.hubs[existingIndex] : undefined
+      existingIndex !== -1 ? registry.state.hubs[existingIndex] : undefined
 
     const prevUnsub = hubUnsubscribers.get(hubId)
     if (prevUnsub) {
@@ -325,7 +362,7 @@ async function connectWithTransport(
 
     const storedAliases = loadStoredAliases()
     const alias = previousEntry?.alias ?? storedAliases[hubId] ?? null
-    const color = previousEntry?.color ?? pickHubColor(state.hubs)
+    const color = previousEntry?.color ?? pickHubColor(registry.state.hubs)
 
     const unsubscribe = hub.subscribe((snapshot) => {
       if (snapshot.connectionState === "disconnected") {
@@ -344,6 +381,7 @@ async function connectWithTransport(
           programBusy: false,
           flashProgress: null,
         }))
+        clearHubsIfAllDisconnected()
         return
       }
 
@@ -368,7 +406,7 @@ async function connectWithTransport(
       error: null,
     }
 
-    const nextHubs = state.hubs.slice()
+    const nextHubs = registry.state.hubs.slice()
     if (existingIndex !== -1) {
       nextHubs[existingIndex] = newEntry
     } else {
@@ -385,7 +423,7 @@ async function connectWithTransport(
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
     emit({
-      ...state,
+      ...registry.state,
       connecting: false,
       connectingMode: null,
       flashProgress: null,
@@ -403,7 +441,7 @@ export function connectSimulatedHub(requireFlash = false): Promise<void> {
 }
 
 export function reconnectHub(id: string): Promise<void> {
-  const entry = state.hubs.find((h) => h.id === id)
+  const entry = registry.state.hubs.find((h) => h.id === id)
   if (!entry) {
     return Promise.resolve()
   }
@@ -425,7 +463,7 @@ export function renameHub(id: string, rawAlias: string): void {
 }
 
 export async function stopHubProgram(id: string): Promise<void> {
-  const entry = state.hubs.find((h) => h.id === id)
+  const entry = registry.state.hubs.find((h) => h.id === id)
   if (
     !entry ||
     entry.programBusy ||
@@ -452,7 +490,7 @@ export async function stopHubProgram(id: string): Promise<void> {
 }
 
 export async function startHubProgram(id: string): Promise<void> {
-  const entry = state.hubs.find((h) => h.id === id)
+  const entry = registry.state.hubs.find((h) => h.id === id)
   if (
     !entry ||
     entry.programBusy ||
@@ -492,7 +530,7 @@ export async function startHubProgram(id: string): Promise<void> {
 }
 
 export async function disconnectHub(id: string): Promise<void> {
-  const entry = state.hubs.find((h) => h.id === id)
+  const entry = registry.state.hubs.find((h) => h.id === id)
   const unsub = hubUnsubscribers.get(id)
   if (unsub) {
     unsub()
@@ -513,9 +551,10 @@ export async function disconnectHub(id: string): Promise<void> {
   }
 
   emit({
-    ...state,
-    hubs: state.hubs.filter((h) => h.id !== id),
+    ...registry.state,
+    hubs: registry.state.hubs.filter((h) => h.id !== id),
   })
+  clearHubsIfAllDisconnected()
 }
 
 export function dismissHub(id: string): void {
@@ -527,13 +566,33 @@ export function dismissHub(id: string): void {
   simulatedForceByHub.delete(id)
   simulatedUltrasonicByHub.delete(id)
   emit({
-    ...state,
-    hubs: state.hubs.filter((h) => h.id !== id),
+    ...registry.state,
+    hubs: registry.state.hubs.filter((h) => h.id !== id),
   })
+  clearHubsIfAllDisconnected()
+}
+
+/** Drops lost hubs once none remain connected, so routing falls back to setup. */
+function clearHubsIfAllDisconnected(): void {
+  if (
+    registry.state.hubs.length === 0 ||
+    registry.state.hubs.some(
+      (h) => h.snapshot.connectionState !== "disconnected"
+    )
+  ) {
+    return
+  }
+  for (const { id } of registry.state.hubs) {
+    hubUnsubscribers.get(id)?.()
+    hubUnsubscribers.delete(id)
+    simulatedForceByHub.delete(id)
+    simulatedUltrasonicByHub.delete(id)
+  }
+  emit({ ...registry.state, hubs: [] })
 }
 
 export async function stopAllPrograms(): Promise<void> {
-  const targets = state.hubs.filter(
+  const targets = registry.state.hubs.filter(
     (h) =>
       h.snapshot.connectionState === "connected" && h.snapshot.programRunning
   )
@@ -541,15 +600,29 @@ export async function stopAllPrograms(): Promise<void> {
 }
 
 export async function startAllPrograms(): Promise<void> {
-  const targets = state.hubs.filter(
+  const targets = registry.state.hubs.filter(
     (h) =>
       h.snapshot.connectionState === "connected" && !h.snapshot.programRunning
   )
   await Promise.all(targets.map((h) => startHubProgram(h.id)))
 }
 
+export async function shutdownAllHubs(): Promise<void> {
+  const targets = registry.state.hubs.filter(
+    (h) =>
+      h.snapshot.connectionState === "connected" && h.snapshot.programRunning
+  )
+  await Promise.all(
+    targets.map((h) =>
+      h.hub.shutdown().catch(() => {
+        // Hub disconnects during shutdown
+      })
+    )
+  )
+}
+
 export async function disconnectAllHubs(): Promise<void> {
-  const ids = state.hubs.map((h) => h.id)
+  const ids = registry.state.hubs.map((h) => h.id)
   await Promise.all(ids.map((id) => disconnectHub(id)))
 }
 
@@ -561,14 +634,14 @@ export function resetHubRegistryForTests(): void {
   intentionalDisconnects.clear()
   simulatedForceByHub.clear()
   simulatedUltrasonicByHub.clear()
-  nextColorIndex = 0
-  nextSimSequence = 0
+  registry.nextColorIndex = 0
+  registry.nextSimSequence = 0
   emit(INITIAL_STATE)
 }
 
-if (typeof window !== "undefined") {
+if (typeof window !== "undefined" && !previousRegistry) {
   window.addEventListener("pagehide", () => {
-    const connected = state.hubs.some(
+    const connected = registry.state.hubs.some(
       (h) => h.snapshot.connectionState === "connected"
     )
     if (connected) {

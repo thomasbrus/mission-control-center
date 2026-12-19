@@ -16,6 +16,7 @@ import {
   Loader2Icon,
   MoonIcon,
   PlayIcon,
+  PowerIcon,
   SquareIcon,
   SunIcon,
   UnplugIcon,
@@ -25,11 +26,61 @@ import {
   connectRealHub,
   connectSimulatedHub,
   disconnectAllHubs,
+  shutdownAllHubs,
   startAllPrograms,
   stopAllPrograms,
   type HubEntry,
 } from "../lib/hub-registry"
 import { m } from "../paraglide/messages"
+
+function StopSplitButton({ disabled }: { disabled: boolean }) {
+  return (
+    <div className="inline-flex">
+      <Button
+        variant="destructive"
+        size="sm"
+        className="rounded-r-none"
+        disabled={disabled}
+        onClick={() => void stopAllPrograms()}
+      >
+        <SquareIcon data-icon="inline-start" />
+        {m.common_stop()}
+      </Button>
+      <Menu
+        onAction={(value) => {
+          if (value === "shutdown") void shutdownAllHubs()
+        }}
+      >
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <MenuTrigger
+                render={
+                  <Button
+                    variant="destructive"
+                    size="icon-sm"
+                    className="-ml-px rounded-l-none"
+                  />
+                }
+                disabled={disabled}
+              />
+            }
+            aria-label={m.header_more_stop_options_aria()}
+          >
+            <ChevronDownIcon />
+          </TooltipTrigger>
+          <TooltipContent>{m.common_more_options()}</TooltipContent>
+        </Tooltip>
+        <MenuContent side="bottom" align="end">
+          <MenuItem value="shutdown" className="text-destructive">
+            <PowerIcon />
+            {m.hub_shut_down()}
+          </MenuItem>
+        </MenuContent>
+      </Menu>
+    </div>
+  )
+}
 
 interface HeaderActionsProps {
   hubs: readonly HubEntry[]
@@ -142,17 +193,7 @@ export function HeaderActions({
             </Button>
           )}
 
-          {anyRunning && (
-            <Button
-              variant="destructive"
-              size="sm"
-              disabled={anyBusy}
-              onClick={() => void stopAllPrograms()}
-            >
-              <SquareIcon data-icon="inline-start" />
-              {m.common_stop()}
-            </Button>
-          )}
+          {anyRunning && <StopSplitButton disabled={anyBusy} />}
         </>
       )}
     </div>

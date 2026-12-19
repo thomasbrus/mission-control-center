@@ -101,4 +101,26 @@ describe("multi-hub registry", () => {
     expect(afterDismiss).toHaveLength(1)
     expect(afterDismiss[0]!.id).toBe(second!.id)
   })
+
+  it("clears all hubs once every hub has lost its connection", async () => {
+    await connectSimulatedHub(false)
+    await connectSimulatedHub(false)
+
+    const [first, second] = getHubRegistrySnapshot().hubs
+    await first!.hub.disconnect()
+    expect(getHubRegistrySnapshot().hubs).toHaveLength(2)
+
+    await second!.hub.disconnect()
+    expect(getHubRegistrySnapshot().hubs).toHaveLength(0)
+  })
+
+  it("clears lost hubs when the last connected hub is disconnected", async () => {
+    await connectSimulatedHub(false)
+    await connectSimulatedHub(false)
+
+    const [first, second] = getHubRegistrySnapshot().hubs
+    await first!.hub.disconnect()
+    await disconnectHub(second!.id)
+    expect(getHubRegistrySnapshot().hubs).toHaveLength(0)
+  })
 })

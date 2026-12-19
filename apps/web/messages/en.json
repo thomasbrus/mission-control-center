@@ -46,6 +46,7 @@
   "header_add_demo_hub": "Add Demo Hub",
   "header_start_all": "Start All",
   "header_start_program": "Start Program",
+  "header_more_stop_options_aria": "More stop options",
 
   "onboarding_section_connecting_aria": "Connecting to hub",
   "onboarding_section_connect_aria": "Connect a hub",
@@ -115,7 +116,7 @@
   "hub_save_name_button": "Save name",
   "hub_error_title": "Hub error",
   "hub_connection_lost_title": "Connection lost",
-  "hub_connection_lost_description": "This hub disconnected over Bluetooth. Other connected hubs continue running normally.",
+  "hub_connection_lost_description": "Turn the hub on and add it again, or dismiss it.",
   "hub_program_stopped_title": "Program stopped",
   "hub_program_stopped_description": "The hub is still connected over Bluetooth, but the program is stopped. Start it to resume controls.",
   "hub_watchdog_title": "Motors auto-stopped",
