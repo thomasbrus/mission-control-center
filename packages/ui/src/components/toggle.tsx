@@ -1,0 +1,36 @@
+import * as React from "react"
+import {
+  Toggle as ToggleRoot,
+  ToggleGroup as ToggleGroupRoot,
+  ToggleIcon,
+} from "@ui-sdk/react/toggle"
+import { cn } from "cn"
+
+function Toggle({
+  className,
+  ...props
+}: React.ComponentProps<typeof ToggleRoot>) {
+  return (
+    <ToggleRoot
+      className={cn(
+        "inline-flex items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground transition-all outline-none select-none hover:bg-muted focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 data-pressed:border-primary/60 data-pressed:bg-primary/12 data-pressed:text-primary disabled:pointer-events-none disabled:opacity-50",
+        className
+      )}
+      {...props}
+    />
+  )
+}
+
+function ToggleGroup<T extends string = string>({
+  className,
+  ...props
+}: React.ComponentProps<typeof ToggleGroupRoot<T>>) {
+  return (
+    <ToggleGroupRoot
+      className={cn("inline-flex items-center gap-1", className)}
+      {...props}
+    />
+  )
+}
+
+export { Toggle, ToggleGroup, ToggleIcon }
