@@ -3,10 +3,10 @@ import ustruct
 import uselect
 from usys import stdin, stdout
 from pybricks.parameters import Color, Port, Stop
-import pybricks.pupdevices as _pup
 from pybricks.pupdevices import DCMotor, Motor
 from pybricks.tools import StopWatch, wait
 
+_pup = __import__("pybricks.pupdevices", None, None, ("*",))
 ForceSensor = getattr(_pup, "ForceSensor", None)
 ColorSensor = getattr(_pup, "ColorSensor", None)
 UltrasonicSensor = getattr(_pup, "UltrasonicSensor", None)
