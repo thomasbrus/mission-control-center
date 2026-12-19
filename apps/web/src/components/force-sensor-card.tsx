@@ -20,7 +20,6 @@ import { Slider } from "@workspace/ui/components/slider"
 import { cn } from "@workspace/ui/lib/utils"
 import { RotateCcwIcon } from "lucide-react"
 
-import { getDeviceCardClassName } from "../lib/device-anchor"
 import { setSimulatedForce } from "../lib/hub-registry"
 import type { ForceSample } from "../lib/telemetry-history"
 import { HubBadge, type HubBadgeInfo } from "./hub-badge"
@@ -29,7 +28,6 @@ import { ForceTelemetryChart } from "./telemetry-chart"
 
 interface ForceSensorCardProps {
   id?: string
-  highlighted?: boolean
   hubId: string
   sensor: ForceSensorSnapshot
   samples: readonly ForceSample[]
@@ -42,7 +40,6 @@ interface ForceSensorCardProps {
 
 export function ForceSensorCard({
   id,
-  highlighted = false,
   hubId,
   sensor,
   samples,
@@ -78,8 +75,7 @@ export function ForceSensorCard({
     <Card
       id={id}
       tabIndex={id ? -1 : undefined}
-      data-highlighted={highlighted ? "true" : undefined}
-      className={getDeviceCardClassName(highlighted)}
+      className="scroll-mt-6 focus:outline-none"
     >
       <CardHeader>
         <div className="flex items-center justify-between gap-2">

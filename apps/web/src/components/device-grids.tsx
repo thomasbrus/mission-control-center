@@ -1,5 +1,6 @@
 import { PORT_NAMES } from "@workspace/client"
 
+import { getDeviceAnchorId } from "../lib/device-anchor"
 import type { HubEntry } from "../lib/hub-registry"
 import {
   EMPTY_TELEMETRY_HISTORY,
@@ -145,6 +146,36 @@ export function collectHubDevices(
   }
 }
 
+export function findDeviceCategoryByAnchorId(
+  devices: CollectedDevices,
+  anchorId: string
+): "motor" | "sensor" | null {
+  if (!anchorId) {
+    return null
+  }
+  if (
+    devices.motors.some(
+      ({ entry, port }) => getDeviceAnchorId(entry.id, port) === anchorId
+    )
+  ) {
+    return "motor"
+  }
+  const sensors = [
+    ...devices.forceSensors,
+    ...devices.colorSensors,
+    ...devices.ultrasonicSensors,
+    ...devices.colorDistanceSensors,
+  ]
+  if (
+    sensors.some(
+      ({ entry, port }) => getDeviceAnchorId(entry.id, port) === anchorId
+    )
+  ) {
+    return "sensor"
+  }
+  return null
+}
+
 interface SensorsSectionProps {
   devices: CollectedDevices
   histories: Readonly<Record<string, TelemetryHistory>>
@@ -179,6 +210,7 @@ export function SensorsSection({
           return (
             <ForceSensorCard
               key={`${entry.id}-force-${port}`}
+              id={getDeviceAnchorId(entry.id, port)}
               hubId={entry.id}
               sensor={sensor}
               samples={history.forceSensors[port] ?? []}
@@ -195,6 +227,7 @@ export function SensorsSection({
           return (
             <ColorSensorCard
               key={`${entry.id}-color-${port}`}
+              id={getDeviceAnchorId(entry.id, port)}
               sensor={sensor}
               samples={history.colorSensors[port] ?? []}
               disabled={disabled}
@@ -208,6 +241,7 @@ export function SensorsSection({
             return (
               <UltrasonicSensorCard
                 key={`${entry.id}-ultrasonic-${port}`}
+                id={getDeviceAnchorId(entry.id, port)}
                 hubId={entry.id}
                 sensor={sensor}
                 samples={history.ultrasonicSensors[port] ?? []}
@@ -225,6 +259,7 @@ export function SensorsSection({
             return (
               <ColorDistanceSensorCard
                 key={`${entry.id}-color-dist-${port}`}
+                id={getDeviceAnchorId(entry.id, port)}
                 sensor={sensor}
                 samples={history.colorDistanceSensors[port] ?? []}
                 disabled={disabled}
@@ -266,6 +301,7 @@ export function MotorsSection({
           return (
             <MotorCard
               key={`${entry.id}-motor-${port}`}
+              id={getDeviceAnchorId(entry.id, port)}
               motor={motor}
               state={state}
               samples={history.motors[port] ?? []}

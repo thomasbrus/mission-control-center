@@ -44,7 +44,6 @@ import {
 import { cn } from "@workspace/ui/lib/utils"
 import { PlayIcon, RotateCcwIcon, SquareIcon } from "lucide-react"
 
-import { getDeviceCardClassName } from "../lib/device-anchor"
 import { normalizeDisplaySpeed } from "../lib/motor-display"
 import type { MotorSample } from "../lib/telemetry-history"
 import { HubBadge, type HubBadgeInfo } from "./hub-badge"
@@ -53,7 +52,6 @@ import { MotorTelemetryChart } from "./telemetry-chart"
 
 interface MotorCardProps {
   id?: string
-  highlighted?: boolean
   motor: Motor
   state: MotorSnapshot
   samples: readonly MotorSample[]
@@ -63,7 +61,6 @@ interface MotorCardProps {
 
 export function MotorCard({
   id,
-  highlighted = false,
   motor,
   state,
   samples,
@@ -141,8 +138,7 @@ export function MotorCard({
     <Card
       id={id}
       tabIndex={id ? -1 : undefined}
-      data-highlighted={highlighted ? "true" : undefined}
-      className={getDeviceCardClassName(highlighted)}
+      className="scroll-mt-6 focus:outline-none"
     >
       <CardHeader>
         <div className="flex items-center justify-between gap-2">

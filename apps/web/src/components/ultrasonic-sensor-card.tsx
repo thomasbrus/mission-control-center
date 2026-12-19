@@ -19,7 +19,6 @@ import {
 import { Slider } from "@workspace/ui/components/slider"
 import { RotateCcwIcon } from "lucide-react"
 
-import { getDeviceCardClassName } from "../lib/device-anchor"
 import { setSimulatedUltrasonicMm } from "../lib/hub-registry"
 import type { UltrasonicSample } from "../lib/telemetry-history"
 import { HubBadge, type HubBadgeInfo } from "./hub-badge"
@@ -28,7 +27,6 @@ import { DistanceTelemetryChart } from "./telemetry-chart"
 
 interface UltrasonicSensorCardProps {
   id?: string
-  highlighted?: boolean
   hubId: string
   sensor: UltrasonicSensorSnapshot
   samples: readonly UltrasonicSample[]
@@ -40,7 +38,6 @@ interface UltrasonicSensorCardProps {
 
 export function UltrasonicSensorCard({
   id,
-  highlighted = false,
   hubId,
   sensor,
   samples,
@@ -69,8 +66,7 @@ export function UltrasonicSensorCard({
     <Card
       id={id}
       tabIndex={id ? -1 : undefined}
-      data-highlighted={highlighted ? "true" : undefined}
-      className={getDeviceCardClassName(highlighted)}
+      className="scroll-mt-6 focus:outline-none"
     >
       <CardHeader>
         <div className="flex items-center justify-between gap-2">

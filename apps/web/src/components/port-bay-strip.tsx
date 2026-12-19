@@ -1,10 +1,13 @@
+import { Link, useRouter } from "@tanstack/react-router"
 import {
   DEVICE_TYPE,
   PORT_NAMES,
   type HubSnapshot,
 } from "@workspace/client"
 import { cn } from "@workspace/ui/lib/utils"
+import { ChevronRightIcon } from "lucide-react"
 
+import { getDeviceAnchorId } from "../lib/device-anchor"
 import { normalizeDisplaySpeed } from "../lib/motor-display"
 import {
   DeviceSchematicIcon,
@@ -12,10 +15,12 @@ import {
 } from "./lego-schematics"
 
 interface PortBayStripProps {
+  hubId: string
   snapshot: HubSnapshot
 }
 
-export function PortBayStrip({ snapshot }: PortBayStripProps) {
+export function PortBayStrip({ hubId, snapshot }: PortBayStripProps) {
+  const router: unknown = useRouter({ warn: false })
   const portCount = Math.max(
     4,
     Object.keys(snapshot.ports).length,
@@ -26,11 +31,11 @@ export function PortBayStrip({ snapshot }: PortBayStripProps) {
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center justify-between">
-        <span className="text-[11px] font-medium tracking-wider text-muted-foreground uppercase">
+        <span className="text-xs font-medium tracking-wider text-foreground uppercase">
           Ports
         </span>
         {snapshot.nativeTelemetryActive && (
-          <span className="font-mono text-[10px] text-muted-foreground">
+          <span className="font-mono text-xs text-foreground">
             Pybricks v4.1 Native Telemetry
           </span>
         )}
@@ -49,12 +54,15 @@ export function PortBayStrip({ snapshot }: PortBayStripProps) {
           const ultrasonicInfo = snapshot.ultrasonicSensors[port]
           const colorDistanceInfo = snapshot.colorDistanceSensors[port]
           const portType = snapshot.ports[port]
-          const connected = Boolean(
+          const hasDeviceCard = Boolean(
             forceInfo ||
               colorInfo ||
               ultrasonicInfo ||
               colorDistanceInfo ||
-              motorInfo ||
+              motorInfo
+          )
+          const connected = Boolean(
+            hasDeviceCard ||
               (nativeInfo && nativeInfo.deviceId !== 0) ||
               (portType !== undefined && portType !== DEVICE_TYPE.NONE)
           )
@@ -105,12 +113,14 @@ export function PortBayStrip({ snapshot }: PortBayStripProps) {
                     ? "text-emerald-600 dark:text-emerald-400"
                     : "text-foreground/40"
 
-          return (
-            <div
-              key={port}
-              className="recessed-well flex items-center gap-2.5 rounded-md px-2.5 py-2"
-            >
-              <div className="flex size-7 shrink-0 flex-col items-center justify-center rounded-sm border border-border bg-card font-mono text-xs font-bold text-foreground">
+          const tileContent = (
+            <>
+              <div
+                className={cn(
+                  "flex size-7 shrink-0 flex-col items-center justify-center rounded-sm border border-border bg-card font-mono text-xs font-bold text-foreground transition-colors",
+                  hasDeviceCard && "group-hover:border-primary/50"
+                )}
+              >
                 {port}
               </div>
               <div className="flex min-w-0 flex-1 flex-col">
@@ -123,10 +133,58 @@ export function PortBayStrip({ snapshot }: PortBayStripProps) {
                     {connected ? label : "Empty"}
                   </span>
                 </div>
-                <span className="truncate font-mono text-xs text-foreground/80">
+                <span className="truncate font-mono text-xs text-foreground">
                   {readout}
                 </span>
               </div>
+              {hasDeviceCard && (
+                <ChevronRightIcon
+                  aria-hidden="true"
+                  className="size-3.5 shrink-0 text-foreground/60 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-primary"
+                />
+              )}
+            </>
+          )
+
+          if (hasDeviceCard) {
+            const anchorId = getDeviceAnchorId(hubId, port)
+            const linkClassName =
+              "recessed-well tactile-cap group flex items-center gap-2.5 rounded-md px-2.5 py-2 transition-colors outline-none hover:border-primary/50 hover:bg-card focus-visible:border-primary/60 focus-visible:ring-2 focus-visible:ring-ring dark:hover:bg-accent/70"
+            const ariaLabel = `${label} on port ${port}`
+
+            if (router) {
+              return (
+                <Link
+                  key={port}
+                  to="/motors-sensors"
+                  hash={anchorId}
+                  hashScrollIntoView={false}
+                  aria-label={ariaLabel}
+                  className={linkClassName}
+                >
+                  {tileContent}
+                </Link>
+              )
+            }
+
+            return (
+              <a
+                key={port}
+                href={`/motors-sensors#${anchorId}`}
+                aria-label={ariaLabel}
+                className={linkClassName}
+              >
+                {tileContent}
+              </a>
+            )
+          }
+
+          return (
+            <div
+              key={port}
+              className="recessed-well flex items-center gap-2.5 rounded-md px-2.5 py-2"
+            >
+              {tileContent}
             </div>
           )
         })}

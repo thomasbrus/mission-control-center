@@ -13,6 +13,7 @@ import {
   getHubRegistrySnapshot,
   resetHubRegistryForTests,
 } from "../src/lib/hub-registry"
+import { getDeviceAnchorId } from "../src/lib/device-anchor"
 import type * as HubRegistry from "../src/lib/hub-registry"
 import { routeTree } from "../src/routeTree.gen"
 
@@ -160,3 +161,44 @@ it.each([
     }
   }
 )
+
+it("links hub card motors and sensors to matching cards on /motors-sensors", async () => {
+  await connectSimulatedHub(false)
+  await connectSimulatedHub(false)
+  const { hubs } = getHubRegistrySnapshot()
+
+  const hubsRouter = createRouter({
+    routeTree,
+    history: createMemoryHistory({ initialEntries: ["/hubs"] }),
+  })
+  await hubsRouter.load()
+  const hubsMarkup = renderToString(<RouterProvider router={hubsRouter} />)
+
+  const devicesRouter = createRouter({
+    routeTree,
+    history: createMemoryHistory({
+      initialEntries: [
+        `/motors-sensors#${getDeviceAnchorId(hubs[0].id, "C")}`,
+      ],
+    }),
+  })
+  await devicesRouter.load()
+  const devicesMarkup = renderToString(
+    <RouterProvider router={devicesRouter} />
+  )
+
+  expect(devicesMarkup).toMatch(
+    /href="\/motors-sensors"[^>]*aria-current="page"/
+  )
+
+  const anchorIds = new Set<string>()
+  for (const hub of hubs) {
+    for (const port of ["A", "B", "C", "D"] as const) {
+      const anchorId = getDeviceAnchorId(hub.id, port)
+      anchorIds.add(anchorId)
+      expect(hubsMarkup).toContain(`href="/motors-sensors#${anchorId}"`)
+      expect(devicesMarkup).toContain(`id="${anchorId}"`)
+    }
+  }
+  expect(anchorIds.size).toBe(8)
+})

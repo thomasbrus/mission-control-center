@@ -1,5 +1,5 @@
-import { createContext, useContext, useEffect, useState } from "react"
-import { Link, Outlet, useRouter } from "@tanstack/react-router"
+import { createContext, useContext, useEffect, useRef, useState } from "react"
+import { Link, Outlet, useLocation, useRouter } from "@tanstack/react-router"
 import {
   Alert,
   AlertDescription,
@@ -23,6 +23,7 @@ import {
   MotorsSection,
   SensorsSection,
   collectHubDevices,
+  findDeviceCategoryByAnchorId,
 } from "../components/device-grids"
 import { HeaderActions } from "../components/header-actions"
 import { GamepadPanel } from "../components/gamepad-panel"
@@ -218,6 +219,55 @@ export function ControlCenterPage() {
 export function MotorsSensorsPage() {
   const { allDevices, histories, deviceFilter, setDeviceFilter } =
     useWorkspace()
+  const location = useLocation()
+  const handledNavKeyRef = useRef<string | null>(null)
+
+  const targetDeviceId = location.hash.replace(/^#/, "")
+  const navigationKey = `${location.state.__TSR_key ?? location.state.key ?? ""}:${targetDeviceId}`
+  const targetCategory = findDeviceCategoryByAnchorId(
+    allDevices,
+    targetDeviceId
+  )
+  const isTargetVisible =
+    (targetCategory === "motor" &&
+      (deviceFilter === "all" || deviceFilter === "motors")) ||
+    (targetCategory === "sensor" &&
+      (deviceFilter === "all" || deviceFilter === "sensors"))
+
+  useEffect(() => {
+    if (
+      !targetDeviceId ||
+      !targetCategory ||
+      handledNavKeyRef.current === navigationKey
+    ) {
+      return
+    }
+    if (!isTargetVisible) {
+      setDeviceFilter("all")
+      return
+    }
+
+    handledNavKeyRef.current = navigationKey
+    const element = document.getElementById(targetDeviceId)
+    if (element) {
+      const prefersReducedMotion =
+        typeof window !== "undefined" &&
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      element.scrollIntoView({
+        behavior: prefersReducedMotion ? "auto" : "smooth",
+        block: "center",
+      })
+      element.focus({ preventScroll: true })
+    }
+  }, [
+    navigationKey,
+    targetDeviceId,
+    targetCategory,
+    isTargetVisible,
+    setDeviceFilter,
+  ])
+
   const allDeviceCount = allDevices.motors.length + allDevices.totalSensors
 
   return (

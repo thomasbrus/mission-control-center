@@ -394,7 +394,7 @@ export function HubCard({
               <ImuHorizon imu={snapshot.imu} />
             </div>
 
-            <PortBayStrip snapshot={snapshot} />
+            <PortBayStrip hubId={entry.id} snapshot={snapshot} />
           </div>
 
           <div

@@ -1,13 +1,19 @@
+import { createInitialSnapshot, DEVICE_TYPE } from "@workspace/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, expect, it } from "vitest"
 
-import { collectHubDevices } from "../src/components/device-grids"
+import {
+  collectHubDevices,
+  findDeviceCategoryByAnchorId,
+} from "../src/components/device-grids"
 import { GamepadPanel } from "../src/components/gamepad-panel"
 import { HeaderActions } from "../src/components/header-actions"
 import { HubCard } from "../src/components/hub-card"
 import { HubConsolePanel } from "../src/components/hub-console-panel"
 import { MotorCard } from "../src/components/motor-card"
+import { PortBayStrip } from "../src/components/port-bay-strip"
 import { StatusLightBulb } from "../src/components/status-light-bulb"
+import { getDeviceAnchorId } from "../src/lib/device-anchor"
 import {
   connectSimulatedHub,
   disconnectAllHubs,
@@ -154,4 +160,39 @@ it("does not add colored left borders to hub cards", async () => {
   )
 
   expect(markup).not.toContain("border-left")
+})
+
+it("renders links only for ports with connected motors or sensors", async () => {
+  const snapshot = createInitialSnapshot("Test Hub", 0, 1, 0, [
+    DEVICE_TYPE.MOTOR,
+    DEVICE_TYPE.NONE,
+    DEVICE_TYPE.FORCE_SENSOR,
+    DEVICE_TYPE.UNKNOWN,
+  ])
+  const hubId = "ble+hub/1=="
+  const markup = renderToStaticMarkup(
+    <PortBayStrip hubId={hubId} snapshot={snapshot} />
+  )
+
+  const motorAnchor = getDeviceAnchorId(hubId, "A")
+  const emptyAnchor = getDeviceAnchorId(hubId, "B")
+  const forceAnchor = getDeviceAnchorId(hubId, "C")
+  const unknownAnchor = getDeviceAnchorId(hubId, "D")
+
+  expect(motorAnchor).toMatch(/^[A-Za-z0-9_-]+$/)
+  expect(markup).toContain(`href="/motors-sensors#${motorAnchor}"`)
+  expect(markup).toContain(`href="/motors-sensors#${forceAnchor}"`)
+  expect(markup).not.toContain(emptyAnchor)
+  expect(markup).not.toContain(unknownAnchor)
+
+  await connectSimulatedHub(false)
+  const { hubs } = getHubRegistrySnapshot()
+  const devices = collectHubDevices(hubs)
+  expect(
+    findDeviceCategoryByAnchorId(devices, getDeviceAnchorId(hubs[0].id, "A"))
+  ).toBe("motor")
+  expect(
+    findDeviceCategoryByAnchorId(devices, getDeviceAnchorId(hubs[0].id, "C"))
+  ).toBe("sensor")
+  expect(findDeviceCategoryByAnchorId(devices, "nonexistent")).toBeNull()
 })

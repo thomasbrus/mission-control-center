@@ -16,7 +16,6 @@ import {
 } from "@workspace/ui/components/meter"
 
 import { hsvToCss } from "../lib/color-utils"
-import { getDeviceCardClassName } from "../lib/device-anchor"
 import type { ColorSample } from "../lib/telemetry-history"
 import { HubBadge, type HubBadgeInfo } from "./hub-badge"
 import { ColorSensorSchematic } from "./lego-schematics"
@@ -24,7 +23,6 @@ import { ReflectionTelemetryChart } from "./telemetry-chart"
 
 interface ColorSensorCardProps {
   id?: string
-  highlighted?: boolean
   sensor: ColorSensorSnapshot
   samples: readonly ColorSample[]
   disabled?: boolean
@@ -33,7 +31,6 @@ interface ColorSensorCardProps {
 
 export function ColorSensorCard({
   id,
-  highlighted = false,
   sensor,
   samples,
   disabled = false,
@@ -47,8 +44,7 @@ export function ColorSensorCard({
     <Card
       id={id}
       tabIndex={id ? -1 : undefined}
-      data-highlighted={highlighted ? "true" : undefined}
-      className={getDeviceCardClassName(highlighted)}
+      className="scroll-mt-6 focus:outline-none"
     >
       <CardHeader>
         <div className="flex items-center justify-between gap-2">
