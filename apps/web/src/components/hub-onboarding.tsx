@@ -30,6 +30,7 @@ import {
   AlertCircleIcon,
   BluetoothIcon,
   CheckCircle2Icon,
+  CheckIcon,
   CircleIcon,
   CpuIcon,
   ExternalLinkIcon,
@@ -83,6 +84,21 @@ const PHYSICAL_CHECKLIST = [
     id: "pair",
     step: "2",
     text: "Click Connect Hub and pick your hub in the browser prompt.",
+  },
+] as const
+
+const DEMO_HIGHLIGHTS = [
+  {
+    id: "motors",
+    text: "Test simulated motor speed and angle controls",
+  },
+  {
+    id: "telemetry",
+    text: "View simulated sensor readings and telemetry charts",
+  },
+  {
+    id: "browser",
+    text: "Explore the full control center right in your browser",
   },
 ] as const
 
@@ -379,11 +395,24 @@ export function HubOnboarding({
                 </CardTitle>
                 <Badge variant="secondary">No hub needed</Badge>
               </div>
-              <CardDescription>
-                Preview live motor controls, sensor readings, and charts right
-                in your browser.
-              </CardDescription>
             </CardHeader>
+
+            <CardContent>
+              <ul className="flex flex-col gap-2.5">
+                {DEMO_HIGHLIGHTS.map((item) => (
+                  <li
+                    key={item.id}
+                    className="flex items-start gap-2.5 text-sm text-foreground"
+                  >
+                    <CheckIcon
+                      aria-hidden="true"
+                      className="mt-1 size-4 shrink-0 text-primary"
+                    />
+                    <span className="leading-relaxed">{item.text}</span>
+                  </li>
+                ))}
+              </ul>
+            </CardContent>
           </div>
 
           <CardFooter className="flex-col items-stretch border-t border-border pt-3">
@@ -422,8 +451,8 @@ export function HubOnboarding({
             </Button>
           </div>
           <CardDescription>
-            Verified setups. Other Pybricks hubs, sensors, and firmware versions
-            may also work.
+            Known to work with the hardware and firmware below. Other Pybricks
+            hubs, sensors, and versions may also work.
           </CardDescription>
         </CardHeader>
 
