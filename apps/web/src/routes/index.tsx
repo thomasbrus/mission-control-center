@@ -98,7 +98,7 @@ function ControlCenterPage() {
             src="/favicon.svg"
             alt=""
             aria-hidden="true"
-            className="size-10 shrink-0 rounded-xl shadow-[0_0_16px_rgba(56,189,248,0.22)]"
+            className="size-10 shrink-0 drop-shadow-[0_0_12px_rgba(56,189,248,0.25)]"
           />
           <div className="flex flex-col gap-0.5">
             <div className="flex items-center gap-2.5">
