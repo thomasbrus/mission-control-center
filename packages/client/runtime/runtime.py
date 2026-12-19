@@ -1,0 +1,419 @@
+import micropython
+import ustruct
+import uselect
+from usys import stdin
+from pybricks.parameters import Color, Port, Stop
+from pybricks.pupdevices import DCMotor, Motor
+from pybricks.tools import StopWatch, wait
+
+PROTOCOL_VERSION = 1
+RUNTIME_HASH = 0x00000000
+WATCHDOG_TIMEOUT_MS = 500
+
+FRAME_SYNC = 0xAA
+
+OP_PING = 0x01
+OP_SHUTDOWN = 0x10
+OP_LIGHT_ON = 0x20
+OP_LIGHT_OFF = 0x21
+OP_MOTOR_RUN = 0x30
+OP_MOTOR_DC = 0x31
+OP_MOTOR_STOP = 0x32
+OP_MOTOR_RUN_ANGLE = 0x33
+OP_MOTOR_RESET_ANGLE = 0x34
+
+PKT_HELLO = 0x01
+PKT_ACK = 0x02
+PKT_WATCHDOG = 0x03
+PKT_BATTERY = 0x10
+PKT_IMU = 0x11
+PKT_MOTOR_LIMITS = 0x20
+PKT_MOTOR_STATE = 0x21
+
+STATUS_ACK = 0
+STATUS_DONE = 1
+STATUS_ERR = 2
+STATUS_CANCELLED = 3
+
+DEV_NONE = 0
+DEV_MOTOR = 1
+DEV_DCMOTOR = 2
+
+FLAG_STALLED = 1
+FLAG_BUSY = 2
+
+STOP_MODES = (Stop.COAST, Stop.BRAKE, Stop.HOLD)
+
+# Disable Ctrl-C (0x03) keyboard interrupt so raw binary frames cross stdin cleanly.
+micropython.kbd_intr(-1)
+
+
+def _init_app_data():
+    try:
+        from pybricks.tools import AppData
+        return AppData()
+    except Exception:
+        return None
+
+
+_APP_DATA = _init_app_data()
+
+
+def send_app_data(payload):
+    if _APP_DATA is not None:
+        _APP_DATA.write_bytes(payload)
+
+
+def _init_hub():
+    candidates = (
+        ("PrimeHub", 4, (Port.A, Port.B, Port.C, Port.D, Port.E, Port.F)),
+        ("InventorHub", 5, (Port.A, Port.B, Port.C, Port.D, Port.E, Port.F)),
+        ("TechnicHub", 2, (Port.A, Port.B, Port.C, Port.D)),
+        ("CityHub", 1, (Port.A, Port.B)),
+        ("MoveHub", 3, (Port.A, Port.B, Port.C, Port.D)),
+        ("EssentialHub", 6, (Port.A, Port.B)),
+    )
+    import pybricks.hubs as hubs
+
+    for name, code, ports in candidates:
+        cls = getattr(hubs, name, None)
+        if cls is not None:
+            try:
+                return cls(), code, ports
+            except Exception:
+                pass
+
+    cls = getattr(hubs, "ThisHub", None)
+    if cls is not None:
+        return cls(), 0, (Port.A, Port.B, Port.C, Port.D)
+
+    raise RuntimeError("No supported Pybricks hub class found")
+
+
+def _probe_ports(ports):
+    devices = []
+    device_types = []
+    for p in ports:
+        dev = None
+        dtype = DEV_NONE
+        try:
+            dev = Motor(p)
+            dtype = DEV_MOTOR
+        except Exception:
+            try:
+                dev = DCMotor(p)
+                dtype = DEV_DCMOTOR
+            except Exception:
+                dev = None
+                dtype = DEV_NONE
+        devices.append(dev)
+        device_types.append(dtype)
+    return devices, device_types
+
+
+def _clamp_i16(val):
+    v = int(round(val))
+    if v < -32768:
+        return -32768
+    if v > 32767:
+        return 32767
+    return v
+
+
+def _clamp_i32(val):
+    v = int(round(val))
+    if v < -2147483648:
+        return -2147483648
+    if v > 2147483647:
+        return 2147483647
+    return v
+
+
+def _battery_pct(voltage_mv):
+    # Approximate 6xAA / Li-ion range (6000mV - 8400mV)
+    pct = int((voltage_mv - 6000) * 100 // 2400)
+    if pct < 0:
+        return 0
+    if pct > 100:
+        return 100
+    return pct
+
+
+def send_ack(seq, status, error_code=0):
+    if seq != 0:
+        send_app_data(ustruct.pack("<BBBB", PKT_ACK, seq, status, error_code))
+
+
+def send_hello(hub_type, device_types):
+    header = ustruct.pack(
+        "<BBIBB",
+        PKT_HELLO,
+        PROTOCOL_VERSION,
+        RUNTIME_HASH,
+        hub_type,
+        len(device_types),
+    )
+    send_app_data(header + bytes(device_types))
+
+
+def send_battery(hub):
+    try:
+        mv = int(hub.battery.voltage())
+    except Exception:
+        mv = 0
+    pct = _battery_pct(mv)
+    send_app_data(ustruct.pack("<BHB", PKT_BATTERY, mv & 0xFFFF, pct))
+
+
+def send_imu(hub):
+    imu = getattr(hub, "imu", None)
+    if imu is None:
+        return
+    try:
+        pitch, roll = imu.tilt()
+        heading = imu.heading()
+        send_app_data(
+            ustruct.pack(
+                "<Bhhh",
+                PKT_IMU,
+                _clamp_i16(pitch),
+                _clamp_i16(roll),
+                _clamp_i16(heading),
+            )
+        )
+    except Exception:
+        pass
+
+
+def send_motor_limits(port_idx, motor):
+    try:
+        speed, accel, torque = motor.control.limits()
+        send_app_data(
+            ustruct.pack(
+                "<BBhhh",
+                PKT_MOTOR_LIMITS,
+                port_idx,
+                _clamp_i16(speed),
+                _clamp_i16(accel),
+                _clamp_i16(torque),
+            )
+        )
+    except Exception:
+        pass
+
+
+def send_motor_state(port_idx, motor, is_busy):
+    try:
+        angle = _clamp_i32(motor.angle())
+        speed = _clamp_i16(motor.speed())
+        load = _clamp_i16(motor.load())
+        flags = 0
+        if motor.stalled():
+            flags |= FLAG_STALLED
+        if is_busy:
+            flags |= FLAG_BUSY
+        send_app_data(
+            ustruct.pack("<BBihhB", PKT_MOTOR_STATE, port_idx, angle, speed, load, flags)
+        )
+    except Exception:
+        pass
+
+
+def main():
+    hub, hub_type, ports = _init_hub()
+    devices, device_types = _probe_ports(ports)
+    active_seq = [0] * len(ports)
+
+    # Boot manifest & initial static/slow telemetry
+    send_hello(hub_type, device_types)
+    send_battery(hub)
+    for idx, dev in enumerate(devices):
+        if device_types[idx] == DEV_MOTOR and dev is not None:
+            send_motor_limits(idx, dev)
+
+    poller = uselect.poll()
+    poller.register(stdin, uselect.POLLIN)
+
+    rx_buf = bytearray()
+    watch = StopWatch()
+    last_rx_ms = watch.time()
+    last_hot_ms = 0
+    last_battery_ms = 0
+    watchdog_tripped = False
+
+    def preempt_port(port_idx):
+        prev = active_seq[port_idx]
+        if prev != 0:
+            active_seq[port_idx] = 0
+            send_ack(prev, STATUS_CANCELLED, 0)
+
+    def handle_frame(seq, opcode, payload):
+        nonlocal last_rx_ms, watchdog_tripped
+        last_rx_ms = watch.time()
+        watchdog_tripped = False
+
+        if opcode == OP_PING:
+            return
+
+        if opcode == OP_SHUTDOWN:
+            send_ack(seq, STATUS_ACK, 0)
+            hub.system.shutdown()
+            return
+
+        if opcode == OP_LIGHT_ON:
+            if len(payload) < 4:
+                send_ack(seq, STATUS_ERR, 1)
+                return
+            h, s, v = ustruct.unpack("<HBB", payload)
+            hub.light.on(Color(h, s, v))
+            send_ack(seq, STATUS_ACK, 0)
+            return
+
+        if opcode == OP_LIGHT_OFF:
+            hub.light.off()
+            send_ack(seq, STATUS_ACK, 0)
+            return
+
+        if opcode == OP_MOTOR_RUN:
+            if len(payload) < 3:
+                send_ack(seq, STATUS_ERR, 1)
+                return
+            port_idx, speed = ustruct.unpack("<Bh", payload)
+            if port_idx >= len(devices) or device_types[port_idx] != DEV_MOTOR:
+                send_ack(seq, STATUS_ERR, 2)
+                return
+            preempt_port(port_idx)
+            devices[port_idx].run(speed)
+            send_ack(seq, STATUS_ACK, 0)
+            return
+
+        if opcode == OP_MOTOR_DC:
+            if len(payload) < 2:
+                send_ack(seq, STATUS_ERR, 1)
+                return
+            port_idx, duty = ustruct.unpack("<Bb", payload)
+            if port_idx >= len(devices) or devices[port_idx] is None:
+                send_ack(seq, STATUS_ERR, 2)
+                return
+            preempt_port(port_idx)
+            devices[port_idx].dc(duty)
+            send_ack(seq, STATUS_ACK, 0)
+            return
+
+        if opcode == OP_MOTOR_STOP:
+            if len(payload) < 2:
+                send_ack(seq, STATUS_ERR, 1)
+                return
+            port_idx, mode = ustruct.unpack("<BB", payload)
+            if port_idx >= len(devices) or devices[port_idx] is None:
+                send_ack(seq, STATUS_ERR, 2)
+                return
+            preempt_port(port_idx)
+            dev = devices[port_idx]
+            if mode == 0:
+                dev.stop()
+            elif mode == 2 and device_types[port_idx] == DEV_MOTOR:
+                dev.hold()
+            else:
+                dev.brake()
+            send_ack(seq, STATUS_ACK, 0)
+            return
+
+        if opcode == OP_MOTOR_RUN_ANGLE:
+            if len(payload) < 8:
+                send_ack(seq, STATUS_ERR, 1)
+                return
+            port_idx, speed, angle, then_mode = ustruct.unpack("<BhiB", payload)
+            if port_idx >= len(devices) or device_types[port_idx] != DEV_MOTOR:
+                send_ack(seq, STATUS_ERR, 2)
+                return
+            preempt_port(port_idx)
+            then_stop = STOP_MODES[then_mode] if then_mode < 3 else Stop.HOLD
+            active_seq[port_idx] = seq
+            devices[port_idx].run_angle(speed, angle, then=then_stop, wait=False)
+            send_ack(seq, STATUS_ACK, 0)
+            return
+
+        if opcode == OP_MOTOR_RESET_ANGLE:
+            if len(payload) < 5:
+                send_ack(seq, STATUS_ERR, 1)
+                return
+            port_idx, angle = ustruct.unpack("<Bi", payload)
+            if port_idx >= len(devices) or device_types[port_idx] != DEV_MOTOR:
+                send_ack(seq, STATUS_ERR, 2)
+                return
+            devices[port_idx].reset_angle(angle)
+            send_ack(seq, STATUS_ACK, 0)
+            return
+
+        send_ack(seq, STATUS_ERR, 3)
+
+    while True:
+        # 1. Drain available stdin bytes non-blockingly
+        while poller.poll(0):
+            chunk = stdin.buffer.read(1)
+            if not chunk:
+                break
+            rx_buf.extend(chunk)
+
+        # 2. Parse complete frames, resyncing to 0xAA on drift
+        while len(rx_buf) > 0:
+            if rx_buf[0] != FRAME_SYNC:
+                idx = rx_buf.find(b"\xaa")
+                if idx == -1:
+                    rx_buf[:] = b""
+                    break
+                del rx_buf[:idx]
+
+            if len(rx_buf) < 4:
+                break
+
+            seq = rx_buf[1]
+            opcode = rx_buf[2]
+            plen = rx_buf[3]
+            total = 4 + plen
+            if len(rx_buf) < total:
+                break
+
+            payload = bytes(rx_buf[4:total])
+            del rx_buf[:total]
+            handle_frame(seq, opcode, payload)
+
+        now = watch.time()
+
+        # 3. Check active motor run_angle completions
+        for idx, seq in enumerate(active_seq):
+            if seq != 0 and device_types[idx] == DEV_MOTOR:
+                if devices[idx].done():
+                    active_seq[idx] = 0
+                    send_ack(seq, STATUS_DONE, 0)
+
+        # 4. Dead-man's switch watchdog
+        if not watchdog_tripped and (now - last_rx_ms) > WATCHDOG_TIMEOUT_MS:
+            watchdog_tripped = True
+            for idx, dev in enumerate(devices):
+                if dev is not None:
+                    preempt_port(idx)
+                    try:
+                        dev.brake()
+                    except Exception:
+                        pass
+            send_app_data(ustruct.pack("<B", PKT_WATCHDOG))
+
+        # 5. Hot telemetry (20 Hz / 50 ms)
+        if (now - last_hot_ms) >= 50:
+            last_hot_ms = now
+            send_imu(hub)
+            for idx, dev in enumerate(devices):
+                if device_types[idx] == DEV_MOTOR and dev is not None:
+                    send_motor_state(idx, dev, active_seq[idx] != 0)
+
+        # 6. Slow telemetry (20 s)
+        if (now - last_battery_ms) >= 20000:
+            last_battery_ms = now
+            send_battery(hub)
+
+        wait(10)
+
+
+main()
