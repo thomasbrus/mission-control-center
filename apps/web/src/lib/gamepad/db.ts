@@ -9,11 +9,12 @@ import {
 } from "@tanstack/react-db"
 import type { PortName } from "@workspace/client"
 
-import type {
-  BindingType,
-  GamepadBinding,
-  GamepadProfile,
-  MotorTarget,
+import {
+  BINDING_TYPE_META,
+  type BindingType,
+  type GamepadBinding,
+  type GamepadProfile,
+  type MotorTarget,
 } from "./types"
 
 const IDB_NAME = "pybricks-control-center-gamepad"
@@ -190,16 +191,31 @@ export function createMotorTarget(
   }
 }
 
+export function nextDefaultBindingName(
+  type: BindingType,
+  existingNames: readonly string[] = []
+): string {
+  const base = BINDING_TYPE_META[type].label
+  const taken = new Set(existingNames.map((n) => n.trim().toLowerCase()))
+  let index = 1
+  while (taken.has(`${base} ${index}`.toLowerCase())) {
+    index += 1
+  }
+  return `${base} ${index}`
+}
+
 export function createDefaultBinding(
   profileId: string,
   type: BindingType,
   order: number,
   defaultTarget?: MotorTarget,
-  secondTarget?: MotorTarget
+  secondTarget?: MotorTarget,
+  existingNames?: readonly string[]
 ): GamepadBinding {
   const base = {
     id: createId("binding"),
     profileId,
+    name: nextDefaultBindingName(type, existingNames),
     enabled: true,
     order,
     createdAt: Date.now(),
@@ -210,13 +226,12 @@ export function createDefaultBinding(
       return {
         ...base,
         type: "speed",
-        name: "Drive motor",
         inputMode: "triggers",
         positiveInput: { kind: "button", index: 7 },
         negativeInput: { kind: "button", index: 6 },
         targets: defaultTarget ? [defaultTarget] : [],
         controlMode: "speed",
-        maxSpeed: 800,
+        maxSpeed: 100,
         deadzone: 0.1,
         curve: "linear",
         stopMode: "brake",
@@ -225,7 +240,6 @@ export function createDefaultBinding(
       return {
         ...base,
         type: "servo",
-        name: "Steering",
         axisInput: { kind: "axis", index: 0 },
         targets: defaultTarget ? [defaultTarget] : [],
         maxAngle: 60,
@@ -236,7 +250,6 @@ export function createDefaultBinding(
       return {
         ...base,
         type: "differential",
-        name: "Tank / Arcade drive",
         driveStyle: "arcade",
         throttleInput: { kind: "axis", index: 1, inverted: true },
         turnInput: { kind: "axis", index: 0 },
@@ -244,7 +257,7 @@ export function createDefaultBinding(
         rightInput: { kind: "axis", index: 3, inverted: true },
         leftTargets: defaultTarget ? [defaultTarget] : [],
         rightTargets: secondTarget ? [secondTarget] : [],
-        maxSpeed: 800,
+        maxSpeed: 100,
         turnRate: 0.8,
         deadzone: 0.1,
         curve: "linear",
@@ -254,27 +267,25 @@ export function createDefaultBinding(
       return {
         ...base,
         type: "toggle",
-        name: "Landing gear",
         inputMode: "single-button",
         toggleInput: { kind: "button", index: 0 },
         targets: defaultTarget ? [defaultTarget] : [],
         mode: "angle",
         extendedAngle: 180,
         collapsedAngle: 0,
-        speed: 500,
+        speed: 50,
         stopMode: "hold",
       }
     case "stepper":
       return {
         ...base,
         type: "stepper",
-        name: "Gearbox",
         inputMode: "two-buttons",
         stepUpInput: { kind: "button", index: 5 },
         stepDownInput: { kind: "button", index: 4 },
         targets: defaultTarget ? [defaultTarget] : [],
         stepAngle: 90,
-        speed: 500,
+        speed: 50,
         stopMode: "hold",
       }
   }

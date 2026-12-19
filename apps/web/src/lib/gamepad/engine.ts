@@ -40,8 +40,19 @@ export interface CaptureBaseline {
   readonly buttons: readonly number[]
 }
 
+export const DEFAULT_MOTOR_MAX_SPEED = 1000
+
 export function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value))
+}
+
+export function resolveMotorSpeedDegPerSec(
+  percent: number,
+  motorMaxSpeed: number | null | undefined
+): number {
+  const maxSpeed =
+    motorMaxSpeed && motorMaxSpeed > 0 ? motorMaxSpeed : DEFAULT_MOTOR_MAX_SPEED
+  return Math.round((clamp(percent, -100, 100) / 100) * maxSpeed)
 }
 
 export function applyDeadzoneAndCurve(
@@ -91,10 +102,7 @@ export function evaluateSpeedBinding(
   }
 
   const normalized = applyDeadzoneAndCurve(raw, binding.deadzone, binding.curve)
-  const limit =
-    binding.controlMode === "dc"
-      ? clamp(binding.maxSpeed, 0, 100)
-      : Math.max(0, binding.maxSpeed)
+  const limit = clamp(binding.maxSpeed, 0, 100)
   return {
     normalized,
     output: Math.round(normalized * limit),
@@ -152,11 +160,12 @@ export function evaluateDifferentialBinding(
     )
   }
 
+  const limit = clamp(binding.maxSpeed, 0, 100)
   return {
     leftNormalized: leftRaw,
     rightNormalized: rightRaw,
-    leftSpeed: Math.round(leftRaw * binding.maxSpeed),
-    rightSpeed: Math.round(rightRaw * binding.maxSpeed),
+    leftSpeed: Math.round(leftRaw * limit),
+    rightSpeed: Math.round(rightRaw * limit),
   }
 }
 
@@ -413,23 +422,37 @@ export class GamepadDriveEngine {
           const { normalized, output } = evaluateSpeedBinding(binding, gamepad)
           feedback.set(binding.id, {
             bindingId: binding.id,
-            label:
-              binding.controlMode === "dc"
-                ? `${output}%`
-                : `${output}°/s`,
+            label: `${output}%`,
             value: normalized,
             active: output !== 0,
           })
           for (const target of binding.targets) {
-            const signed = target.inverted ? -output : output
-            this.dispatchContinuous(
-              hubsById,
-              target,
-              binding.controlMode === "dc" ? "dc" : "run",
-              signed,
-              binding.stopMode,
-              now
-            )
+            if (binding.controlMode === "dc") {
+              const signed = target.inverted ? -output : output
+              this.dispatchContinuous(
+                hubsById,
+                target,
+                "dc",
+                signed,
+                binding.stopMode,
+                now
+              )
+            } else {
+              const motor = resolveMotor(hubsById, target)
+              const degPerSec = resolveMotorSpeedDegPerSec(
+                output,
+                motor?.limits?.speed
+              )
+              const signed = target.inverted ? -degPerSec : degPerSec
+              this.dispatchContinuous(
+                hubsById,
+                target,
+                "run",
+                signed,
+                binding.stopMode,
+                now
+              )
+            }
           }
           break
         }
@@ -457,13 +480,18 @@ export class GamepadDriveEngine {
             evaluateDifferentialBinding(binding, gamepad)
           feedback.set(binding.id, {
             bindingId: binding.id,
-            label: `L ${leftSpeed}°/s · R ${rightSpeed}°/s`,
+            label: `L ${leftSpeed}% · R ${rightSpeed}%`,
             value: leftNormalized,
             secondaryValue: rightNormalized,
             active: leftSpeed !== 0 || rightSpeed !== 0,
           })
           for (const target of binding.leftTargets) {
-            const signed = target.inverted ? -leftSpeed : leftSpeed
+            const motor = resolveMotor(hubsById, target)
+            const degPerSec = resolveMotorSpeedDegPerSec(
+              leftSpeed,
+              motor?.limits?.speed
+            )
+            const signed = target.inverted ? -degPerSec : degPerSec
             this.dispatchContinuous(
               hubsById,
               target,
@@ -474,7 +502,12 @@ export class GamepadDriveEngine {
             )
           }
           for (const target of binding.rightTargets) {
-            const signed = target.inverted ? -rightSpeed : rightSpeed
+            const motor = resolveMotor(hubsById, target)
+            const degPerSec = resolveMotorSpeedDegPerSec(
+              rightSpeed,
+              motor?.limits?.speed
+            )
+            const signed = target.inverted ? -degPerSec : degPerSec
             this.dispatchContinuous(
               hubsById,
               target,
@@ -510,10 +543,13 @@ export class GamepadDriveEngine {
               if (!motor) {
                 continue
               }
+              const speedDeg = resolveMotorSpeedDegPerSec(
+                Math.abs(binding.speed),
+                motor.limits?.speed
+              )
               if (binding.mode === "stall") {
                 const dir = extended ? 1 : -1
-                const signedSpeed =
-                  (target.inverted ? -dir : dir) * Math.abs(binding.speed)
+                const signedSpeed = (target.inverted ? -dir : dir) * speedDeg
                 void motor
                   .runUntilStalled(signedSpeed, binding.stopMode)
                   .catch(() => {})
@@ -523,11 +559,7 @@ export class GamepadDriveEngine {
                   : binding.collapsedAngle
                 const signedAngle = target.inverted ? -rawAngle : rawAngle
                 void motor
-                  .runTarget(
-                    Math.abs(binding.speed),
-                    signedAngle,
-                    binding.stopMode
-                  )
+                  .runTarget(speedDeg, signedAngle, binding.stopMode)
                   .catch(() => {})
               }
             }
@@ -555,12 +587,12 @@ export class GamepadDriveEngine {
                 continue
               }
               const signedDelta = target.inverted ? -delta : delta
+              const speedDeg = resolveMotorSpeedDegPerSec(
+                Math.abs(binding.speed),
+                motor.limits?.speed
+              )
               void motor
-                .runAngle(
-                  Math.abs(binding.speed),
-                  signedDelta,
-                  binding.stopMode
-                )
+                .runAngle(speedDeg, signedDelta, binding.stopMode)
                 .catch(() => {})
             }
           }

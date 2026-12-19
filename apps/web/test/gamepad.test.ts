@@ -19,6 +19,7 @@ import {
   evaluateSpeedBinding,
   evaluateStepperBinding,
   evaluateToggleBinding,
+  resolveMotorSpeedDegPerSec,
   type GamepadSnapshot,
 } from "../src/lib/gamepad/engine"
 import {
@@ -60,14 +61,23 @@ describe("gamepad math and evaluators", () => {
   it("evaluates dual-trigger speed binding", () => {
     const binding = createDefaultBinding("p1", "speed", 0)
     if (binding.type !== "speed") throw new Error("expected speed")
+    expect(binding.maxSpeed).toBe(100)
 
     const buttons = Array(16).fill(0)
     buttons[7] = 1 // RT full
-    expect(evaluateSpeedBinding(binding, makeGamepad([0, 0, 0, 0], buttons)).output).toBe(800)
+    expect(evaluateSpeedBinding(binding, makeGamepad([0, 0, 0, 0], buttons)).output).toBe(100)
 
     buttons[7] = 0
     buttons[6] = 0.55 // LT partial
-    expect(evaluateSpeedBinding(binding, makeGamepad([0, 0, 0, 0], buttons)).output).toBe(-400)
+    expect(evaluateSpeedBinding(binding, makeGamepad([0, 0, 0, 0], buttons)).output).toBe(-50)
+  })
+
+  it("resolves percentage speed against per-motor speed limits", () => {
+    expect(resolveMotorSpeedDegPerSec(100, 1500)).toBe(1500)
+    expect(resolveMotorSpeedDegPerSec(50, 660)).toBe(330)
+    expect(resolveMotorSpeedDegPerSec(-100, 1200)).toBe(-1200)
+    expect(resolveMotorSpeedDegPerSec(100, null)).toBe(1000)
+    expect(resolveMotorSpeedDegPerSec(100, undefined)).toBe(1000)
   })
 
   it("evaluates servo steering angle", () => {
@@ -87,7 +97,7 @@ describe("gamepad math and evaluators", () => {
       binding,
       makeGamepad([0.55, -1, 0, 0])
     )
-    expect(arcade.leftSpeed).toBe(800)
+    expect(arcade.leftSpeed).toBe(100)
     expect(arcade.rightSpeed).toBeLessThan(arcade.leftSpeed)
 
     // Tank: two triggers (LT = 1, RT = 0.55)
@@ -104,8 +114,8 @@ describe("gamepad math and evaluators", () => {
       tankBinding,
       makeGamepad([0, 0, 0, 0], buttons)
     )
-    expect(tank.leftSpeed).toBe(800)
-    expect(tank.rightSpeed).toBe(400)
+    expect(tank.leftSpeed).toBe(100)
+    expect(tank.rightSpeed).toBe(50)
   })
 
   it("evaluates edge-triggered toggle and stepper bindings", () => {

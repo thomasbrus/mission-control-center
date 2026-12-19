@@ -113,26 +113,31 @@ export interface GamepadProfile {
 
 export const BINDING_TYPE_META: Record<
   BindingType,
-  { label: string; description: string }
+  { label: string; example: string; description: string }
 > = {
   speed: {
-    label: "Drive / Speed",
+    label: "Speed",
+    example: "drive, winch",
     description: "Control motor speed with triggers, a stick, or buttons.",
   },
   servo: {
-    label: "Steering",
+    label: "Servo",
+    example: "steering",
     description: "Turn proportionally to an angle and return to center.",
   },
   differential: {
-    label: "Tank / Arcade",
+    label: "Differential",
+    example: "tank drive",
     description: "Drive two tracks or wheels with one stick or two inputs.",
   },
   toggle: {
-    label: "Two-Position",
-    description: "Switch between two positions, like landing gear or a ramp.",
+    label: "Two-position",
+    example: "ramp, landing gear",
+    description: "Switch between two fixed positions.",
   },
   stepper: {
-    label: "Gearbox / Stepper",
+    label: "Stepper",
+    example: "gearbox",
     description: "Turn by a fixed step on each button press.",
   },
 }
