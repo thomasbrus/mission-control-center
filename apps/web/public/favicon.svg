@@ -2,16 +2,26 @@
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#1c1d21" />
-      <stop offset="100%" stop-color="#111215" />
+      <stop offset="100%" stop-color="#0f1013" />
     </linearGradient>
-    <linearGradient id="brick" x1="11" y1="19" x2="53" y2="53" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#f59e0b" />
+    <linearGradient id="shell" x1="14" y1="16" x2="50" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fbbf24" />
+      <stop offset="55%" stop-color="#f59e0b" />
       <stop offset="100%" stop-color="#d97706" />
     </linearGradient>
-    <linearGradient id="stud" x1="0" y1="12" x2="0" y2="20" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#fcd34d" />
-      <stop offset="100%" stop-color="#f59e0b" />
+    <linearGradient id="stud" x1="0" y1="12" x2="0" y2="21" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fde68a" />
+      <stop offset="100%" stop-color="#fbbf24" />
     </linearGradient>
+    <linearGradient id="visor" x1="16" y1="27" x2="48" y2="43" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#17181c" />
+      <stop offset="100%" stop-color="#0a0b0d" />
+    </linearGradient>
+    <radialGradient id="eye-glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#e0f2fe" />
+      <stop offset="55%" stop-color="#38bdf8" />
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0" />
+    </radialGradient>
   </defs>
 
   <rect
@@ -19,30 +29,53 @@
     y="2"
     width="60"
     height="60"
-    rx="11"
+    rx="15"
     fill="url(#bg)"
     stroke="#f59e0b"
-    stroke-opacity="0.45"
+    stroke-opacity="0.4"
     stroke-width="2"
   />
 
-  <rect x="17" y="13" width="11" height="7" rx="1.8" fill="url(#stud)" />
-  <rect x="36" y="13" width="11" height="7" rx="1.8" fill="url(#stud)" />
+  <rect x="8" y="30" width="5" height="12" rx="2.5" fill="#b45309" />
+  <rect x="51" y="30" width="5" height="12" rx="2.5" fill="#d97706" />
 
-  <rect x="11" y="19" width="42" height="33" rx="5.5" fill="url(#brick)" />
+  <rect x="18" y="13" width="10" height="8" rx="2.5" fill="url(#stud)" />
+  <rect x="36" y="13" width="10" height="8" rx="2.5" fill="url(#stud)" />
+  <line x1="20" y1="15" x2="26" y2="15" stroke="#fffbeb" stroke-opacity="0.7" stroke-width="1.2" stroke-linecap="round" />
+  <line x1="38" y1="15" x2="44" y2="15" stroke="#fffbeb" stroke-opacity="0.7" stroke-width="1.2" stroke-linecap="round" />
 
-  <path
-    d="M19.5 31.5 C26 25.5 38 25.5 44.5 31.5"
-    stroke="#131418"
-    stroke-width="3.6"
-    stroke-linecap="round"
+  <rect x="12" y="19" width="40" height="32" rx="9" fill="url(#shell)" />
+  <rect x="18.5" y="18.4" width="9" height="1.6" rx="0.8" fill="#92400e" opacity="0.75" />
+  <rect x="36.5" y="18.4" width="9" height="1.6" rx="0.8" fill="#92400e" opacity="0.75" />
+  <rect
+    x="13"
+    y="20"
+    width="38"
+    height="30"
+    rx="8"
+    stroke="#fffbeb"
+    stroke-opacity="0.3"
+    stroke-width="1"
   />
-  <path
-    d="M24.2 37.2 C28.5 33.4 35.5 33.4 39.8 37.2"
-    stroke="#131418"
-    stroke-width="3.6"
-    stroke-linecap="round"
+
+  <rect
+    x="16.5"
+    y="26"
+    width="31"
+    height="16"
+    rx="6"
+    fill="url(#visor)"
+    stroke="#78350f"
+    stroke-opacity="0.5"
+    stroke-width="1"
   />
-  <circle cx="32" cy="43.5" r="3.4" fill="#131418" />
-  <circle cx="32" cy="43.5" r="1.5" fill="#22c55e" />
+
+  <circle cx="25.5" cy="34" r="5.5" fill="url(#eye-glow)" opacity="0.5" />
+  <circle cx="38.5" cy="34" r="5.5" fill="url(#eye-glow)" opacity="0.5" />
+  <rect x="23" y="30.5" width="5" height="7" rx="2.5" fill="#7dd3fc" />
+  <rect x="36" y="30.5" width="5" height="7" rx="2.5" fill="#7dd3fc" />
+  <rect x="24.2" y="31.5" width="1.6" height="2.4" rx="0.8" fill="#ffffff" opacity="0.85" />
+  <rect x="37.2" y="31.5" width="1.6" height="2.4" rx="0.8" fill="#ffffff" opacity="0.85" />
+
+  <path d="M28.5 44.6 Q32 47.2 35.5 44.6" stroke="#92400e" stroke-opacity="0.8" stroke-width="1.8" stroke-linecap="round" />
 </svg>
