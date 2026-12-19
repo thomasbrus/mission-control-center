@@ -1,17 +1,18 @@
 import type { Motor, StopModeName } from "@workspace/client"
 
+import { m } from "../../paraglide/messages"
 import type { HubEntry } from "../hub-registry"
 import {
-  getBindingTargets,
-  type DifferentialBinding,
-  type GamepadBinding,
+  getControlTargets,
+  type DifferentialControl,
+  type GamepadControl,
   type GamepadInputSource,
   type MotorTarget,
   type ResponseCurve,
-  type ServoBinding,
-  type SpeedBinding,
-  type StepperBinding,
-  type ToggleBinding,
+  type ServoControl,
+  type SpeedControl,
+  type StepperControl,
+  type TwoPositionControl,
 } from "./types"
 
 export interface GamepadButtonSnapshot {
@@ -27,8 +28,8 @@ export interface GamepadSnapshot {
   readonly buttons: readonly GamepadButtonSnapshot[]
 }
 
-export interface BindingLiveFeedback {
-  readonly bindingId: string
+export interface ControlLiveFeedback {
+  readonly controlId: string
   readonly label: string
   readonly value: number
   readonly secondaryValue?: number
@@ -88,41 +89,41 @@ export function readInputValue(
   return btn.value > 0 ? btn.value : btn.pressed ? 1 : 0
 }
 
-export function evaluateSpeedBinding(
-  binding: SpeedBinding,
+export function evaluateSpeedControl(
+  control: SpeedControl,
   gamepad: GamepadSnapshot
 ): { normalized: number; output: number } {
   let raw = 0
-  if (binding.inputMode === "axis") {
-    raw = readInputValue(gamepad, binding.axisInput)
+  if (control.inputMode === "axis") {
+    raw = readInputValue(gamepad, control.axisInput)
   } else {
-    const pos = readInputValue(gamepad, binding.positiveInput)
-    const neg = readInputValue(gamepad, binding.negativeInput)
+    const pos = readInputValue(gamepad, control.positiveInput)
+    const neg = readInputValue(gamepad, control.negativeInput)
     raw = pos - neg
   }
 
-  const normalized = applyDeadzoneAndCurve(raw, binding.deadzone, binding.curve)
-  const limit = clamp(binding.maxSpeed, 0, 100)
+  const normalized = applyDeadzoneAndCurve(raw, control.deadzone, control.curve)
+  const limit = clamp(control.maxSpeed, 0, 100)
   return {
     normalized,
     output: Math.round(normalized * limit),
   }
 }
 
-export function evaluateServoBinding(
-  binding: ServoBinding,
+export function evaluateServoControl(
+  control: ServoControl,
   gamepad: GamepadSnapshot
 ): { normalized: number; targetAngle: number } {
-  const raw = readInputValue(gamepad, binding.axisInput)
-  const normalized = applyDeadzoneAndCurve(raw, binding.deadzone, "linear")
+  const raw = readInputValue(gamepad, control.axisInput)
+  const normalized = applyDeadzoneAndCurve(raw, control.deadzone, "linear")
   const targetAngle = Math.round(
-    binding.centerOffset + normalized * binding.maxAngle
+    control.centerOffset + normalized * control.maxAngle
   )
   return { normalized, targetAngle }
 }
 
-export function evaluateDifferentialBinding(
-  binding: DifferentialBinding,
+export function evaluateDifferentialControl(
+  control: DifferentialControl,
   gamepad: GamepadSnapshot
 ): {
   leftNormalized: number
@@ -133,34 +134,34 @@ export function evaluateDifferentialBinding(
   let leftRaw = 0
   let rightRaw = 0
 
-  if (binding.driveStyle === "arcade") {
+  if (control.driveStyle === "arcade") {
     const throttle = applyDeadzoneAndCurve(
-      readInputValue(gamepad, binding.throttleInput),
-      binding.deadzone,
-      binding.curve
+      readInputValue(gamepad, control.throttleInput),
+      control.deadzone,
+      control.curve
     )
     const turn =
       applyDeadzoneAndCurve(
-        readInputValue(gamepad, binding.turnInput),
-        binding.deadzone,
-        binding.curve
-      ) * binding.turnRate
+        readInputValue(gamepad, control.turnInput),
+        control.deadzone,
+        control.curve
+      ) * control.turnRate
     leftRaw = clamp(throttle + turn, -1, 1)
     rightRaw = clamp(throttle - turn, -1, 1)
   } else {
     leftRaw = applyDeadzoneAndCurve(
-      readInputValue(gamepad, binding.leftInput),
-      binding.deadzone,
-      binding.curve
+      readInputValue(gamepad, control.leftInput),
+      control.deadzone,
+      control.curve
     )
     rightRaw = applyDeadzoneAndCurve(
-      readInputValue(gamepad, binding.rightInput),
-      binding.deadzone,
-      binding.curve
+      readInputValue(gamepad, control.rightInput),
+      control.deadzone,
+      control.curve
     )
   }
 
-  const limit = clamp(binding.maxSpeed, 0, 100)
+  const limit = clamp(control.maxSpeed, 0, 100)
   return {
     leftNormalized: leftRaw,
     rightNormalized: rightRaw,
@@ -169,7 +170,7 @@ export function evaluateDifferentialBinding(
   }
 }
 
-export interface ToggleRuntimeState {
+export interface TwoPositionRuntimeState {
   extended: boolean
   prevTogglePressed: boolean
   prevExtendedPressed: boolean
@@ -177,7 +178,7 @@ export interface ToggleRuntimeState {
   prevAxisZone: -1 | 0 | 1
 }
 
-export function createToggleRuntimeState(): ToggleRuntimeState {
+export function createTwoPositionRuntimeState(): TwoPositionRuntimeState {
   return {
     extended: false,
     prevTogglePressed: false,
@@ -187,24 +188,24 @@ export function createToggleRuntimeState(): ToggleRuntimeState {
   }
 }
 
-export function evaluateToggleBinding(
-  binding: ToggleBinding,
+export function evaluateTwoPositionControl(
+  control: TwoPositionControl,
   gamepad: GamepadSnapshot,
-  state: ToggleRuntimeState
+  state: TwoPositionRuntimeState
 ): { triggered: boolean; extended: boolean } {
   let triggered = false
   let nextExtended = state.extended
 
-  if (binding.inputMode === "single-button") {
-    const pressed = readInputValue(gamepad, binding.toggleInput) > 0.5
+  if (control.inputMode === "single-button") {
+    const pressed = readInputValue(gamepad, control.toggleInput) > 0.5
     if (pressed && !state.prevTogglePressed) {
       nextExtended = !state.extended
       triggered = true
     }
     state.prevTogglePressed = pressed
-  } else if (binding.inputMode === "two-buttons") {
-    const extPressed = readInputValue(gamepad, binding.extendedInput) > 0.5
-    const colPressed = readInputValue(gamepad, binding.collapsedInput) > 0.5
+  } else if (control.inputMode === "two-buttons") {
+    const extPressed = readInputValue(gamepad, control.extendedInput) > 0.5
+    const colPressed = readInputValue(gamepad, control.collapsedInput) > 0.5
     if (extPressed && !state.prevExtendedPressed) {
       nextExtended = true
       triggered = true
@@ -215,7 +216,7 @@ export function evaluateToggleBinding(
     state.prevExtendedPressed = extPressed
     state.prevCollapsedPressed = colPressed
   } else {
-    const val = readInputValue(gamepad, binding.axisInput)
+    const val = readInputValue(gamepad, control.axisInput)
     const zone: -1 | 0 | 1 = val > 0.65 ? 1 : val < -0.65 ? -1 : 0
     if (zone === 1 && state.prevAxisZone !== 1) {
       nextExtended = true
@@ -243,22 +244,22 @@ export function createStepperRuntimeState(): StepperRuntimeState {
   }
 }
 
-export function evaluateStepperBinding(
-  binding: StepperBinding,
+export function evaluateStepperControl(
+  control: StepperControl,
   gamepad: GamepadSnapshot,
   state: StepperRuntimeState
 ): number | null {
-  const upPressed = readInputValue(gamepad, binding.stepUpInput) > 0.5
+  const upPressed = readInputValue(gamepad, control.stepUpInput) > 0.5
   const downPressed =
-    binding.inputMode === "two-buttons"
-      ? readInputValue(gamepad, binding.stepDownInput) > 0.5
+    control.inputMode === "two-buttons"
+      ? readInputValue(gamepad, control.stepDownInput) > 0.5
       : false
 
   let delta: number | null = null
   if (upPressed && !state.prevUpPressed) {
-    delta = binding.stepAngle
+    delta = control.stepAngle
   } else if (downPressed && !state.prevDownPressed) {
-    delta = -binding.stepAngle
+    delta = -control.stepAngle
   }
 
   state.prevUpPressed = upPressed
@@ -357,11 +358,14 @@ interface LastMotorCommand {
 
 /**
  * Stateful execution engine for a single active gamepad profile.
- * Keeps BLE traffic coalesced (~25 Hz) and handles edge-triggered bindings
+ * Keeps BLE traffic coalesced (~25 Hz) and handles edge-triggered controls
  * plus emergency stop failsafes.
  */
 export class GamepadDriveEngine {
-  private readonly toggleStates = new Map<string, ToggleRuntimeState>()
+  private readonly twoPositionStates = new Map<
+    string,
+    TwoPositionRuntimeState
+  >()
   private readonly stepperStates = new Map<string, StepperRuntimeState>()
   private readonly lastCommands = new Map<string, LastMotorCommand>()
   private readonly minIntervalMs: number
@@ -371,24 +375,24 @@ export class GamepadDriveEngine {
   }
 
   reset(): void {
-    this.toggleStates.clear()
+    this.twoPositionStates.clear()
     this.stepperStates.clear()
     this.lastCommands.clear()
   }
 
-  getToggleExtended(bindingId: string): boolean {
-    return this.toggleStates.get(bindingId)?.extended ?? false
+  getTwoPositionExtended(controlId: string): boolean {
+    return this.twoPositionStates.get(controlId)?.extended ?? false
   }
 
   stopProfileMotors(
-    bindings: readonly GamepadBinding[],
+    controls: readonly GamepadControl[],
     hubs: readonly HubEntry[],
     mode: StopModeName = "brake"
   ): void {
     const hubsById = new Map(hubs.map((h) => [h.id, h]))
     const stopped = new Set<string>()
-    for (const binding of bindings) {
-      for (const target of getBindingTargets(binding)) {
+    for (const control of controls) {
+      for (const target of getControlTargets(control)) {
         const key = `${target.hubId}:${target.port}`
         if (stopped.has(key)) {
           continue
@@ -405,36 +409,36 @@ export class GamepadDriveEngine {
 
   tick(
     gamepad: GamepadSnapshot,
-    bindings: readonly GamepadBinding[],
+    controls: readonly GamepadControl[],
     hubs: readonly HubEntry[],
     now = Date.now()
-  ): Map<string, BindingLiveFeedback> {
+  ): Map<string, ControlLiveFeedback> {
     const hubsById = new Map(hubs.map((h) => [h.id, h]))
-    const feedback = new Map<string, BindingLiveFeedback>()
+    const feedback = new Map<string, ControlLiveFeedback>()
 
-    for (const binding of bindings) {
-      if (!binding.enabled) {
+    for (const control of controls) {
+      if (!control.enabled) {
         continue
       }
 
-      switch (binding.type) {
+      switch (control.type) {
         case "speed": {
-          const { normalized, output } = evaluateSpeedBinding(binding, gamepad)
-          feedback.set(binding.id, {
-            bindingId: binding.id,
+          const { normalized, output } = evaluateSpeedControl(control, gamepad)
+          feedback.set(control.id, {
+            controlId: control.id,
             label: `${output}%`,
             value: normalized,
             active: output !== 0,
           })
-          for (const target of binding.targets) {
-            if (binding.controlMode === "dc") {
+          for (const target of control.targets) {
+            if (control.controlMode === "dc") {
               const signed = target.inverted ? -output : output
               this.dispatchContinuous(
                 hubsById,
                 target,
                 "dc",
                 signed,
-                binding.stopMode,
+                control.stopMode,
                 now
               )
             } else {
@@ -449,7 +453,7 @@ export class GamepadDriveEngine {
                 target,
                 "run",
                 signed,
-                binding.stopMode,
+                control.stopMode,
                 now
               )
             }
@@ -458,17 +462,17 @@ export class GamepadDriveEngine {
         }
 
         case "servo": {
-          const { normalized, targetAngle } = evaluateServoBinding(
-            binding,
+          const { normalized, targetAngle } = evaluateServoControl(
+            control,
             gamepad
           )
-          feedback.set(binding.id, {
-            bindingId: binding.id,
+          feedback.set(control.id, {
+            controlId: control.id,
             label: `${targetAngle}°`,
             value: normalized,
             active: Math.abs(normalized) > 0,
           })
-          for (const target of binding.targets) {
+          for (const target of control.targets) {
             const signedAngle = target.inverted ? -targetAngle : targetAngle
             this.dispatchTrackTarget(hubsById, target, signedAngle, now)
           }
@@ -477,15 +481,15 @@ export class GamepadDriveEngine {
 
         case "differential": {
           const { leftNormalized, rightNormalized, leftSpeed, rightSpeed } =
-            evaluateDifferentialBinding(binding, gamepad)
-          feedback.set(binding.id, {
-            bindingId: binding.id,
+            evaluateDifferentialControl(control, gamepad)
+          feedback.set(control.id, {
+            controlId: control.id,
             label: `L ${leftSpeed}% · R ${rightSpeed}%`,
             value: leftNormalized,
             secondaryValue: rightNormalized,
             active: leftSpeed !== 0 || rightSpeed !== 0,
           })
-          for (const target of binding.leftTargets) {
+          for (const target of control.leftTargets) {
             const motor = resolveMotor(hubsById, target)
             const degPerSec = resolveMotorSpeedDegPerSec(
               leftSpeed,
@@ -497,11 +501,11 @@ export class GamepadDriveEngine {
               target,
               "run",
               signed,
-              binding.stopMode,
+              control.stopMode,
               now
             )
           }
-          for (const target of binding.rightTargets) {
+          for (const target of control.rightTargets) {
             const motor = resolveMotor(hubsById, target)
             const degPerSec = resolveMotorSpeedDegPerSec(
               rightSpeed,
@@ -513,53 +517,55 @@ export class GamepadDriveEngine {
               target,
               "run",
               signed,
-              binding.stopMode,
+              control.stopMode,
               now
             )
           }
           break
         }
 
-        case "toggle": {
-          let state = this.toggleStates.get(binding.id)
+        case "two-position": {
+          let state = this.twoPositionStates.get(control.id)
           if (!state) {
-            state = createToggleRuntimeState()
-            this.toggleStates.set(binding.id, state)
+            state = createTwoPositionRuntimeState()
+            this.twoPositionStates.set(control.id, state)
           }
-          const { triggered, extended } = evaluateToggleBinding(
-            binding,
+          const { triggered, extended } = evaluateTwoPositionControl(
+            control,
             gamepad,
             state
           )
-          feedback.set(binding.id, {
-            bindingId: binding.id,
-            label: extended ? "Extended" : "Collapsed",
+          feedback.set(control.id, {
+            controlId: control.id,
+            label: extended
+              ? m.gamepad_control_extended()
+              : m.gamepad_control_collapsed(),
             value: extended ? 1 : 0,
             active: extended,
           })
           if (triggered) {
-            for (const target of binding.targets) {
+            for (const target of control.targets) {
               const motor = resolveMotor(hubsById, target)
               if (!motor) {
                 continue
               }
               const speedDeg = resolveMotorSpeedDegPerSec(
-                Math.abs(binding.speed),
+                Math.abs(control.speed),
                 motor.limits?.speed
               )
-              if (binding.mode === "stall") {
+              if (control.mode === "stall") {
                 const dir = extended ? 1 : -1
                 const signedSpeed = (target.inverted ? -dir : dir) * speedDeg
                 void motor
-                  .runUntilStalled(signedSpeed, binding.stopMode)
+                  .runUntilStalled(signedSpeed, control.stopMode)
                   .catch(() => {})
               } else {
                 const rawAngle = extended
-                  ? binding.extendedAngle
-                  : binding.collapsedAngle
+                  ? control.extendedAngle
+                  : control.collapsedAngle
                 const signedAngle = target.inverted ? -rawAngle : rawAngle
                 void motor
-                  .runTarget(speedDeg, signedAngle, binding.stopMode)
+                  .runTarget(speedDeg, signedAngle, control.stopMode)
                   .catch(() => {})
               }
             }
@@ -568,31 +574,34 @@ export class GamepadDriveEngine {
         }
 
         case "stepper": {
-          let state = this.stepperStates.get(binding.id)
+          let state = this.stepperStates.get(control.id)
           if (!state) {
             state = createStepperRuntimeState()
-            this.stepperStates.set(binding.id, state)
+            this.stepperStates.set(control.id, state)
           }
-          const delta = evaluateStepperBinding(binding, gamepad, state)
-          feedback.set(binding.id, {
-            bindingId: binding.id,
-            label: delta !== null ? `${delta > 0 ? "+" : ""}${delta}°` : "Ready",
+          const delta = evaluateStepperControl(control, gamepad, state)
+          feedback.set(control.id, {
+            controlId: control.id,
+            label:
+              delta !== null
+                ? `${delta > 0 ? "+" : ""}${delta}°`
+                : m.common_ready(),
             value: delta !== null ? Math.sign(delta) : 0,
             active: delta !== null,
           })
           if (delta !== null) {
-            for (const target of binding.targets) {
+            for (const target of control.targets) {
               const motor = resolveMotor(hubsById, target)
               if (!motor) {
                 continue
               }
               const signedDelta = target.inverted ? -delta : delta
               const speedDeg = resolveMotorSpeedDegPerSec(
-                Math.abs(binding.speed),
+                Math.abs(control.speed),
                 motor.limits?.speed
               )
               void motor
-                .runAngle(speedDeg, signedDelta, binding.stopMode)
+                .runAngle(speedDeg, signedDelta, control.stopMode)
                 .catch(() => {})
             }
           }

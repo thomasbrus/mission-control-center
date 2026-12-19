@@ -17,22 +17,25 @@ import {
 } from "@workspace/ui/components/tooltip"
 import { PowerIcon } from "lucide-react"
 
+import { m } from "../paraglide/messages"
 import { HubButtonSchematic } from "./lego-schematics"
 
-interface StatusLightBulbProps {
+interface StatusLightProps {
   hub: Hub
   light: HubLightSnapshot
   disabled?: boolean
 }
 
-const PRESET_SWATCHES = [
-  { label: "Cyan", hex: "#00c8ff" },
-  { label: "Emerald", hex: "#22c55e" },
-  { label: "Amber", hex: "#f59e0b" },
-  { label: "Red", hex: "#ef4444" },
-  { label: "Magenta", hex: "#d946ef" },
-  { label: "White", hex: "#ffffff" },
-] as const
+function getPresetSwatches() {
+  return [
+    { label: m.status_light_preset_cyan(), hex: "#00c8ff" },
+    { label: m.status_light_preset_emerald(), hex: "#22c55e" },
+    { label: m.status_light_preset_amber(), hex: "#f59e0b" },
+    { label: m.status_light_preset_red(), hex: "#ef4444" },
+    { label: m.status_light_preset_magenta(), hex: "#d946ef" },
+    { label: m.status_light_preset_white(), hex: "#ffffff" },
+  ] as const
+}
 
 function hsvToRgb(h: number, s: number, v: number): [number, number, number] {
   const sn = Math.max(0, Math.min(100, s)) / 100
@@ -49,11 +52,11 @@ function hsvToRgb(h: number, s: number, v: number): [number, number, number] {
   else if (hh < 4) [r, g, b] = [0, x, c]
   else if (hh < 5) [r, g, b] = [x, 0, c]
   else [r, g, b] = [c, 0, x]
-  const m = vn - c
+  const offset = vn - c
   return [
-    Math.round((r + m) * 255),
-    Math.round((g + m) * 255),
-    Math.round((b + m) * 255),
+    Math.round((r + offset) * 255),
+    Math.round((g + offset) * 255),
+    Math.round((b + offset) * 255),
   ]
 }
 
@@ -89,11 +92,11 @@ function hexToHsv(hex: string): { h: number; s: number; v: number } | null {
   }
 }
 
-export function StatusLightBulb({
+export function StatusLight({
   hub,
   light,
   disabled = false,
-}: StatusLightBulbProps) {
+}: StatusLightProps) {
   const [hexValue, setHexValue] = useState(() => {
     const [r, g, b] = hsvToRgb(light.h, light.s, light.v)
     return rgbToHex(r, g, b)
@@ -159,7 +162,7 @@ export function StatusLightBulb({
                 className="relative z-10 flex size-26 flex-col items-center justify-center rounded-md border-none bg-transparent p-0 hover:bg-transparent data-pressed:bg-transparent"
               />
             }
-            aria-label="Toggle hub status light"
+            aria-label={m.status_light_toggle_aria()}
           >
             <HubButtonSchematic
               isLit={isLit}
@@ -168,17 +171,19 @@ export function StatusLightBulb({
               className="size-24 overflow-visible"
             />
           </TooltipTrigger>
-          <TooltipContent>Toggle light</TooltipContent>
+          <TooltipContent>{m.status_light_toggle_tooltip()}</TooltipContent>
         </Tooltip>
 
         <div className="relative z-10 flex items-center gap-1.5 font-mono text-xs text-foreground tabular-nums">
           <PowerIcon className="size-3" />
-          <span>{isLit ? `${parsed.h}° · ${parsed.v}%` : "OFF"}</span>
+          <span>
+            {isLit ? `${parsed.h}° · ${parsed.v}%` : m.status_light_off()}
+          </span>
         </div>
       </div>
 
       <ColorPicker
-        aria-label="Hub status light color"
+        aria-label={m.status_light_color_aria()}
         space="hsv"
         format="hex"
         value={hexValue}
@@ -192,8 +197,8 @@ export function StatusLightBulb({
           <ColorPickerSliderThumb />
         </ColorPickerSlider>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <ColorPickerSwatches aria-label="Status light presets">
-            {PRESET_SWATCHES.map((preset) => (
+          <ColorPickerSwatches aria-label={m.status_light_presets_aria()}>
+            {getPresetSwatches().map((preset) => (
               <ColorPickerSwatchItem
                 key={preset.hex}
                 value={preset.hex}

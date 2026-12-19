@@ -1,10 +1,14 @@
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
   detectWebBluetoothStatus,
   getConnectionProgressPercent,
   getConnectionSteps,
 } from "../src/components/hub-onboarding"
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
 
 describe("hub-onboarding helpers", () => {
   it("marks pairing active before flash progress begins", () => {
@@ -57,6 +61,7 @@ describe("hub-onboarding helpers", () => {
   })
 
   it("defaults to supported during SSR when window is undefined", () => {
+    vi.stubGlobal("window", undefined)
     expect(detectWebBluetoothStatus()).toBe("supported")
   })
 })

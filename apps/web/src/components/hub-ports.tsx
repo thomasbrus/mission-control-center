@@ -1,25 +1,22 @@
 import { Link, useRouter } from "@tanstack/react-router"
-import {
-  DEVICE_TYPE,
-  PORT_NAMES,
-  type HubSnapshot,
-} from "@workspace/client"
+import { DEVICE_TYPE, PORT_NAMES, type HubSnapshot } from "@workspace/client"
 import { cn } from "@workspace/ui/lib/utils"
 import { ChevronRightIcon } from "lucide-react"
 
 import { getDeviceAnchorId } from "../lib/device-anchor"
 import { normalizeDisplaySpeed } from "../lib/motor-display"
+import { m } from "../paraglide/messages"
 import {
   DeviceSchematicIcon,
   type DeviceSchematicKind,
 } from "./lego-schematics"
 
-interface PortBayStripProps {
+interface HubPortsProps {
   hubId: string
   snapshot: HubSnapshot
 }
 
-export function PortBayStrip({ hubId, snapshot }: PortBayStripProps) {
+export function HubPorts({ hubId, snapshot }: HubPortsProps) {
   const router: unknown = useRouter({ warn: false })
   const portCount = Math.max(
     4,
@@ -31,7 +28,7 @@ export function PortBayStrip({ hubId, snapshot }: PortBayStripProps) {
   return (
     <div className="@container flex flex-col gap-2">
       <span className="text-xs font-medium tracking-wider text-foreground uppercase">
-        Ports
+        {m.hub_section_ports()}
       </span>
       <div
         className={cn(
@@ -49,15 +46,15 @@ export function PortBayStrip({ hubId, snapshot }: PortBayStripProps) {
           const portType = snapshot.ports[port]
           const hasDeviceCard = Boolean(
             forceInfo ||
-              colorInfo ||
-              ultrasonicInfo ||
-              colorDistanceInfo ||
-              motorInfo
+            colorInfo ||
+            ultrasonicInfo ||
+            colorDistanceInfo ||
+            motorInfo
           )
           const connected = Boolean(
             hasDeviceCard ||
-              (nativeInfo && nativeInfo.deviceId !== 0) ||
-              (portType !== undefined && portType !== DEVICE_TYPE.NONE)
+            (nativeInfo && nativeInfo.deviceId !== 0) ||
+            (portType !== undefined && portType !== DEVICE_TYPE.NONE)
           )
           const label =
             forceInfo?.deviceName ??
@@ -66,7 +63,9 @@ export function PortBayStrip({ hubId, snapshot }: PortBayStripProps) {
             colorDistanceInfo?.deviceName ??
             motorInfo?.deviceName ??
             nativeInfo?.deviceName ??
-            (portType === DEVICE_TYPE.MOTOR ? "Motor" : "Empty")
+            (portType === DEVICE_TYPE.MOTOR
+              ? m.port_fallback_motor()
+              : m.port_empty())
 
           const readout = forceInfo
             ? `${forceInfo.forceN.toFixed(1)} N`
@@ -74,7 +73,7 @@ export function PortBayStrip({ hubId, snapshot }: PortBayStripProps) {
               ? `${colorInfo.colorName} · ${colorInfo.reflection}%`
               : ultrasonicInfo
                 ? ultrasonicInfo.distanceMm >= 2000
-                  ? "Out of range"
+                  ? m.sensor_ultrasonic_out_of_range()
                   : `${ultrasonicInfo.distanceMm} mm`
                 : colorDistanceInfo
                   ? `${colorDistanceInfo.colorName} · ${colorDistanceInfo.distancePct}%`
@@ -163,7 +162,7 @@ export function PortBayStrip({ hubId, snapshot }: PortBayStripProps) {
                       : "font-normal text-muted-foreground"
                   )}
                 >
-                  {connected ? label : "Empty"}
+                  {connected ? label : m.port_empty()}
                 </span>
                 <span
                   className={cn(
@@ -191,7 +190,7 @@ export function PortBayStrip({ hubId, snapshot }: PortBayStripProps) {
               "tactile-cap group flex items-center gap-2 rounded-md border border-border bg-card bg-linear-to-br via-transparent to-transparent px-2.5 py-2 shadow-xs transition-colors outline-none hover:border-primary/60 hover:shadow-sm focus-visible:border-primary/60 focus-visible:ring-2 focus-visible:ring-ring",
               tone.cardTint
             )
-            const ariaLabel = `${label} on port ${port}`
+            const ariaLabel = m.port_device_link_aria({ label, port })
 
             if (router) {
               return (

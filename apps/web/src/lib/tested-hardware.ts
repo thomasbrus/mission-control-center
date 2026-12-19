@@ -1,3 +1,5 @@
+import { m } from "../paraglide/messages"
+
 export interface HardwareEntry {
   readonly name: string
   readonly tested: boolean
@@ -5,22 +7,31 @@ export interface HardwareEntry {
 
 export const TESTED_FIRMWARE = "Pybricks v4.1 (beta)"
 
-export const TRACKED_HUBS: readonly HardwareEntry[] = [
-  { name: "SPIKE Prime Hub", tested: true },
-  { name: "Robot Inventor Hub", tested: true },
-  { name: "Technic Hub", tested: true },
-  { name: "City Hub", tested: false },
-  { name: "Move Hub", tested: false },
-  { name: "Essential Hub", tested: false },
-] as const
+export function getTrackedHubs(): readonly HardwareEntry[] {
+  return [
+    { name: m.hub_type_prime(), tested: true },
+    { name: m.hub_type_inventor(), tested: true },
+    { name: m.hub_type_technic(), tested: true },
+    { name: m.hub_type_city(), tested: false },
+    { name: m.hub_type_move(), tested: false },
+    { name: m.hub_type_essential(), tested: false },
+  ]
+}
 
-export const TRACKED_DEVICES: readonly HardwareEntry[] = [
-  { name: "Motors with rotation sensors", tested: true },
-  { name: "Force Sensor", tested: true },
-  { name: "Color and Distance Sensor", tested: true },
-  { name: "Color Sensor", tested: false },
-  { name: "Ultrasonic Sensor", tested: false },
-] as const
+export function getTrackedDevices(): readonly HardwareEntry[] {
+  return [
+    { name: m.onboarding_device_motors_with_rotation_sensors(), tested: true },
+    { name: m.onboarding_device_force_sensor(), tested: true },
+    { name: m.onboarding_device_color_distance_sensor(), tested: true },
+    { name: m.onboarding_device_color_sensor(), tested: false },
+    { name: m.onboarding_device_ultrasonic_sensor(), tested: false },
+  ]
+}
 
-export const TESTED_HUBS = TRACKED_HUBS.filter((hub) => hub.tested)
-export const TESTED_DEVICES = TRACKED_DEVICES.filter((device) => device.tested)
+export function getTestedHubs(): readonly HardwareEntry[] {
+  return getTrackedHubs().filter((hub) => hub.tested)
+}
+
+export function getTestedDevices(): readonly HardwareEntry[] {
+  return getTrackedDevices().filter((device) => device.tested)
+}

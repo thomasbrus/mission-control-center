@@ -29,41 +29,42 @@ import {
   Trash2Icon,
 } from "lucide-react"
 
-import type { BindingLiveFeedback } from "../lib/gamepad/engine"
+import type { ControlLiveFeedback } from "../lib/gamepad/engine"
 import {
-  BINDING_TYPE_META,
+  CONTROL_TYPE_META,
   formatInputSource,
-  type BindingType,
-  type GamepadBinding,
+  type ControlType,
+  type GamepadControl,
   type GamepadInputSource,
   type MotorTarget,
 } from "../lib/gamepad/types"
 import type { HubEntry } from "../lib/hub-registry"
+import { m } from "../paraglide/messages"
 
 export interface CaptureRequest {
-  readonly bindingId: string
+  readonly controlId: string
   readonly slot: string
   readonly allowedKinds: readonly ("axis" | "button")[]
   readonly onCaptured: (input: GamepadInputSource) => void
 }
 
-export interface GamepadBindingCardProps {
-  binding: GamepadBinding
+export interface GamepadControlCardProps {
+  control: GamepadControl
   driving: boolean
   selected?: boolean
   hubs: readonly HubEntry[]
-  feedback?: BindingLiveFeedback
+  feedback?: ControlLiveFeedback
   onConfigure: () => void
   onDelete: () => void
   onToggleEnabled: (enabled: boolean) => void
   onHoverChange?: (hovered: boolean) => void
 }
 
-export function BindingTypeIcon({
+export function ControlTypeIcon({
   type,
   className = "size-4",
 }: {
-  type: BindingType
+  type: ControlType
   className?: string
 }) {
   switch (type) {
@@ -73,51 +74,51 @@ export function BindingTypeIcon({
       return <CompassIcon className={className} />
     case "differential":
       return <GitForkIcon className={className} />
-    case "toggle":
+    case "two-position":
       return <ToggleLeftIcon className={className} />
     case "stepper":
       return <CogIcon className={className} />
   }
 }
 
-function InputChips({ binding }: { binding: GamepadBinding }) {
+function InputChips({ control }: { control: GamepadControl }) {
   const chips: string[] = []
-  switch (binding.type) {
+  switch (control.type) {
     case "speed":
-      if (binding.inputMode === "axis") {
-        chips.push(formatInputSource(binding.axisInput))
+      if (control.inputMode === "axis") {
+        chips.push(formatInputSource(control.axisInput))
       } else {
         chips.push(
-          `${formatInputSource(binding.positiveInput)} / ${formatInputSource(binding.negativeInput)}`
+          `${formatInputSource(control.positiveInput)} / ${formatInputSource(control.negativeInput)}`
         )
       }
       break
     case "servo":
-      chips.push(formatInputSource(binding.axisInput))
+      chips.push(formatInputSource(control.axisInput))
       break
     case "differential":
-      if (binding.driveStyle === "arcade") {
-        chips.push(formatInputSource(binding.throttleInput))
-        chips.push(formatInputSource(binding.turnInput))
+      if (control.driveStyle === "arcade") {
+        chips.push(formatInputSource(control.throttleInput))
+        chips.push(formatInputSource(control.turnInput))
       } else {
-        chips.push(`L: ${formatInputSource(binding.leftInput)}`)
-        chips.push(`R: ${formatInputSource(binding.rightInput)}`)
+        chips.push(`L: ${formatInputSource(control.leftInput)}`)
+        chips.push(`R: ${formatInputSource(control.rightInput)}`)
       }
       break
-    case "toggle":
-      if (binding.inputMode === "single-button") {
-        chips.push(formatInputSource(binding.toggleInput))
-      } else if (binding.inputMode === "two-buttons") {
-        chips.push(formatInputSource(binding.extendedInput))
-        chips.push(formatInputSource(binding.collapsedInput))
+    case "two-position":
+      if (control.inputMode === "single-button") {
+        chips.push(formatInputSource(control.toggleInput))
+      } else if (control.inputMode === "two-buttons") {
+        chips.push(formatInputSource(control.extendedInput))
+        chips.push(formatInputSource(control.collapsedInput))
       } else {
-        chips.push(formatInputSource(binding.axisInput))
+        chips.push(formatInputSource(control.axisInput))
       }
       break
     case "stepper":
-      chips.push(formatInputSource(binding.stepUpInput))
-      if (binding.inputMode === "two-buttons") {
-        chips.push(formatInputSource(binding.stepDownInput))
+      chips.push(formatInputSource(control.stepUpInput))
+      if (control.inputMode === "two-buttons") {
+        chips.push(formatInputSource(control.stepDownInput))
       }
       break
   }
@@ -129,7 +130,7 @@ function InputChips({ binding }: { binding: GamepadBinding }) {
           key={`${label}-${idx}`}
           className={cn(
             "inline-flex items-center rounded-sm border px-2 py-0.5 text-xs font-semibold",
-            label.includes("Unassigned")
+            label.includes(m.gamepad_input_unassigned())
               ? "border-dashed border-border bg-card text-foreground"
               : "border-primary/35 bg-primary/10 text-foreground"
           )}
@@ -153,7 +154,9 @@ function MotorChips({
   if (targets.length === 0) {
     return (
       <span className="inline-flex items-center gap-1 rounded-sm border border-dashed border-border px-2 py-0.5 text-xs font-medium text-foreground">
-        {prefix ? `${prefix}: ` : ""}No motor assigned
+        {prefix
+          ? m.gamepad_control_no_motor_prefixed({ prefix })
+          : m.gamepad_control_no_motor()}
       </span>
     )
   }
@@ -180,9 +183,7 @@ function MotorChips({
               aria-hidden="true"
               className="size-2 shrink-0 rounded-full"
               style={{
-                backgroundColor: online
-                  ? (hub?.color ?? "var(--primary)")
-                  : "var(--destructive)",
+                backgroundColor: online ? hub.color : "var(--destructive)",
               }}
             />
             <span className="max-w-28 truncate">
@@ -194,12 +195,12 @@ function MotorChips({
             {target.inverted && (
               <ArrowLeftRightIcon
                 className="size-3 text-primary"
-                aria-label="Reversed"
+                aria-label={m.gamepad_control_reversed_aria()}
               />
             )}
             {!online && (
               <span className="font-mono text-xs font-semibold text-destructive">
-                Offline
+                {m.common_offline()}
               </span>
             )}
           </span>
@@ -209,45 +210,54 @@ function MotorChips({
   )
 }
 
-function summarizeBehavior(binding: GamepadBinding): string {
-  switch (binding.type) {
+function summarizeBehavior(control: GamepadControl): string {
+  switch (control.type) {
     case "speed": {
-      const cap =
-        binding.controlMode === "dc"
-          ? `${binding.maxSpeed}% power`
-          : `${binding.maxSpeed}% speed`
-      const stop =
-        binding.stopMode === "coast"
-          ? "Coast"
-          : binding.stopMode === "hold"
-            ? "Hold"
-            : "Brake"
-      return `Up to ${cap} · ${stop} on release`
+      const stopMode =
+        control.stopMode === "coast"
+          ? m.common_coast()
+          : control.stopMode === "hold"
+            ? m.common_hold()
+            : m.common_brake()
+      return control.controlMode === "dc"
+        ? m.gamepad_control_summary_dc({ maxSpeed: control.maxSpeed, stopMode })
+        : m.gamepad_control_summary_speed({
+            maxSpeed: control.maxSpeed,
+            stopMode,
+          })
     }
     case "servo":
-      return `±${binding.maxAngle}° range${
-        binding.centerOffset !== 0
-          ? ` · ${binding.centerOffset > 0 ? "+" : ""}${binding.centerOffset}° trim`
-          : ""
-      }`
+      return control.centerOffset !== 0
+        ? m.gamepad_control_summary_servo_with_trim({
+            maxAngle: control.maxAngle,
+            trim: `${control.centerOffset > 0 ? "+" : ""}${control.centerOffset}`,
+          })
+        : m.gamepad_control_summary_servo({ maxAngle: control.maxAngle })
     case "differential":
-      return `${binding.driveStyle === "arcade" ? "Arcade" : "Tank"} · Up to ${binding.maxSpeed}%`
-    case "toggle":
-      return binding.mode === "stall"
-        ? `Stops at physical limits · ${binding.speed}%`
-        : `${binding.collapsedAngle}° ↔ ${binding.extendedAngle}° · ${binding.speed}%`
+      return m.gamepad_control_summary_differential({
+        style:
+          control.driveStyle === "arcade"
+            ? m.gamepad_control_style_arcade()
+            : m.gamepad_control_style_tank(),
+        maxSpeed: control.maxSpeed,
+      })
+    case "two-position":
+      return control.mode === "stall"
+        ? m.gamepad_control_summary_two_position_stall({ speed: control.speed })
+        : m.gamepad_control_summary_two_position_angle({
+            collapsedAngle: control.collapsedAngle,
+            extendedAngle: control.extendedAngle,
+            speed: control.speed,
+          })
     case "stepper":
-      return `${binding.stepAngle}° per press · ${binding.speed}%`
+      return m.gamepad_control_summary_stepper({
+        stepAngle: control.stepAngle,
+        speed: control.speed,
+      })
   }
 }
 
-function BidirectionalBar({
-  value,
-  label,
-}: {
-  value: number
-  label?: string
-}) {
+function BidirectionalBar({ value, label }: { value: number; label?: string }) {
   const clamped = Math.max(-1, Math.min(1, value))
   const widthPct = Math.abs(clamped) * 50
   const leftPct = clamped >= 0 ? 50 : 50 - widthPct
@@ -273,8 +283,8 @@ function BidirectionalBar({
   )
 }
 
-export function GamepadBindingCard({
-  binding,
+export function GamepadControlCard({
+  control,
   driving,
   selected = false,
   hubs,
@@ -283,17 +293,17 @@ export function GamepadBindingCard({
   onDelete,
   onToggleEnabled,
   onHoverChange,
-}: GamepadBindingCardProps) {
+}: GamepadControlCardProps) {
   const hubsById = new Map(hubs.map((h) => [h.id, h]))
-  const meta = BINDING_TYPE_META[binding.type]
-  const displayName = binding.name || meta.label
-  const isActiveOutput = Boolean(feedback?.active && binding.enabled)
+  const meta = CONTROL_TYPE_META[control.type]
+  const displayName = control.name || meta.label
+  const isActiveOutput = Boolean(feedback?.active && control.enabled)
 
   function handleMenuAction(value: string) {
     if (value === "configure") {
       onConfigure()
     } else if (value === "toggle-enabled") {
-      onToggleEnabled(!binding.enabled)
+      onToggleEnabled(!control.enabled)
     } else if (value === "delete") {
       onDelete()
     }
@@ -306,7 +316,7 @@ export function GamepadBindingCard({
       className={cn(
         "relative transition-all",
         !driving && "cursor-pointer hover:border-primary/40",
-        !binding.enabled && "opacity-60",
+        !control.enabled && "opacity-60",
         selected && "ring-2 ring-primary/50",
         driving &&
           isActiveOutput &&
@@ -325,7 +335,7 @@ export function GamepadBindingCard({
                   : "border-border bg-secondary text-foreground"
               )}
             >
-              <BindingTypeIcon type={binding.type} className="size-4" />
+              <ControlTypeIcon type={control.type} className="size-4" />
             </span>
             <div className="min-w-0">
               {driving ? (
@@ -344,7 +354,7 @@ export function GamepadBindingCard({
                 </h3>
               )}
               <p className="text-sm text-muted-foreground">
-                {summarizeBehavior(binding)}
+                {summarizeBehavior(control)}
               </p>
             </div>
           </div>
@@ -354,11 +364,15 @@ export function GamepadBindingCard({
               variant={isActiveOutput ? "default" : "outline"}
               className="shrink-0 font-mono text-xs tabular-nums"
             >
-              {binding.enabled ? (feedback?.label ?? "Idle") : "Paused"}
+              {control.enabled
+                ? (feedback?.label ?? m.common_idle())
+                : m.gamepad_control_paused()}
             </Badge>
           ) : (
             <div className="relative z-10 flex shrink-0 items-center gap-2">
-              {!binding.enabled && <Badge variant="outline">Paused</Badge>}
+              {!control.enabled && (
+                <Badge variant="outline">{m.gamepad_control_paused()}</Badge>
+              )}
               <Menu onAction={handleMenuAction}>
                 <Tooltip>
                   <TooltipTrigger
@@ -373,25 +387,29 @@ export function GamepadBindingCard({
                         }
                       />
                     }
-                    aria-label={`More actions for ${displayName}`}
+                    aria-label={m.gamepad_control_more_actions_aria({
+                      name: displayName,
+                    })}
                   >
                     <EllipsisVerticalIcon />
                   </TooltipTrigger>
-                  <TooltipContent>More</TooltipContent>
+                  <TooltipContent>{m.common_more()}</TooltipContent>
                 </Tooltip>
                 <MenuContent side="bottom" align="end">
                   <MenuItem value="configure">
                     <SlidersHorizontalIcon />
-                    Configure
+                    {m.gamepad_control_configure()}
                   </MenuItem>
                   <MenuItem value="toggle-enabled">
-                    {binding.enabled ? <PauseIcon /> : <PlayIcon />}
-                    {binding.enabled ? "Pause" : "Resume"}
+                    {control.enabled ? <PauseIcon /> : <PlayIcon />}
+                    {control.enabled
+                      ? m.gamepad_control_pause()
+                      : m.gamepad_control_resume()}
                   </MenuItem>
                   <MenuSeparator />
                   <MenuItem value="delete" className="text-destructive">
                     <Trash2Icon />
-                    Delete
+                    {m.common_delete()}
                   </MenuItem>
                 </MenuContent>
               </Menu>
@@ -403,34 +421,34 @@ export function GamepadBindingCard({
         <div className="recessed-well flex flex-wrap items-center justify-between gap-2 rounded-md px-3 py-2">
           <Badge variant="outline">{meta.label}</Badge>
           <div className="flex flex-wrap items-center gap-2">
-            <InputChips binding={binding} />
+            <InputChips control={control} />
             <ArrowRightIcon
               className="size-3.5 shrink-0 text-foreground"
               aria-hidden="true"
             />
-            {binding.type === "differential" ? (
+            {control.type === "differential" ? (
               <div className="flex flex-wrap items-center gap-2">
                 <MotorChips
-                  targets={binding.leftTargets}
+                  targets={control.leftTargets}
                   hubsById={hubsById}
                   prefix="L"
                 />
                 <MotorChips
-                  targets={binding.rightTargets}
+                  targets={control.rightTargets}
                   hubsById={hubsById}
                   prefix="R"
                 />
               </div>
             ) : (
-              <MotorChips targets={binding.targets} hubsById={hubsById} />
+              <MotorChips targets={control.targets} hubsById={hubsById} />
             )}
           </div>
         </div>
 
         {/* Live output meter in Drive mode */}
-        {driving && binding.enabled && (
+        {driving && control.enabled && (
           <div className="flex flex-col gap-1.5">
-            {binding.type === "differential" ? (
+            {control.type === "differential" ? (
               <>
                 <BidirectionalBar value={feedback?.value ?? 0} label="L" />
                 <BidirectionalBar
@@ -438,7 +456,7 @@ export function GamepadBindingCard({
                   label="R"
                 />
               </>
-            ) : binding.type === "toggle" ? (
+            ) : control.type === "two-position" ? (
               <div className="grid grid-cols-2 gap-1.5">
                 <div
                   className={cn(
@@ -448,7 +466,7 @@ export function GamepadBindingCard({
                       : "border-border bg-secondary/40 text-foreground"
                   )}
                 >
-                  Collapsed
+                  {m.gamepad_control_collapsed()}
                 </div>
                 <div
                   className={cn(
@@ -458,7 +476,7 @@ export function GamepadBindingCard({
                       : "border-border bg-secondary/40 text-foreground"
                   )}
                 >
-                  Extended
+                  {m.gamepad_control_extended()}
                 </div>
               </div>
             ) : (

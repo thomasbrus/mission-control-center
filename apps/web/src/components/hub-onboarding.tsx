@@ -34,10 +34,11 @@ import {
 } from "lucide-react"
 import { useEffect, useState } from "react"
 import {
-  TESTED_DEVICES,
+  getTestedDevices,
+  getTestedHubs,
   TESTED_FIRMWARE,
-  TESTED_HUBS,
 } from "../lib/tested-hardware"
+import { m } from "../paraglide/messages"
 
 export type WebBluetoothStatus = "supported" | "unsupported" | "insecure"
 
@@ -74,33 +75,37 @@ interface ConnectionStep {
   readonly status: ConnectionStepStatus
 }
 
-const PHYSICAL_CHECKLIST = [
-  {
-    id: "power",
-    step: "1",
-    text: "Power on a hub with Pybricks firmware (blinking blue).",
-  },
-  {
-    id: "pair",
-    step: "2",
-    text: "Click Connect Hub and pick your hub in the browser prompt.",
-  },
-] as const
+function getPhysicalChecklist() {
+  return [
+    {
+      id: "power",
+      step: "1",
+      text: m.onboarding_checklist_power(),
+    },
+    {
+      id: "pair",
+      step: "2",
+      text: m.onboarding_checklist_pair(),
+    },
+  ] as const
+}
 
-const DEMO_HIGHLIGHTS = [
-  {
-    id: "motors",
-    text: "Test simulated motor speed and angle controls",
-  },
-  {
-    id: "telemetry",
-    text: "View simulated sensor readings and telemetry charts",
-  },
-  {
-    id: "browser",
-    text: "Explore the full control center right in your browser",
-  },
-] as const
+function getDemoHighlights() {
+  return [
+    {
+      id: "motors",
+      text: m.onboarding_demo_highlight_motors(),
+    },
+    {
+      id: "telemetry",
+      text: m.onboarding_demo_highlight_telemetry(),
+    },
+    {
+      id: "browser",
+      text: m.onboarding_demo_highlight_browser(),
+    },
+  ] as const
+}
 
 export function getConnectionSteps(
   isSimulated: boolean,
@@ -129,29 +134,34 @@ export function getConnectionSteps(
   return [
     {
       id: "pair",
-      label: isSimulated ? "Start demo hub" : "Select & pair via Bluetooth",
+      label: isSimulated
+        ? m.onboarding_step_pair_demo()
+        : m.onboarding_step_pair_ble(),
       status: pairStatus,
     },
     {
       id: "check",
       label:
         phase === "stopping"
-          ? "Stop previous hub program"
-          : "Check hub runtime",
+          ? m.onboarding_step_stop_previous()
+          : m.onboarding_step_check_runtime(),
       status: checkStatus,
     },
     {
       id: "upload",
-      label: "Upload control program",
+      label: m.onboarding_step_upload_program(),
       detail:
         phase === "uploading" && flashProgress
-          ? `${flashProgress.bytesSent.toLocaleString()} / ${flashProgress.totalBytes.toLocaleString()} B`
+          ? m.onboarding_step_upload_bytes({
+              sent: flashProgress.bytesSent.toLocaleString(),
+              total: flashProgress.totalBytes.toLocaleString(),
+            })
           : undefined,
       status: uploadStatus,
     },
     {
       id: "start",
-      label: "Start runtime & sync telemetry",
+      label: m.onboarding_step_start_runtime(),
       status: startStatus,
     },
   ]
@@ -207,11 +217,13 @@ export function HubOnboarding({
     const activeStep = steps.find((step) => step.status === "active")
     const progressLabel =
       activeStep?.label ??
-      (flashProgress?.phase === "ready" ? "Ready" : "Connecting…")
+      (flashProgress?.phase === "ready"
+        ? m.common_ready()
+        : m.onboarding_connecting_fallback())
 
     return (
       <section
-        aria-label="Connecting to hub"
+        aria-label={m.onboarding_section_connecting_aria()}
         className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center py-4"
       >
         <Card>
@@ -219,20 +231,20 @@ export function HubOnboarding({
             <div className="flex items-center justify-between gap-2">
               <CardTitle>
                 {isSimulated
-                  ? "Starting interactive demo…"
-                  : "Connecting to Pybricks hub…"}
+                  ? m.onboarding_connecting_demo_title()
+                  : m.onboarding_connecting_ble_title()}
               </CardTitle>
               <Badge variant="outline">
                 {isSimulated ? <PlayIcon /> : <BluetoothIcon />}
-                {isSimulated ? "Demo" : "Bluetooth"}
+                {isSimulated ? m.common_demo() : m.common_bluetooth()}
               </Badge>
             </div>
             <CardDescription>
               {flashProgress?.phase === "uploading"
-                ? "Uploading a small program to your hub so it can stream telemetry and run commands."
+                ? m.onboarding_connecting_uploading_description()
                 : isSimulated
-                  ? "Setting up demo motors, sensors, and live charts."
-                  : "Keep your hub powered on and nearby while pairing completes."}
+                  ? m.onboarding_connecting_demo_description()
+                  : m.onboarding_connecting_ble_description()}
             </CardDescription>
           </CardHeader>
 
@@ -279,9 +291,14 @@ export function HubOnboarding({
     )
   }
 
+  const physicalChecklist = getPhysicalChecklist()
+  const demoHighlights = getDemoHighlights()
+  const testedHubs = getTestedHubs()
+  const testedDevices = getTestedDevices()
+
   return (
     <section
-      aria-label="Connect a hub"
+      aria-label={m.onboarding_section_connect_aria()}
       className="mx-auto flex w-full max-w-4xl flex-1 flex-col justify-center gap-4 py-4"
     >
       <div className="grid gap-4 md:grid-cols-2">
@@ -303,16 +320,16 @@ export function HubOnboarding({
               <div className="flex items-center justify-between gap-2">
                 <CardTitle className="flex items-center gap-2">
                   <BluetoothIcon className="size-4 text-primary" />
-                  Connect Your Hub
+                  {m.onboarding_connect_title()}
                 </CardTitle>
                 <Badge
                   variant={webBluetoothSupported ? "outline" : "destructive"}
                 >
                   {webBluetoothSupported
-                    ? "Bluetooth"
+                    ? m.common_bluetooth()
                     : webBluetoothStatus === "insecure"
-                      ? "HTTPS Required"
-                      : "Unsupported Browser"}
+                      ? m.onboarding_badge_https_required()
+                      : m.onboarding_badge_unsupported_browser()}
                 </Badge>
               </div>
             </CardHeader>
@@ -323,19 +340,19 @@ export function HubOnboarding({
                   <AlertCircleIcon />
                   <AlertTitle>
                     {webBluetoothStatus === "insecure"
-                      ? "Secure context required"
-                      : "Web Bluetooth unavailable"}
+                      ? m.onboarding_alert_insecure_title()
+                      : m.onboarding_alert_unsupported_title()}
                   </AlertTitle>
                   <AlertDescription>
                     {webBluetoothStatus === "insecure"
-                      ? "Web Bluetooth only works over HTTPS or localhost. Switch to a secure origin or try the interactive demo."
-                      : "This browser does not support Web Bluetooth. Open this app in Chrome, Edge, or Opera — or try the interactive demo."}
+                      ? m.onboarding_alert_insecure_description()
+                      : m.onboarding_alert_unsupported_description()}
                   </AlertDescription>
                 </Alert>
               )}
 
               <ol className="flex flex-col gap-2.5">
-                {PHYSICAL_CHECKLIST.map((item) => (
+                {physicalChecklist.map((item) => (
                   <li
                     key={item.id}
                     className="flex items-start gap-2.5 text-sm text-foreground"
@@ -356,7 +373,7 @@ export function HubOnboarding({
           <CardFooter className="flex-col items-stretch gap-2.5 border-t border-border pt-3">
             <p className="flex items-start gap-2 text-sm leading-relaxed text-muted-foreground">
               <InfoIcon className="mt-1 size-4 shrink-0" />
-              <span>Uploads and starts a control program on your hub.</span>
+              <span>{m.onboarding_upload_notice()}</span>
             </p>
             <Button
               variant={webBluetoothSupported ? "default" : "outline"}
@@ -364,7 +381,7 @@ export function HubOnboarding({
               onClick={onConnectReal}
             >
               <BluetoothIcon data-icon="inline-start" />
-              Connect Hub
+              {m.onboarding_connect_button()}
             </Button>
           </CardFooter>
         </Card>
@@ -387,15 +404,15 @@ export function HubOnboarding({
                         : "text-primary"
                     )}
                   />
-                  Try the Demo
+                  {m.onboarding_demo_title()}
                 </CardTitle>
-                <Badge variant="secondary">No hub needed</Badge>
+                <Badge variant="secondary">{m.onboarding_demo_badge()}</Badge>
               </div>
             </CardHeader>
 
             <CardContent>
               <ul className="flex flex-col gap-2.5">
-                {DEMO_HIGHLIGHTS.map((item) => (
+                {demoHighlights.map((item) => (
                   <li
                     key={item.id}
                     className="flex items-start gap-2.5 text-sm text-foreground"
@@ -417,7 +434,7 @@ export function HubOnboarding({
               onClick={onConnectSimulated}
             >
               <PlayIcon data-icon="inline-start" />
-              Start Demo
+              {m.onboarding_demo_button()}
             </Button>
           </CardFooter>
         </Card>
@@ -428,7 +445,7 @@ export function HubOnboarding({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <CardTitle className="flex items-center gap-2">
               <CpuIcon className="size-4 text-primary" />
-              Tested Hardware
+              {m.onboarding_tested_hardware_title()}
             </CardTitle>
             <Button
               variant="link"
@@ -442,22 +459,23 @@ export function HubOnboarding({
                 />
               }
             >
-              Install Pybricks firmware
+              {m.onboarding_install_firmware_link()}
               <ExternalLinkIcon data-icon="inline-end" />
             </Button>
           </div>
           <CardDescription>
-            Known to work with the hardware and firmware below. Other Pybricks
-            hubs, sensors, and versions may also work.
+            {m.onboarding_tested_hardware_description()}
           </CardDescription>
         </CardHeader>
 
         <CardContent>
           <div className="grid gap-4 sm:grid-cols-3">
             <div className="flex flex-col gap-2">
-              <span className="text-sm font-medium text-foreground">Hubs</span>
+              <span className="text-sm font-medium text-foreground">
+                {m.onboarding_tested_hubs_label()}
+              </span>
               <div className="flex flex-wrap gap-1.5">
-                {TESTED_HUBS.map((hub) => (
+                {testedHubs.map((hub) => (
                   <Badge
                     key={hub.name}
                     variant="outline"
@@ -471,10 +489,10 @@ export function HubOnboarding({
 
             <div className="flex flex-col gap-2">
               <span className="text-sm font-medium text-foreground">
-                Motors &amp; sensors
+                {m.onboarding_tested_devices_label()}
               </span>
               <div className="flex flex-wrap gap-1.5">
-                {TESTED_DEVICES.map((device) => (
+                {testedDevices.map((device) => (
                   <Badge
                     key={device.name}
                     variant="outline"
@@ -488,7 +506,7 @@ export function HubOnboarding({
 
             <div className="flex flex-col gap-2">
               <span className="text-sm font-medium text-foreground">
-                Firmware
+                {m.onboarding_tested_firmware_label()}
               </span>
               <div className="flex flex-wrap gap-1.5">
                 <Badge variant="secondary" className="text-xs font-normal">

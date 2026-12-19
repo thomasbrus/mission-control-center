@@ -2,6 +2,15 @@ import { defineConfig } from "vitest/config"
 
 export default defineConfig({
   test: {
-    include: ["packages/**/test/**/*.test.ts", "apps/**/test/**/*.test.{ts,tsx}"],
+    projects: [
+      {
+        test: {
+          name: "client",
+          environment: "node",
+          include: ["packages/client/test/**/*.test.ts"],
+        },
+      },
+      "./apps/web/vitest.config.ts",
+    ],
   },
 })

@@ -1,5 +1,5 @@
+import { render, screen } from "@testing-library/react"
 import { createElement } from "react"
-import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import {
   connectHub,
@@ -12,18 +12,18 @@ import {
   applyDeadzoneAndCurve,
   captureBaseline,
   createStepperRuntimeState,
-  createToggleRuntimeState,
+  createTwoPositionRuntimeState,
   detectCapturedInput,
-  evaluateDifferentialBinding,
-  evaluateServoBinding,
-  evaluateSpeedBinding,
-  evaluateStepperBinding,
-  evaluateToggleBinding,
+  evaluateDifferentialControl,
+  evaluateServoControl,
+  evaluateSpeedControl,
+  evaluateStepperControl,
+  evaluateTwoPositionControl,
   resolveMotorSpeedDegPerSec,
   type GamepadSnapshot,
 } from "../src/lib/gamepad/engine"
 import {
-  createDefaultBinding,
+  createDefaultControl,
   createMotorTarget,
   exportProfileBundle,
   parseProfileBundle,
@@ -58,18 +58,22 @@ describe("gamepad math and evaluators", () => {
     expect(applyDeadzoneAndCurve(-1, 0.1, "exponential")).toBe(-1)
   })
 
-  it("evaluates dual-trigger speed binding", () => {
-    const binding = createDefaultBinding("p1", "speed", 0)
-    if (binding.type !== "speed") throw new Error("expected speed")
-    expect(binding.maxSpeed).toBe(100)
+  it("evaluates dual-trigger speed control", () => {
+    const control = createDefaultControl("p1", "speed", 0)
+    if (control.type !== "speed") throw new Error("expected speed")
+    expect(control.maxSpeed).toBe(100)
 
     const buttons = Array(16).fill(0)
     buttons[7] = 1 // RT full
-    expect(evaluateSpeedBinding(binding, makeGamepad([0, 0, 0, 0], buttons)).output).toBe(100)
+    expect(
+      evaluateSpeedControl(control, makeGamepad([0, 0, 0, 0], buttons)).output
+    ).toBe(100)
 
     buttons[7] = 0
     buttons[6] = 0.55 // LT partial
-    expect(evaluateSpeedBinding(binding, makeGamepad([0, 0, 0, 0], buttons)).output).toBe(-50)
+    expect(
+      evaluateSpeedControl(control, makeGamepad([0, 0, 0, 0], buttons)).output
+    ).toBe(-50)
   })
 
   it("resolves percentage speed against per-motor speed limits", () => {
@@ -81,28 +85,29 @@ describe("gamepad math and evaluators", () => {
   })
 
   it("evaluates servo steering angle", () => {
-    const binding = createDefaultBinding("p1", "servo", 0)
-    if (binding.type !== "servo") throw new Error("expected servo")
+    const control = createDefaultControl("p1", "servo", 0)
+    if (control.type !== "servo") throw new Error("expected servo")
 
     const gp = makeGamepad([1, 0, 0, 0])
-    expect(evaluateServoBinding(binding, gp).targetAngle).toBe(60)
+    expect(evaluateServoControl(control, gp).targetAngle).toBe(60)
   })
 
   it("evaluates arcade and tank differential mixing", () => {
-    const binding = createDefaultBinding("p1", "differential", 0)
-    if (binding.type !== "differential") throw new Error("expected differential")
+    const control = createDefaultControl("p1", "differential", 0)
+    if (control.type !== "differential")
+      throw new Error("expected differential")
 
     // Arcade: push left stick up (Y = -1, inverted -> +1) and right (X = 0.5)
-    const arcade = evaluateDifferentialBinding(
-      binding,
+    const arcade = evaluateDifferentialControl(
+      control,
       makeGamepad([0.55, -1, 0, 0])
     )
     expect(arcade.leftSpeed).toBe(100)
     expect(arcade.rightSpeed).toBeLessThan(arcade.leftSpeed)
 
     // Tank: two triggers (LT = 1, RT = 0.55)
-    const tankBinding = {
-      ...binding,
+    const tankControl = {
+      ...control,
       driveStyle: "tank" as const,
       leftInput: { kind: "button" as const, index: 6 },
       rightInput: { kind: "button" as const, index: 7 },
@@ -110,44 +115,65 @@ describe("gamepad math and evaluators", () => {
     const buttons = Array(16).fill(0)
     buttons[6] = 1
     buttons[7] = 0.55
-    const tank = evaluateDifferentialBinding(
-      tankBinding,
+    const tank = evaluateDifferentialControl(
+      tankControl,
       makeGamepad([0, 0, 0, 0], buttons)
     )
     expect(tank.leftSpeed).toBe(100)
     expect(tank.rightSpeed).toBe(50)
   })
 
-  it("evaluates edge-triggered toggle and stepper bindings", () => {
-    const toggle = createDefaultBinding("p1", "toggle", 0)
-    if (toggle.type !== "toggle") throw new Error("expected toggle")
-    const toggleState = createToggleRuntimeState()
+  it("evaluates edge-triggered two-position and stepper controls", () => {
+    const twoPosition = createDefaultControl("p1", "two-position", 0)
+    if (twoPosition.type !== "two-position")
+      throw new Error("expected two-position")
+    const twoPositionState = createTwoPositionRuntimeState()
 
     const pressed = Array(16).fill(0)
     pressed[0] = 1
     expect(
-      evaluateToggleBinding(toggle, makeGamepad([0, 0, 0, 0], pressed), toggleState)
+      evaluateTwoPositionControl(
+        twoPosition,
+        makeGamepad([0, 0, 0, 0], pressed),
+        twoPositionState
+      )
     ).toEqual({ triggered: true, extended: true })
     // Holding does not re-trigger
     expect(
-      evaluateToggleBinding(toggle, makeGamepad([0, 0, 0, 0], pressed), toggleState)
+      evaluateTwoPositionControl(
+        twoPosition,
+        makeGamepad([0, 0, 0, 0], pressed),
+        twoPositionState
+      )
     ).toEqual({ triggered: false, extended: true })
     // Release + press toggles back
-    evaluateToggleBinding(toggle, makeGamepad(), toggleState)
+    evaluateTwoPositionControl(twoPosition, makeGamepad(), twoPositionState)
     expect(
-      evaluateToggleBinding(toggle, makeGamepad([0, 0, 0, 0], pressed), toggleState)
+      evaluateTwoPositionControl(
+        twoPosition,
+        makeGamepad([0, 0, 0, 0], pressed),
+        twoPositionState
+      )
     ).toEqual({ triggered: true, extended: false })
 
-    const stepper = createDefaultBinding("p1", "stepper", 1)
+    const stepper = createDefaultControl("p1", "stepper", 1)
     if (stepper.type !== "stepper") throw new Error("expected stepper")
     const stepperState = createStepperRuntimeState()
     const rb = Array(16).fill(0)
     rb[5] = 1
     expect(
-      evaluateStepperBinding(stepper, makeGamepad([0, 0, 0, 0], rb), stepperState)
+      evaluateStepperControl(
+        stepper,
+        makeGamepad([0, 0, 0, 0], rb),
+        stepperState
+      )
     ).toBe(90)
     expect(
-      evaluateStepperBinding(stepper, makeGamepad([0, 0, 0, 0], rb), stepperState)
+      evaluateStepperControl(
+        stepper,
+        makeGamepad([0, 0, 0, 0], rb),
+        stepperState
+      )
     ).toBeNull()
   })
 
@@ -178,12 +204,12 @@ describe("gamepad math and evaluators", () => {
       createdAt: 1,
       updatedAt: 2,
     }
-    const bindings = [createDefaultBinding("p1", "toggle", 0)]
-    const json = exportProfileBundle(profile, bindings)
+    const controls = [createDefaultControl("p1", "two-position", 0)]
+    const json = exportProfileBundle(profile, controls)
     const parsed = parseProfileBundle(json)
     expect(parsed.profile.name).toBe("Cargo Plane")
-    expect(parsed.bindings).toHaveLength(1)
-    expect(parsed.bindings[0]!.type).toBe("toggle")
+    expect(parsed.controls).toHaveLength(1)
+    expect(parsed.controls[0]!.type).toBe("two-position")
   })
 })
 
@@ -209,7 +235,7 @@ describe("GamepadDriveEngine with simulated hub", () => {
     }
 
     const engine = new GamepadDriveEngine(0)
-    const speedBinding = createDefaultBinding(
+    const speedControl = createDefaultControl(
       "p1",
       "speed",
       0,
@@ -218,13 +244,13 @@ describe("GamepadDriveEngine with simulated hub", () => {
 
     const rt = Array(16).fill(0)
     rt[7] = 1
-    engine.tick(makeGamepad([0, 0, 0, 0], rt), [speedBinding], [entry], 1000)
+    engine.tick(makeGamepad([0, 0, 0, 0], rt), [speedControl], [entry], 1000)
 
     await new Promise((r) => setTimeout(r, 150))
     expect(hub.motor("A").speed).toBeGreaterThan(200)
 
     // Failsafe stop
-    engine.stopProfileMotors([speedBinding], [entry], "brake")
+    engine.stopProfileMotors([speedControl], [entry], "brake")
     await new Promise((r) => setTimeout(r, 120))
     expect(hub.motor("A").speed).toBe(0)
 
@@ -234,10 +260,11 @@ describe("GamepadDriveEngine with simulated hub", () => {
 
 describe("GamepadVisualizer", () => {
   it("shows wake-up prompt when disconnected and reflects live sticks, triggers, and buttons when connected", () => {
-    const emptyMarkup = renderToStaticMarkup(
-      createElement(GamepadVisualizer, { gamepad: null })
-    )
-    expect(emptyMarkup).toContain("Press any button on your controller")
+    const empty = render(createElement(GamepadVisualizer, { gamepad: null }))
+    expect(
+      screen.getByText(/Press any button on your controller/i)
+    ).toBeInTheDocument()
+    empty.unmount()
 
     const buttons = Array(17).fill(0)
     buttons[0] = 1 // A pressed
@@ -251,12 +278,16 @@ describe("GamepadVisualizer", () => {
     }
     expect(formatGamepadName(gp.id)).toBe("DualSense Wireless Controller")
 
-    const liveMarkup = renderToStaticMarkup(
+    const { container } = render(
       createElement(GamepadVisualizer, { gamepad: gp })
     )
-    expect(liveMarkup).not.toContain("Press any button on your controller")
-    expect(liveMarkup).toContain("RT 75%")
-    expect(liveMarkup).toContain("translate(12, -7.5)")
-    expect(liveMarkup).toContain('fill="var(--primary)"')
+    expect(
+      screen.queryByText(/Press any button on your controller/i)
+    ).not.toBeInTheDocument()
+    expect(screen.getByText("RT 75%")).toBeInTheDocument()
+    expect(
+      container.querySelector('[transform="translate(12, -7.5)"]')
+    ).not.toBeNull()
+    expect(container.querySelector('[fill="var(--primary)"]')).not.toBeNull()
   })
 })

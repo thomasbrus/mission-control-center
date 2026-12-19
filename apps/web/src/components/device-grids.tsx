@@ -6,6 +6,7 @@ import {
   EMPTY_TELEMETRY_HISTORY,
   type TelemetryHistory,
 } from "../lib/telemetry-history"
+import { m } from "../paraglide/messages"
 import { ColorDistanceSensorCard } from "./color-distance-sensor-card"
 import { ColorSensorCard } from "./color-sensor-card"
 import { ForceSensorCard } from "./force-sensor-card"
@@ -18,7 +19,9 @@ export interface CollectedDevices {
     entry: HubEntry
     port: (typeof PORT_NAMES)[number]
     motor: ReturnType<HubEntry["hub"]["motor"]>
-    state: NonNullable<HubEntry["snapshot"]["motors"][(typeof PORT_NAMES)[number]]>
+    state: NonNullable<
+      HubEntry["snapshot"]["motors"][(typeof PORT_NAMES)[number]]
+    >
     disabled: boolean
     hubBadge?: HubBadgeInfo
   }>
@@ -195,7 +198,7 @@ export function SensorsSection({
     <section className="flex flex-col gap-3">
       {showHeading && (
         <h2 className="text-xs font-medium tracking-wider text-foreground uppercase">
-          Sensors ({devices.totalSensors})
+          {m.devices_section_sensors({ count: devices.totalSensors })}
         </h2>
       )}
       <div
@@ -205,36 +208,40 @@ export function SensorsSection({
             : "grid gap-4"
         }
       >
-        {devices.forceSensors.map(({ entry, port, sensor, disabled, hubBadge }) => {
-          const history = histories[entry.id] ?? EMPTY_TELEMETRY_HISTORY
-          return (
-            <ForceSensorCard
-              key={`${entry.id}-force-${port}`}
-              id={getDeviceAnchorId(entry.id, port)}
-              hubId={entry.id}
-              sensor={sensor}
-              samples={history.forceSensors[port] ?? []}
-              isSimulated={entry.isSimulated}
-              disabled={disabled}
-              wide={devices.totalSensors === 1}
-              hubBadge={hubBadge}
-              onResetPeak={() => entry.hub.resetForcePeak(port)}
-            />
-          )
-        })}
-        {devices.colorSensors.map(({ entry, port, sensor, disabled, hubBadge }) => {
-          const history = histories[entry.id] ?? EMPTY_TELEMETRY_HISTORY
-          return (
-            <ColorSensorCard
-              key={`${entry.id}-color-${port}`}
-              id={getDeviceAnchorId(entry.id, port)}
-              sensor={sensor}
-              samples={history.colorSensors[port] ?? []}
-              disabled={disabled}
-              hubBadge={hubBadge}
-            />
-          )
-        })}
+        {devices.forceSensors.map(
+          ({ entry, port, sensor, disabled, hubBadge }) => {
+            const history = histories[entry.id] ?? EMPTY_TELEMETRY_HISTORY
+            return (
+              <ForceSensorCard
+                key={`${entry.id}-force-${port}`}
+                id={getDeviceAnchorId(entry.id, port)}
+                hubId={entry.id}
+                sensor={sensor}
+                samples={history.forceSensors[port] ?? []}
+                isSimulated={entry.isSimulated}
+                disabled={disabled}
+                wide={devices.totalSensors === 1}
+                hubBadge={hubBadge}
+                onResetPeak={() => entry.hub.resetForcePeak(port)}
+              />
+            )
+          }
+        )}
+        {devices.colorSensors.map(
+          ({ entry, port, sensor, disabled, hubBadge }) => {
+            const history = histories[entry.id] ?? EMPTY_TELEMETRY_HISTORY
+            return (
+              <ColorSensorCard
+                key={`${entry.id}-color-${port}`}
+                id={getDeviceAnchorId(entry.id, port)}
+                sensor={sensor}
+                samples={history.colorSensors[port] ?? []}
+                disabled={disabled}
+                hubBadge={hubBadge}
+              />
+            )
+          }
+        )}
         {devices.ultrasonicSensors.map(
           ({ entry, port, sensor, disabled, hubBadge }) => {
             const history = histories[entry.id] ?? EMPTY_TELEMETRY_HISTORY
@@ -292,24 +299,26 @@ export function MotorsSection({
     <section className="flex flex-col gap-3">
       {showHeading && (
         <h2 className="text-xs font-medium tracking-wider text-foreground uppercase">
-          Motors ({devices.motors.length})
+          {m.devices_section_motors({ count: devices.motors.length })}
         </h2>
       )}
       <div className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">
-        {devices.motors.map(({ entry, port, motor, state, disabled, hubBadge }) => {
-          const history = histories[entry.id] ?? EMPTY_TELEMETRY_HISTORY
-          return (
-            <MotorCard
-              key={`${entry.id}-motor-${port}`}
-              id={getDeviceAnchorId(entry.id, port)}
-              motor={motor}
-              state={state}
-              samples={history.motors[port] ?? []}
-              disabled={disabled}
-              hubBadge={hubBadge}
-            />
-          )
-        })}
+        {devices.motors.map(
+          ({ entry, port, motor, state, disabled, hubBadge }) => {
+            const history = histories[entry.id] ?? EMPTY_TELEMETRY_HISTORY
+            return (
+              <MotorCard
+                key={`${entry.id}-motor-${port}`}
+                id={getDeviceAnchorId(entry.id, port)}
+                motor={motor}
+                state={state}
+                samples={history.motors[port] ?? []}
+                disabled={disabled}
+                hubBadge={hubBadge}
+              />
+            )
+          }
+        )}
       </div>
     </section>
   )

@@ -12,6 +12,8 @@ import {
 } from "@workspace/client"
 import { useSyncExternalStore } from "react"
 
+import { m } from "../paraglide/messages"
+
 /**
  * Proportional connection & flashing delays for demo mode (~2s total on first connect),
  * matching the relative pacing of a real BLE hub without slowing down runtime commands.
@@ -162,7 +164,7 @@ function pickHubColor(existingHubs: readonly HubEntry[]): string {
       return color
     }
   }
-  const color = HUB_ACCENT_COLORS[nextColorIndex % HUB_ACCENT_COLORS.length]
+  const color = HUB_ACCENT_COLORS[nextColorIndex % HUB_ACCENT_COLORS.length]!
   nextColorIndex += 1
   return color
 }
@@ -190,11 +192,12 @@ function updateHubEntry(
   updater: (entry: HubEntry) => HubEntry
 ): void {
   const index = state.hubs.findIndex((entry) => entry.id === id)
-  if (index === -1) {
+  const current = state.hubs[index]
+  if (current === undefined) {
     return
   }
   const nextHubs = state.hubs.slice()
-  nextHubs[index] = updater(nextHubs[index])
+  nextHubs[index] = updater(current)
   emit({ ...state, hubs: nextHubs })
 }
 
@@ -253,7 +256,9 @@ async function connectWithTransport(
         onDeviceSelected: (deviceId) => {
           const existing = state.hubs.find((entry) => entry.id === deviceId)
           if (existing && existing.snapshot.connectionState === "connected") {
-            throw new Error(`${existing.displayName} is already connected.`)
+            throw new Error(
+              m.hub_already_connected_error({ name: existing.displayName })
+            )
           }
         },
       })
@@ -261,7 +266,7 @@ async function connectWithTransport(
     } else {
       const existingSimCount = state.hubs.filter((e) => e.isSimulated).length
       const preset =
-        DEMO_HUB_PRESETS[existingSimCount % DEMO_HUB_PRESETS.length]
+        DEMO_HUB_PRESETS[existingSimCount % DEMO_HUB_PRESETS.length]!
       const simIndex = nextSimSequence++
       hubId = replaceEntryId ?? `sim-${simIndex}`
       const presetName =
@@ -269,27 +274,13 @@ async function connectWithTransport(
           ? `${preset.name} ${existingSimCount + 1}`
           : preset.name
 
-      const isBrowser = typeof window !== "undefined"
+      const useDemoTiming =
+        typeof window !== "undefined" && import.meta.env.MODE !== "test"
       transport = createSimulatedTransport({
         name: presetName,
         requireFlash,
         writeLatencyMs: 6,
-        // Approximate real BLE timings for the onboarding demo so its steps are
-        // visible (~3s). stopMs must stay under the 300ms stop timeout and
-        // checkMs under the 400ms fast-path HELLO timeout.
-        ...(requireFlash
-          ? {
-              lifecycleTiming: {
-                connectMs: 700,
-                checkMs: 300,
-                stopMs: 150,
-                metaWriteMs: 100,
-                uploadChunkMs: 20,
-                startMs: 500,
-              },
-            }
-          : {}),
-        lifecycleTiming: isBrowser ? DEMO_LIFECYCLE_TIMING : undefined,
+        lifecycleTiming: useDemoTiming ? DEMO_LIFECYCLE_TIMING : undefined,
         devices: preset.devices,
         forceSource: () => simulatedForceByHub.get(hubId) ?? null,
         ultrasonicSource: () => simulatedUltrasonicByHub.get(hubId) ?? null,
@@ -307,7 +298,11 @@ async function connectWithTransport(
       },
     })
 
-    if (mode === "simulated" && typeof window !== "undefined") {
+    if (
+      mode === "simulated" &&
+      typeof window !== "undefined" &&
+      import.meta.env.MODE !== "test"
+    ) {
       await new Promise((resolve) => setTimeout(resolve, DEMO_READY_SETTLE_MS))
     }
 

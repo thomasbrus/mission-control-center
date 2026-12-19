@@ -21,6 +21,7 @@ import { RotateCcwIcon } from "lucide-react"
 
 import { setSimulatedUltrasonicMm } from "../lib/hub-registry"
 import type { UltrasonicSample } from "../lib/telemetry-history"
+import { m } from "../paraglide/messages"
 import { HubBadge, type HubBadgeInfo } from "./hub-badge"
 import { UltrasonicSensorSchematic } from "./lego-schematics"
 import { DistanceTelemetryChart } from "./telemetry-chart"
@@ -77,19 +78,23 @@ export function UltrasonicSensorCard({
               </span>
               {sensor.deviceName}
             </CardTitle>
-            <CardDescription>0–2000 mm</CardDescription>
+            <CardDescription>
+              {m.sensor_ultrasonic_description()}
+            </CardDescription>
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
             {hubBadge && <HubBadge {...hubBadge} />}
             {disabled ? (
-              <Badge variant="outline">Disconnected</Badge>
+              <Badge variant="outline">{m.common_disconnected()}</Badge>
             ) : outOfRange ? (
-              <Badge variant="secondary">Out of range</Badge>
+              <Badge variant="secondary">
+                {m.sensor_ultrasonic_out_of_range()}
+              </Badge>
             ) : sensor.distanceMm <= 200 ? (
-              <Badge variant="destructive">Near</Badge>
+              <Badge variant="destructive">{m.sensor_ultrasonic_near()}</Badge>
             ) : (
-              <Badge variant="default">In range</Badge>
+              <Badge variant="default">{m.sensor_ultrasonic_in_range()}</Badge>
             )}
           </div>
         </div>
@@ -106,7 +111,9 @@ export function UltrasonicSensorCard({
             />
 
             <span className="font-mono text-xs text-foreground tabular-nums">
-              {outOfRange ? "≥ 200 cm" : `${(sensor.distanceMm / 10).toFixed(1)} cm`}
+              {outOfRange
+                ? "≥ 200 cm"
+                : `${(sensor.distanceMm / 10).toFixed(1)} cm`}
             </span>
           </div>
 
@@ -114,20 +121,26 @@ export function UltrasonicSensorCard({
             <div className="instrument-screen grid grid-cols-3 gap-2 rounded-md p-3 font-mono tabular-nums">
               <div className="flex flex-col">
                 <span className="text-[10px] text-muted-foreground">
-                  DISTANCE
+                  {m.sensor_ultrasonic_metric_distance()}
                 </span>
                 <span className="text-base font-semibold text-cyan-600 dark:text-cyan-400">
                   {outOfRange ? "—" : `${sensor.distanceMm} mm`}
                 </span>
               </div>
               <div className="flex flex-col">
-                <span className="text-[10px] text-muted-foreground">METERS</span>
+                <span className="text-[10px] text-muted-foreground">
+                  {m.sensor_ultrasonic_metric_meters()}
+                </span>
                 <span className="text-base font-semibold text-foreground">
-                  {outOfRange ? "—" : `${(sensor.distanceMm / 1000).toFixed(2)} m`}
+                  {outOfRange
+                    ? "—"
+                    : `${(sensor.distanceMm / 1000).toFixed(2)} m`}
                 </span>
               </div>
               <div className="flex flex-col">
-                <span className="text-[10px] text-muted-foreground">CLOSEST</span>
+                <span className="text-[10px] text-muted-foreground">
+                  {m.sensor_ultrasonic_metric_closest()}
+                </span>
                 <span className="text-base font-semibold text-primary">
                   {sensor.minDistanceMm >= 2000
                     ? "—"
@@ -143,25 +156,31 @@ export function UltrasonicSensorCard({
                 max={100}
                 getValueLabel={() =>
                   outOfRange
-                    ? "Out of range"
-                    : `${sensor.distanceMm} millimeters`
+                    ? m.sensor_ultrasonic_out_of_range()
+                    : m.sensor_ultrasonic_meter_value_aria({
+                        distance: sensor.distanceMm,
+                      })
                 }
               >
                 <div className="flex items-center justify-between">
-                  <MeterLabel>Target Proximity</MeterLabel>
+                  <MeterLabel>{m.sensor_ultrasonic_meter_label()}</MeterLabel>
                   <div className="flex items-center gap-2">
                     <MeterValue>
-                      {outOfRange ? "Out of range" : `${sensor.distanceMm} mm`}
+                      {outOfRange
+                        ? m.sensor_ultrasonic_out_of_range()
+                        : `${sensor.distanceMm} mm`}
                     </MeterValue>
                     <Button
                       variant="ghost"
                       size="xs"
                       disabled={sensor.minDistanceMm >= 2000}
                       onClick={onResetMin}
-                      aria-label={`Reset closest distance for port ${sensor.port}`}
+                      aria-label={m.sensor_ultrasonic_reset_min_aria({
+                        port: sensor.port,
+                      })}
                     >
                       <RotateCcwIcon className="size-3" />
-                      Reset Min
+                      {m.sensor_ultrasonic_reset_min()}
                     </Button>
                   </div>
                 </div>
@@ -182,10 +201,12 @@ export function UltrasonicSensorCard({
               <div className="flex flex-col gap-1">
                 <div className="flex items-center justify-between text-xs text-muted-foreground">
                   <span className="font-medium text-foreground">
-                    Test Distance
+                    {m.sensor_ultrasonic_test_label()}
                   </span>
                   <span className="font-mono tabular-nums">
-                    {simMm === null ? "Auto wave" : `${simMm} mm`}
+                    {simMm === null
+                      ? m.sensor_ultrasonic_auto_wave()
+                      : `${simMm} mm`}
                   </span>
                 </div>
                 <Slider
@@ -196,7 +217,9 @@ export function UltrasonicSensorCard({
                   value={[simMm ?? sensor.distanceMm]}
                   disabled={disabled}
                   onValueChange={handleSimSlider}
-                  thumbLabel={`Simulated distance on port ${sensor.port}`}
+                  thumbLabel={m.sensor_ultrasonic_sim_slider_aria({
+                    port: sensor.port,
+                  })}
                 />
               </div>
             )}

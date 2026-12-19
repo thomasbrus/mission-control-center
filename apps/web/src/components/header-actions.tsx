@@ -29,6 +29,7 @@ import {
   stopAllPrograms,
   type HubEntry,
 } from "../lib/hub-registry"
+import { m } from "../paraglide/messages"
 
 interface HeaderActionsProps {
   hubs: readonly HubEntry[]
@@ -64,7 +65,7 @@ export function HeaderActions({
         ) : (
           <MoonIcon data-icon="inline-start" />
         )}
-        {darkMode ? "Light mode" : "Dark mode"}
+        {darkMode ? m.app_theme_light() : m.app_theme_dark()}
       </Button>
 
       {hasHubs && (
@@ -85,7 +86,7 @@ export function HeaderActions({
               ) : (
                 <BluetoothIcon data-icon="inline-start" />
               )}
-              Add Hub
+              {m.header_add_hub()}
             </Button>
             <Menu
               onAction={(value) => {
@@ -106,14 +107,14 @@ export function HeaderActions({
                       disabled={connecting}
                     />
                   }
-                  aria-label="More add hub options"
+                  aria-label={m.header_more_add_hub_options_aria()}
                 >
                   <ChevronDownIcon />
                 </TooltipTrigger>
-                <TooltipContent>More options</TooltipContent>
+                <TooltipContent>{m.common_more_options()}</TooltipContent>
               </Tooltip>
               <MenuContent side="bottom" align="end">
-                <MenuItem value="demo">Add Demo Hub</MenuItem>
+                <MenuItem value="demo">{m.header_add_demo_hub()}</MenuItem>
               </MenuContent>
             </Menu>
           </div>
@@ -125,7 +126,7 @@ export function HeaderActions({
               onClick={() => void startAllPrograms()}
             >
               <PlayIcon data-icon="inline-start" />
-              {isMulti ? "Start All" : "Start Program"}
+              {isMulti ? m.header_start_all() : m.header_start_program()}
             </Button>
           )}
 
@@ -137,7 +138,7 @@ export function HeaderActions({
               onClick={() => void disconnectAllHubs()}
             >
               <UnplugIcon data-icon="inline-start" />
-              Disconnect
+              {m.common_disconnect()}
             </Button>
           )}
 
@@ -149,7 +150,7 @@ export function HeaderActions({
               onClick={() => void stopAllPrograms()}
             >
               <SquareIcon data-icon="inline-start" />
-              Stop
+              {m.common_stop()}
             </Button>
           )}
         </>

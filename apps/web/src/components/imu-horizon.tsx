@@ -1,5 +1,7 @@
 import type { HubImuSnapshot } from "@workspace/client"
 
+import { m } from "../paraglide/messages"
+
 interface ImuHorizonProps {
   imu: HubImuSnapshot
 }
@@ -11,9 +13,9 @@ export function ImuHorizon({ imu }: ImuHorizonProps) {
     <div className="instrument-screen flex flex-col justify-between gap-2 rounded-md p-3">
       <div className="flex items-baseline justify-between gap-2">
         <span className="text-xs font-medium tracking-wider text-foreground uppercase">
-          IMU
+          {m.imu_label()}
         </span>
-        <span className="text-xs text-foreground">Orientation</span>
+        <span className="text-xs text-foreground">{m.imu_orientation()}</span>
       </div>
 
       <div className="flex items-center gap-3">
@@ -94,19 +96,19 @@ export function ImuHorizon({ imu }: ImuHorizonProps) {
 
         <div className="grid flex-1 grid-cols-3 gap-1.5 font-mono tabular-nums">
           <div className="flex flex-col">
-            <span className="text-xs text-foreground">PITCH</span>
+            <span className="text-xs text-foreground">{m.imu_pitch()}</span>
             <span className="text-sm font-semibold text-foreground">
               {imu.pitch}°
             </span>
           </div>
           <div className="flex flex-col">
-            <span className="text-xs text-foreground">ROLL</span>
+            <span className="text-xs text-foreground">{m.imu_roll()}</span>
             <span className="text-sm font-semibold text-foreground">
               {imu.roll}°
             </span>
           </div>
           <div className="flex flex-col">
-            <span className="text-xs text-foreground">HEADING</span>
+            <span className="text-xs text-foreground">{m.imu_heading()}</span>
             <span className="text-sm font-semibold text-primary">
               {imu.heading}°
             </span>

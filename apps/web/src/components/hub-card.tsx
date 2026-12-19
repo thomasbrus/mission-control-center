@@ -66,19 +66,31 @@ import {
   stopHubProgram,
   type HubEntry,
 } from "../lib/hub-registry"
+import { m } from "../paraglide/messages"
 import { BatteryPackGauge } from "./battery-pack-gauge"
 import { ImuHorizon } from "./imu-horizon"
-import { PortBayStrip } from "./port-bay-strip"
-import { StatusLightBulb } from "./status-light-bulb"
+import { HubPorts } from "./hub-ports"
+import { StatusLight } from "./status-light"
 
-const HUB_TYPE_LABELS: Record<HubTypeCode, string> = {
-  [HUB_TYPE.UNKNOWN]: "Unknown Hub",
-  [HUB_TYPE.CITY_HUB]: "City Hub",
-  [HUB_TYPE.TECHNIC_HUB]: "Technic Hub",
-  [HUB_TYPE.MOVE_HUB]: "Move Hub",
-  [HUB_TYPE.PRIME_HUB]: "SPIKE Prime Hub",
-  [HUB_TYPE.INVENTOR_HUB]: "Robot Inventor Hub",
-  [HUB_TYPE.ESSENTIAL_HUB]: "Essential Hub",
+function getHubTypeLabel(hubType: HubTypeCode): string {
+  switch (hubType) {
+    case HUB_TYPE.UNKNOWN:
+      return m.hub_type_unknown()
+    case HUB_TYPE.CITY_HUB:
+      return m.hub_type_city()
+    case HUB_TYPE.TECHNIC_HUB:
+      return m.hub_type_technic()
+    case HUB_TYPE.MOVE_HUB:
+      return m.hub_type_move()
+    case HUB_TYPE.PRIME_HUB:
+      return m.hub_type_prime()
+    case HUB_TYPE.INVENTOR_HUB:
+      return m.hub_type_inventor()
+    case HUB_TYPE.ESSENTIAL_HUB:
+      return m.hub_type_essential()
+    default:
+      return m.hub_type_fallback()
+  }
 }
 
 interface HubCardProps {
@@ -141,22 +153,22 @@ export function HubCard({
   const statusBadge = isDisconnected ? (
     <Badge variant="destructive">
       <UnplugIcon />
-      Disconnected
+      {m.common_disconnected()}
     </Badge>
   ) : snapshot.watchdogTripped ? (
     <Badge variant="destructive">
       <AlertTriangleIcon />
-      Auto-stopped
+      {m.hub_status_auto_stopped()}
     </Badge>
   ) : !isProgramRunning ? (
     <Badge variant="secondary">
       <SquareIcon />
-      Stopped
+      {m.hub_status_stopped()}
     </Badge>
   ) : (
     <Badge variant="outline">
       <BluetoothConnectedIcon />
-      Connected
+      {m.common_connected()}
     </Badge>
   )
 
@@ -169,7 +181,9 @@ export function HubCard({
               render={
                 <CollapsibleTrigger className="inline-flex size-7 shrink-0 items-center justify-center rounded-md border border-border bg-secondary/50 text-foreground outline-none hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring" />
               }
-              aria-label={`Toggle ${entry.displayName} details`}
+              aria-label={m.hub_toggle_details_aria({
+                name: entry.displayName,
+              })}
             >
               <ChevronDownIcon
                 className={cn(
@@ -178,7 +192,9 @@ export function HubCard({
                 )}
               />
             </TooltipTrigger>
-            <TooltipContent>{open ? "Collapse" : "Expand"}</TooltipContent>
+            <TooltipContent>
+              {open ? m.hub_collapse_tooltip() : m.hub_expand_tooltip()}
+            </TooltipContent>
           </Tooltip>
         )}
 
@@ -196,7 +212,9 @@ export function HubCard({
 
             <CardTitle className="truncate">{entry.displayName}</CardTitle>
             {statusBadge}
-            {entry.isSimulated && <Badge variant="secondary">Demo</Badge>}
+            {entry.isSimulated && (
+              <Badge variant="secondary">{m.common_demo()}</Badge>
+            )}
             {collapsible && !open && !isDisconnected && (
               <Badge variant="outline" className="gap-1 font-mono">
                 <BatteryIcon className="size-3.5" />
@@ -206,7 +224,7 @@ export function HubCard({
           </div>
 
           <CardDescription>
-            {HUB_TYPE_LABELS[snapshot.hubType] ?? "Pybricks Hub"}
+            {getHubTypeLabel(snapshot.hubType)}
             {entry.alias ? ` · ${snapshot.name}` : ""}
           </CardDescription>
         </div>
@@ -222,7 +240,7 @@ export function HubCard({
               onClick={() => void stopHubProgram(entry.id)}
             >
               <SquareIcon data-icon="inline-start" />
-              Stop
+              {m.common_stop()}
             </Button>
           ) : (
             <Button
@@ -231,13 +249,13 @@ export function HubCard({
               onClick={() => void startHubProgram(entry.id)}
             >
               <PlayIcon data-icon="inline-start" />
-              Start
+              {m.common_start()}
             </Button>
           )
         ) : (
           <Button size="sm" onClick={() => void reconnectHub(entry.id)}>
             <RefreshCwIcon data-icon="inline-start" />
-            Reconnect
+            {m.hub_reconnect()}
           </Button>
         )}
 
@@ -251,22 +269,22 @@ export function HubCard({
                   }
                 />
               }
-              aria-label={`More actions for ${entry.displayName}`}
+              aria-label={m.hub_more_actions_aria({ name: entry.displayName })}
             >
               <EllipsisVerticalIcon />
             </TooltipTrigger>
-            <TooltipContent>More</TooltipContent>
+            <TooltipContent>{m.common_more()}</TooltipContent>
           </Tooltip>
           <MenuContent side="bottom" align="end">
             <MenuItem value="rename">
               <PencilIcon />
-              Rename
+              {m.common_rename()}
             </MenuItem>
             {!isDisconnected ? (
               <>
                 <MenuItem value="disconnect" disabled={entry.programBusy}>
                   <UnplugIcon />
-                  Disconnect
+                  {m.common_disconnect()}
                 </MenuItem>
                 <MenuSeparator />
                 <MenuItem
@@ -275,7 +293,7 @@ export function HubCard({
                   className="text-destructive"
                 >
                   <PowerIcon />
-                  Shut down
+                  {m.hub_shut_down()}
                 </MenuItem>
               </>
             ) : (
@@ -283,7 +301,7 @@ export function HubCard({
                 <MenuSeparator />
                 <MenuItem value="dismiss">
                   <XIcon />
-                  Dismiss
+                  {m.hub_dismiss()}
                 </MenuItem>
               </>
             )}
@@ -305,10 +323,9 @@ export function HubCard({
       <DrawerBackdrop />
       <DrawerContent className="gap-5 p-5">
         <div className="flex flex-col gap-1">
-          <DrawerTitle>Rename hub</DrawerTitle>
+          <DrawerTitle>{m.hub_rename_drawer_title()}</DrawerTitle>
           <DrawerDescription>
-            Choose a display name for {snapshot.name}. Leave it blank to use the
-            hub name.
+            {m.hub_rename_drawer_description({ name: snapshot.name })}
           </DrawerDescription>
         </div>
         <form
@@ -320,7 +337,7 @@ export function HubCard({
         >
           <div className="flex flex-col gap-2">
             <label htmlFor={nameInputId} className="text-sm font-medium">
-              Display name
+              {m.hub_display_name_label()}
             </label>
             <Input
               id={nameInputId}
@@ -340,10 +357,10 @@ export function HubCard({
                 />
               }
             >
-              Cancel
+              {m.common_cancel()}
             </DrawerClose>
             <Button type="submit" size="lg" className="flex-1">
-              Save name
+              {m.hub_save_name_button()}
             </Button>
           </div>
         </form>
@@ -356,7 +373,7 @@ export function HubCard({
       {entry.error && (
         <Alert variant="destructive">
           <AlertCircleIcon />
-          <AlertTitle>Hub error</AlertTitle>
+          <AlertTitle>{m.hub_error_title()}</AlertTitle>
           <AlertDescription>{entry.error}</AlertDescription>
         </Alert>
       )}
@@ -364,10 +381,9 @@ export function HubCard({
       {isDisconnected && (
         <Alert variant="destructive">
           <UnplugIcon />
-          <AlertTitle>Connection lost</AlertTitle>
+          <AlertTitle>{m.hub_connection_lost_title()}</AlertTitle>
           <AlertDescription>
-            This hub disconnected over Bluetooth. Other connected hubs
-            continue running normally.
+            {m.hub_connection_lost_description()}
           </AlertDescription>
         </Alert>
       )}
@@ -375,10 +391,9 @@ export function HubCard({
       {!isDisconnected && !isProgramRunning && (
         <Alert>
           <SquareIcon />
-          <AlertTitle>Program stopped</AlertTitle>
+          <AlertTitle>{m.hub_program_stopped_title()}</AlertTitle>
           <AlertDescription>
-            The hub is still connected over Bluetooth, but the program is
-            stopped. Start it to resume controls.
+            {m.hub_program_stopped_description()}
           </AlertDescription>
         </Alert>
       )}
@@ -386,11 +401,8 @@ export function HubCard({
       {snapshot.watchdogTripped && (
         <Alert variant="destructive">
           <AlertTriangleIcon />
-          <AlertTitle>Motors auto-stopped</AlertTitle>
-          <AlertDescription>
-            The hub stopped all motors because the connection paused. Send any
-            command to resume.
-          </AlertDescription>
+          <AlertTitle>{m.hub_watchdog_title()}</AlertTitle>
+          <AlertDescription>{m.hub_watchdog_description()}</AlertDescription>
         </Alert>
       )}
 
@@ -408,7 +420,7 @@ export function HubCard({
         >
           <div className="flex flex-col gap-2">
             <span className="text-xs font-medium tracking-wider text-foreground uppercase">
-              Telemetry
+              {m.hub_section_telemetry()}
             </span>
             <div className="grid gap-3 sm:grid-cols-2">
               <BatteryPackGauge
@@ -421,9 +433,9 @@ export function HubCard({
 
           <div className="flex flex-col gap-2">
             <span className="text-xs font-medium tracking-wider text-foreground uppercase">
-              Status Light
+              {m.hub_section_status_light()}
             </span>
-            <StatusLightBulb
+            <StatusLight
               hub={hub}
               light={snapshot.light}
               disabled={controlsDisabled}
@@ -438,7 +450,7 @@ export function HubCard({
               : "flex flex-col gap-2 xl:col-span-5"
           }
         >
-          <PortBayStrip hubId={entry.id} snapshot={snapshot} />
+          <HubPorts hubId={entry.id} snapshot={snapshot} />
         </div>
       </div>
     </CardContent>

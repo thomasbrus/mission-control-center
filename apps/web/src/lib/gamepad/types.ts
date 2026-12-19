@@ -1,5 +1,7 @@
 import type { PortName, StopModeName } from "@workspace/client"
 
+import { m } from "../../paraglide/messages"
+
 export interface GamepadInputSource {
   readonly kind: "axis" | "button"
   readonly index: number
@@ -14,16 +16,12 @@ export interface MotorTarget {
   readonly inverted: boolean
 }
 
-export type BindingType =
-  | "speed"
-  | "servo"
-  | "differential"
-  | "toggle"
-  | "stepper"
+export type ControlType =
+  "speed" | "servo" | "differential" | "two-position" | "stepper"
 
 export type ResponseCurve = "linear" | "exponential"
 
-interface BaseBinding {
+interface BaseControl {
   readonly id: string
   readonly profileId: string
   readonly name: string
@@ -32,7 +30,7 @@ interface BaseBinding {
   readonly createdAt: number
 }
 
-export interface SpeedBinding extends BaseBinding {
+export interface SpeedControl extends BaseControl {
   readonly type: "speed"
   readonly inputMode: "axis" | "triggers" | "buttons"
   readonly axisInput?: GamepadInputSource
@@ -46,7 +44,7 @@ export interface SpeedBinding extends BaseBinding {
   readonly stopMode: StopModeName
 }
 
-export interface ServoBinding extends BaseBinding {
+export interface ServoControl extends BaseControl {
   readonly type: "servo"
   readonly axisInput?: GamepadInputSource
   readonly targets: MotorTarget[]
@@ -55,7 +53,7 @@ export interface ServoBinding extends BaseBinding {
   readonly deadzone: number
 }
 
-export interface DifferentialBinding extends BaseBinding {
+export interface DifferentialControl extends BaseControl {
   readonly type: "differential"
   readonly driveStyle: "arcade" | "tank"
   readonly throttleInput?: GamepadInputSource
@@ -71,8 +69,8 @@ export interface DifferentialBinding extends BaseBinding {
   readonly stopMode: StopModeName
 }
 
-export interface ToggleBinding extends BaseBinding {
-  readonly type: "toggle"
+export interface TwoPositionControl extends BaseControl {
+  readonly type: "two-position"
   readonly inputMode: "single-button" | "two-buttons" | "axis"
   readonly toggleInput?: GamepadInputSource
   readonly extendedInput?: GamepadInputSource
@@ -86,7 +84,7 @@ export interface ToggleBinding extends BaseBinding {
   readonly stopMode: StopModeName
 }
 
-export interface StepperBinding extends BaseBinding {
+export interface StepperControl extends BaseControl {
   readonly type: "stepper"
   readonly inputMode: "single-button" | "two-buttons"
   readonly stepUpInput?: GamepadInputSource
@@ -97,12 +95,12 @@ export interface StepperBinding extends BaseBinding {
   readonly stopMode: StopModeName
 }
 
-export type GamepadBinding =
-  | SpeedBinding
-  | ServoBinding
-  | DifferentialBinding
-  | ToggleBinding
-  | StepperBinding
+export type GamepadControl =
+  | SpeedControl
+  | ServoControl
+  | DifferentialControl
+  | TwoPositionControl
+  | StepperControl
 
 export interface GamepadProfile {
   readonly id: string
@@ -111,127 +109,170 @@ export interface GamepadProfile {
   readonly updatedAt: number
 }
 
-export const BINDING_TYPE_META: Record<
-  BindingType,
+export const CONTROL_TYPE_META: Record<
+  ControlType,
   { label: string; example: string; description: string }
 > = {
   speed: {
-    label: "Speed",
-    example: "drive, winch",
-    description: "Control motor speed with triggers, a stick, or buttons.",
+    get label() {
+      return m.gamepad_control_type_speed_label()
+    },
+    get example() {
+      return m.gamepad_control_type_speed_example()
+    },
+    get description() {
+      return m.gamepad_control_type_speed_description()
+    },
   },
   servo: {
-    label: "Servo",
-    example: "steering",
-    description: "Turn proportionally to an angle and return to center.",
+    get label() {
+      return m.gamepad_control_type_servo_label()
+    },
+    get example() {
+      return m.gamepad_control_type_servo_example()
+    },
+    get description() {
+      return m.gamepad_control_type_servo_description()
+    },
   },
   differential: {
-    label: "Differential",
-    example: "tank drive",
-    description: "Drive two tracks or wheels with one stick or two inputs.",
+    get label() {
+      return m.gamepad_control_type_differential_label()
+    },
+    get example() {
+      return m.gamepad_control_type_differential_example()
+    },
+    get description() {
+      return m.gamepad_control_type_differential_description()
+    },
   },
-  toggle: {
-    label: "Two-position",
-    example: "ramp, landing gear",
-    description: "Switch between two fixed positions.",
+  "two-position": {
+    get label() {
+      return m.gamepad_control_type_two_position_label()
+    },
+    get example() {
+      return m.gamepad_control_type_two_position_example()
+    },
+    get description() {
+      return m.gamepad_control_type_two_position_description()
+    },
   },
   stepper: {
-    label: "Stepper",
-    example: "gearbox",
-    description: "Turn by a fixed step on each button press.",
+    get label() {
+      return m.gamepad_control_type_stepper_label()
+    },
+    get example() {
+      return m.gamepad_control_type_stepper_example()
+    },
+    get description() {
+      return m.gamepad_control_type_stepper_description()
+    },
   },
 }
 
-const STANDARD_AXIS_LABELS: Record<number, string> = {
-  0: "Left stick X",
-  1: "Left stick Y",
-  2: "Right stick X",
-  3: "Right stick Y",
+const STANDARD_AXIS_LABELS: Partial<Record<number, () => string>> = {
+  0: m.gamepad_axis_left_x,
+  1: m.gamepad_axis_left_y,
+  2: m.gamepad_axis_right_x,
+  3: m.gamepad_axis_right_y,
 }
 
-const STANDARD_BUTTON_LABELS: Record<number, string> = {
-  0: "A / Cross",
-  1: "B / Circle",
-  2: "X / Square",
-  3: "Y / Triangle",
-  4: "LB / L1",
-  5: "RB / R1",
-  6: "LT / L2",
-  7: "RT / R2",
-  8: "View / Share",
-  9: "Menu / Options",
-  10: "Left stick press",
-  11: "Right stick press",
-  12: "D-pad Up",
-  13: "D-pad Down",
-  14: "D-pad Left",
-  15: "D-pad Right",
-  16: "Home / Guide",
+const STANDARD_BUTTON_LABELS: Partial<Record<number, () => string>> = {
+  0: m.gamepad_button_a,
+  1: m.gamepad_button_b,
+  2: m.gamepad_button_x,
+  3: m.gamepad_button_y,
+  4: m.gamepad_button_lb,
+  5: m.gamepad_button_rb,
+  6: m.gamepad_button_lt,
+  7: m.gamepad_button_rt,
+  8: m.gamepad_button_view,
+  9: m.gamepad_button_menu,
+  10: m.gamepad_button_l3,
+  11: m.gamepad_button_r3,
+  12: m.gamepad_button_dpad_up,
+  13: m.gamepad_button_dpad_down,
+  14: m.gamepad_button_dpad_left,
+  15: m.gamepad_button_dpad_right,
+  16: m.gamepad_button_home,
 }
 
-export const STANDARD_AXES: ReadonlyArray<{ index: number; label: string }> =
-  Object.entries(STANDARD_AXIS_LABELS).map(([index, label]) => ({
-    index: Number(index),
-    label,
-  }))
+export function getStandardAxes(): ReadonlyArray<{
+  index: number
+  label: string
+}> {
+  return Object.entries(STANDARD_AXIS_LABELS).flatMap(([index, label]) =>
+    label ? [{ index: Number(index), label: label() }] : []
+  )
+}
 
-export const STANDARD_BUTTONS: ReadonlyArray<{ index: number; label: string }> =
-  Object.entries(STANDARD_BUTTON_LABELS).map(([index, label]) => ({
-    index: Number(index),
-    label,
-  }))
+export function getStandardButtons(): ReadonlyArray<{
+  index: number
+  label: string
+}> {
+  return Object.entries(STANDARD_BUTTON_LABELS).flatMap(([index, label]) =>
+    label ? [{ index: Number(index), label: label() }] : []
+  )
+}
 
 export function formatInputSource(input?: GamepadInputSource): string {
   if (!input) {
-    return "Unassigned"
+    return m.gamepad_input_unassigned()
   }
   if (input.kind === "axis") {
-    const base = STANDARD_AXIS_LABELS[input.index] ?? `Axis ${input.index}`
-    return input.inverted ? `${base} (inverted)` : base
+    const base =
+      STANDARD_AXIS_LABELS[input.index]?.() ??
+      m.gamepad_input_axis_fallback({ index: input.index })
+    return input.inverted ? m.gamepad_input_inverted({ label: base }) : base
   }
-  return STANDARD_BUTTON_LABELS[input.index] ?? `Button ${input.index}`
+  return (
+    STANDARD_BUTTON_LABELS[input.index]?.() ??
+    m.gamepad_input_button_fallback({ index: input.index })
+  )
 }
 
-export function getBindingTargets(binding: GamepadBinding): MotorTarget[] {
-  if (binding.type === "differential") {
-    return [...binding.leftTargets, ...binding.rightTargets]
+export function getControlTargets(control: GamepadControl): MotorTarget[] {
+  if (control.type === "differential") {
+    return [...control.leftTargets, ...control.rightTargets]
   }
-  return binding.targets
+  return control.targets
 }
 
-export function getBindingInputs(binding: GamepadBinding): GamepadInputSource[] {
+export function getControlInputs(
+  control: GamepadControl
+): GamepadInputSource[] {
   const inputs: Array<GamepadInputSource | undefined> = []
-  switch (binding.type) {
+  switch (control.type) {
     case "speed":
-      if (binding.inputMode === "axis") {
-        inputs.push(binding.axisInput)
+      if (control.inputMode === "axis") {
+        inputs.push(control.axisInput)
       } else {
-        inputs.push(binding.positiveInput, binding.negativeInput)
+        inputs.push(control.positiveInput, control.negativeInput)
       }
       break
     case "servo":
-      inputs.push(binding.axisInput)
+      inputs.push(control.axisInput)
       break
     case "differential":
-      if (binding.driveStyle === "arcade") {
-        inputs.push(binding.throttleInput, binding.turnInput)
+      if (control.driveStyle === "arcade") {
+        inputs.push(control.throttleInput, control.turnInput)
       } else {
-        inputs.push(binding.leftInput, binding.rightInput)
+        inputs.push(control.leftInput, control.rightInput)
       }
       break
-    case "toggle":
-      if (binding.inputMode === "single-button") {
-        inputs.push(binding.toggleInput)
-      } else if (binding.inputMode === "two-buttons") {
-        inputs.push(binding.extendedInput, binding.collapsedInput)
+    case "two-position":
+      if (control.inputMode === "single-button") {
+        inputs.push(control.toggleInput)
+      } else if (control.inputMode === "two-buttons") {
+        inputs.push(control.extendedInput, control.collapsedInput)
       } else {
-        inputs.push(binding.axisInput)
+        inputs.push(control.axisInput)
       }
       break
     case "stepper":
-      inputs.push(binding.stepUpInput)
-      if (binding.inputMode === "two-buttons") {
-        inputs.push(binding.stepDownInput)
+      inputs.push(control.stepUpInput)
+      if (control.inputMode === "two-buttons") {
+        inputs.push(control.stepDownInput)
       }
       break
   }

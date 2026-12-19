@@ -10,6 +10,7 @@ import type {
   MotorSample,
   UltrasonicSample,
 } from "../lib/telemetry-history"
+import { m } from "../paraglide/messages"
 
 interface MotorTelemetryChartProps {
   samples: readonly MotorSample[]
@@ -113,7 +114,7 @@ export function MotorTelemetryChart({
         definition={definition}
         height={112}
         initialWidth={320}
-        ariaLabel={`Motor port ${port} live ${metric} telemetry chart`}
+        ariaLabel={m.chart_motor_aria({ port, metric })}
       />
     </div>
   )
@@ -198,7 +199,7 @@ export function ForceTelemetryChart({
         definition={definition}
         height={108}
         initialWidth={320}
-        ariaLabel={`Force sensor port ${port} live force telemetry chart`}
+        ariaLabel={m.chart_force_aria({ port })}
       />
     </div>
   )
@@ -280,7 +281,7 @@ export function ReflectionTelemetryChart({
         definition={definition}
         height={108}
         initialWidth={320}
-        ariaLabel={`Color sensor port ${port} live reflection telemetry chart`}
+        ariaLabel={m.chart_color_aria({ port })}
       />
     </div>
   )
@@ -365,7 +366,7 @@ export function DistanceTelemetryChart({
         definition={definition}
         height={108}
         initialWidth={320}
-        ariaLabel={`Ultrasonic sensor port ${port} live distance telemetry chart`}
+        ariaLabel={m.chart_ultrasonic_aria({ port })}
       />
     </div>
   )
@@ -445,7 +446,7 @@ export function ProximityTelemetryChart({
         definition={definition}
         height={108}
         initialWidth={320}
-        ariaLabel={`Color and Distance Sensor port ${port} live proximity telemetry chart`}
+        ariaLabel={m.chart_color_distance_aria({ port })}
       />
     </div>
   )

@@ -4,6 +4,7 @@ import { Gamepad2Icon, RadioIcon } from "lucide-react"
 
 import type { GamepadSnapshot } from "../lib/gamepad/engine"
 import type { GamepadInputSource } from "../lib/gamepad/types"
+import { m } from "../paraglide/messages"
 
 export interface GamepadVisualizerProps {
   gamepad: GamepadSnapshot | null
@@ -23,13 +24,19 @@ export function formatGamepadName(rawId: string): string {
   return cleaned || rawId
 }
 
-function getButtonValue(gamepad: GamepadSnapshot | null, index: number): number {
+function getButtonValue(
+  gamepad: GamepadSnapshot | null,
+  index: number
+): number {
   const btn = gamepad?.buttons[index]
   if (!btn) return 0
   return btn.value > 0 ? btn.value : btn.pressed ? 1 : 0
 }
 
-function isButtonPressed(gamepad: GamepadSnapshot | null, index: number): boolean {
+function isButtonPressed(
+  gamepad: GamepadSnapshot | null,
+  index: number
+): boolean {
   const btn = gamepad?.buttons[index]
   if (!btn) return false
   return btn.pressed || btn.value > 0.15
@@ -135,7 +142,7 @@ export function GamepadVisualizer({
       {capturing && (
         <div className="mb-3 flex items-center justify-center gap-2 rounded-md border border-primary/40 bg-primary/12 px-3 py-1.5 text-sm font-medium text-foreground">
           <RadioIcon className="size-4 animate-pulse text-primary" />
-          Listening — press any button or move a stick
+          {m.gamepad_visualizer_listening()}
         </div>
       )}
 
@@ -143,14 +150,16 @@ export function GamepadVisualizer({
         <svg
           viewBox="0 0 560 310"
           className={cn(
-            "block h-auto w-full select-none transition-opacity duration-300",
+            "block h-auto w-full transition-opacity duration-300 select-none",
             !connected && "opacity-80"
           )}
           role="img"
           aria-label={
             connected
-              ? `Live controller preview for ${formatGamepadName(gamepad.id)}`
-              : "Controller preview waiting for input"
+              ? m.gamepad_visualizer_preview_aria({
+                  name: formatGamepadName(gamepad.id),
+                })
+              : m.gamepad_visualizer_waiting_aria()
           }
         >
           <defs>
@@ -179,7 +188,11 @@ export function GamepadVisualizer({
                   ? "color-mix(in oklab, var(--primary) 18%, var(--card))"
                   : "var(--card)"
               }
-              stroke={buttonStroke(ltVal > 0.05, isFocusedBtn(6), isMappedBtn(6))}
+              stroke={buttonStroke(
+                ltVal > 0.05,
+                isFocusedBtn(6),
+                isMappedBtn(6)
+              )}
               strokeWidth={ltVal > 0.05 || isFocusedBtn(6) ? 2 : 1.5}
             />
             <g clipPath={`url(#${ltClipId})`}>
@@ -198,7 +211,9 @@ export function GamepadVisualizer({
               fontSize="11"
               fontWeight="700"
               fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
-              fill={ltVal > 0.55 ? "var(--primary-foreground)" : "var(--foreground)"}
+              fill={
+                ltVal > 0.55 ? "var(--primary-foreground)" : "var(--foreground)"
+              }
             >
               {ltVal > 0.02 ? `LT ${Math.round(ltVal * 100)}%` : "LT"}
             </text>
@@ -217,7 +232,11 @@ export function GamepadVisualizer({
                   ? "color-mix(in oklab, var(--primary) 18%, var(--card))"
                   : "var(--card)"
               }
-              stroke={buttonStroke(rtVal > 0.05, isFocusedBtn(7), isMappedBtn(7))}
+              stroke={buttonStroke(
+                rtVal > 0.05,
+                isFocusedBtn(7),
+                isMappedBtn(7)
+              )}
               strokeWidth={rtVal > 0.05 || isFocusedBtn(7) ? 2 : 1.5}
             />
             <g clipPath={`url(#${rtClipId})`}>
@@ -236,7 +255,9 @@ export function GamepadVisualizer({
               fontSize="11"
               fontWeight="700"
               fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
-              fill={rtVal > 0.55 ? "var(--primary-foreground)" : "var(--foreground)"}
+              fill={
+                rtVal > 0.55 ? "var(--primary-foreground)" : "var(--foreground)"
+              }
             >
               {rtVal > 0.02 ? `RT ${Math.round(rtVal * 100)}%` : "RT"}
             </text>
@@ -386,7 +407,9 @@ export function GamepadVisualizer({
                 fontSize="10"
                 fontWeight="700"
                 fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
-                fill={l3Pressed ? "var(--primary-foreground)" : "var(--foreground)"}
+                fill={
+                  l3Pressed ? "var(--primary-foreground)" : "var(--foreground)"
+                }
               >
                 L
               </text>
@@ -439,7 +462,11 @@ export function GamepadVisualizer({
             <path
               d="M 8 -8 L 23 -8 C 25 -8, 26 -6, 26 -4 L 26 4 C 26 6, 25 8, 23 8 L 8 8 Z"
               fill={buttonFill(dpadRight, isFocusedBtn(15))}
-              stroke={buttonStroke(dpadRight, isFocusedBtn(15), isMappedBtn(15))}
+              stroke={buttonStroke(
+                dpadRight,
+                isFocusedBtn(15),
+                isMappedBtn(15)
+              )}
               strokeWidth="1.5"
             />
           </g>
@@ -573,7 +600,9 @@ export function GamepadVisualizer({
                 fontSize="10"
                 fontWeight="700"
                 fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
-                fill={r3Pressed ? "var(--primary-foreground)" : "var(--foreground)"}
+                fill={
+                  r3Pressed ? "var(--primary-foreground)" : "var(--foreground)"
+                }
               >
                 R
               </text>
@@ -697,11 +726,10 @@ export function GamepadVisualizer({
             </div>
             <div className="min-w-0">
               <p className="text-sm font-semibold text-foreground">
-                Press any button on your controller
+                {m.gamepad_visualizer_wakeup_title()}
               </p>
               <p className="mt-0.5 text-sm text-muted-foreground">
-                Controllers stay hidden until you press a button. Pair via
-                Bluetooth or plug in via USB, then tap any button to wake it up.
+                {m.gamepad_visualizer_wakeup_description()}
               </p>
             </div>
           </div>

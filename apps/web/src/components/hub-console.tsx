@@ -15,13 +15,15 @@ import {
 import { cn } from "@workspace/ui/lib/utils"
 import { ChevronDownIcon, TerminalIcon, Trash2Icon } from "lucide-react"
 
-interface StdoutViewerProps {
+import { m } from "../paraglide/messages"
+
+interface HubConsoleProps {
   lines: readonly string[]
   onClear: () => void
   hubName?: string
 }
 
-export function StdoutViewer({ lines, onClear, hubName }: StdoutViewerProps) {
+export function HubConsole({ lines, onClear, hubName }: HubConsoleProps) {
   const [open, setOpen] = useState(true)
 
   return (
@@ -38,10 +40,12 @@ export function StdoutViewer({ lines, onClear, hubName }: StdoutViewerProps) {
               />
               <CardTitle className="flex items-center gap-2 text-sm">
                 <TerminalIcon className="size-4 text-muted-foreground" />
-                {hubName ? `${hubName} Console` : "Hub Console"}
+                {hubName
+                  ? m.console_title_hub({ hubName })
+                  : m.console_title_default()}
               </CardTitle>
               <Badge variant="secondary" className="font-mono text-[10px]">
-                {lines.length} {lines.length === 1 ? "line" : "lines"}
+                {m.console_lines_count({ count: lines.length })}
               </Badge>
             </CollapsibleTrigger>
 
@@ -52,7 +56,7 @@ export function StdoutViewer({ lines, onClear, hubName }: StdoutViewerProps) {
               onClick={onClear}
             >
               <Trash2Icon data-icon="inline-start" />
-              Clear
+              {m.common_clear()}
             </Button>
           </div>
         </CardHeader>
@@ -61,7 +65,7 @@ export function StdoutViewer({ lines, onClear, hubName }: StdoutViewerProps) {
           <CardContent className="pt-3">
             <pre className="instrument-screen max-h-56 min-h-24 overflow-auto rounded-md p-3 font-mono text-xs leading-relaxed text-foreground">
               {lines.length === 0
-                ? "Waiting for hub output…"
+                ? m.console_waiting_output()
                 : lines.join("\n")}
             </pre>
           </CardContent>

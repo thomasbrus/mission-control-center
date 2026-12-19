@@ -3,13 +3,10 @@ import {
   type HubBatterySnapshot,
   type HubTypeCode,
 } from "@workspace/client"
-import {
-  Meter,
-  MeterLabel,
-  MeterValue,
-} from "@workspace/ui/components/meter"
+import { Meter, MeterLabel, MeterValue } from "@workspace/ui/components/meter"
 import { cn } from "@workspace/ui/lib/utils"
 
+import { m } from "../paraglide/messages"
 import { BatteryPackSchematic } from "./lego-schematics"
 
 interface BatteryPackGaugeProps {
@@ -22,12 +19,12 @@ function getBatteryPackLabel(hubType?: HubTypeCode): string | null {
     case HUB_TYPE.PRIME_HUB:
     case HUB_TYPE.INVENTOR_HUB:
     case HUB_TYPE.ESSENTIAL_HUB:
-      return "Li-ion pack"
+      return m.battery_pack_li_ion()
     case HUB_TYPE.TECHNIC_HUB:
-      return "6× AA"
+      return m.battery_pack_6x_aa()
     case HUB_TYPE.CITY_HUB:
     case HUB_TYPE.MOVE_HUB:
-      return "6× AAA"
+      return m.battery_pack_6x_aaa()
     default:
       return null
   }
@@ -52,11 +49,16 @@ export function BatteryPackGauge({
         value={pct}
         min={0}
         max={100}
-        getValueLabel={(v) => `${v}% battery, ${battery.voltageMv} millivolts`}
+        getValueLabel={(v) =>
+          m.battery_meter_value_aria({
+            percentage: v,
+            voltageMv: battery.voltageMv,
+          })
+        }
       >
         <div className="flex items-baseline justify-between gap-2">
           <MeterLabel className="text-xs font-medium tracking-wider text-foreground uppercase">
-            Battery
+            {m.battery_label()}
           </MeterLabel>
           <MeterValue
             className={cn(

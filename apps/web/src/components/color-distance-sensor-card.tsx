@@ -17,6 +17,7 @@ import {
 
 import { hsvToCss } from "../lib/color-utils"
 import type { ColorDistanceSample } from "../lib/telemetry-history"
+import { m } from "../paraglide/messages"
 import { HubBadge, type HubBadgeInfo } from "./hub-badge"
 import { ColorDistanceSensorSchematic } from "./lego-schematics"
 import { ProximityTelemetryChart } from "./telemetry-chart"
@@ -55,15 +56,20 @@ export function ColorDistanceSensorCard({
               </span>
               {sensor.deviceName}
             </CardTitle>
-            <CardDescription>Color &amp; distance</CardDescription>
+            <CardDescription>
+              {m.sensor_color_distance_description()}
+            </CardDescription>
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
             {hubBadge && <HubBadge {...hubBadge} />}
             {disabled ? (
-              <Badge variant="outline">Disconnected</Badge>
+              <Badge variant="outline">{m.common_disconnected()}</Badge>
             ) : (
-              <Badge variant={hasColor ? "default" : "secondary"} className="gap-1.5">
+              <Badge
+                variant={hasColor ? "default" : "secondary"}
+                className="gap-1.5"
+              >
                 <span
                   aria-hidden="true"
                   className="size-2 rounded-full border border-white/30"
@@ -97,26 +103,34 @@ export function ColorDistanceSensorCard({
             />
 
             <span className="relative z-10 font-mono text-xs text-foreground tabular-nums">
-              {sensor.distancePct}% dist
+              {m.sensor_color_distance_readout({
+                distance: sensor.distancePct,
+              })}
             </span>
           </div>
 
           <div className="flex flex-col justify-between gap-3">
             <div className="instrument-screen grid grid-cols-3 gap-2 rounded-md p-3 font-mono tabular-nums">
               <div className="flex flex-col">
-                <span className="text-[10px] text-muted-foreground">DIST</span>
+                <span className="text-[10px] text-muted-foreground">
+                  {m.sensor_color_distance_metric_dist()}
+                </span>
                 <span className="text-base font-semibold text-emerald-600 dark:text-emerald-400">
                   {sensor.distancePct}%
                 </span>
               </div>
               <div className="flex flex-col">
-                <span className="text-[10px] text-muted-foreground">REFLECT</span>
+                <span className="text-[10px] text-muted-foreground">
+                  {m.sensor_color_metric_reflect()}
+                </span>
                 <span className="text-base font-semibold text-foreground">
                   {sensor.reflection}%
                 </span>
               </div>
               <div className="flex flex-col">
-                <span className="text-[10px] text-muted-foreground">HUE</span>
+                <span className="text-[10px] text-muted-foreground">
+                  {m.sensor_color_metric_hue()}
+                </span>
                 <span className="text-base font-semibold text-primary">
                   {sensor.h}°
                 </span>
@@ -128,11 +142,21 @@ export function ColorDistanceSensorCard({
                 value={nearnessPct}
                 min={0}
                 max={100}
-                getValueLabel={() => `${sensor.distancePct}% distance`}
+                getValueLabel={() =>
+                  m.sensor_color_distance_meter_value_aria({
+                    distance: sensor.distancePct,
+                  })
+                }
               >
                 <div className="flex items-center justify-between">
-                  <MeterLabel>Proximity</MeterLabel>
-                  <MeterValue>{sensor.distancePct}% dist</MeterValue>
+                  <MeterLabel>
+                    {m.sensor_color_distance_meter_label()}
+                  </MeterLabel>
+                  <MeterValue>
+                    {m.sensor_color_distance_readout({
+                      distance: sensor.distancePct,
+                    })}
+                  </MeterValue>
                 </div>
                 <MeterTrack className="h-3">
                   <MeterIndicator className="bg-gradient-to-r from-emerald-500 to-teal-300" />

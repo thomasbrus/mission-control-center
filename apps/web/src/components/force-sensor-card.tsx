@@ -22,6 +22,7 @@ import { RotateCcwIcon } from "lucide-react"
 
 import { setSimulatedForce } from "../lib/hub-registry"
 import type { ForceSample } from "../lib/telemetry-history"
+import { m } from "../paraglide/messages"
 import { HubBadge, type HubBadgeInfo } from "./hub-badge"
 import { ForceSensorSchematic } from "./lego-schematics"
 import { ForceTelemetryChart } from "./telemetry-chart"
@@ -86,25 +87,31 @@ export function ForceSensorCard({
               </span>
               {sensor.deviceName}
             </CardTitle>
-            <CardDescription>0–10 N · 8 mm travel</CardDescription>
+            <CardDescription>{m.sensor_force_description()}</CardDescription>
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
             {hubBadge && <HubBadge {...hubBadge} />}
             {disabled ? (
-              <Badge variant="outline">Disconnected</Badge>
+              <Badge variant="outline">{m.common_disconnected()}</Badge>
             ) : sensor.pressed ? (
-              <Badge variant="destructive">Pressed</Badge>
+              <Badge variant="destructive">
+                {m.sensor_force_status_pressed()}
+              </Badge>
             ) : sensor.touched ? (
-              <Badge variant="default">Touched</Badge>
+              <Badge variant="default">{m.sensor_force_status_touched()}</Badge>
             ) : (
-              <Badge variant="secondary">Released</Badge>
+              <Badge variant="secondary">
+                {m.sensor_force_status_released()}
+              </Badge>
             )}
           </div>
         </div>
       </CardHeader>
 
-      <CardContent className={cn(wide && "grid gap-4 xl:grid-cols-2 xl:items-stretch")}>
+      <CardContent
+        className={cn(wide && "grid gap-4 xl:grid-cols-2 xl:items-stretch")}
+      >
         <div className="grid gap-3 sm:grid-cols-[8.5rem_1fr]">
           <button
             type="button"
@@ -115,14 +122,12 @@ export function ForceSensorCard({
             onPointerCancel={handlePlungerPressEnd}
             aria-label={
               isSimulated
-                ? `Simulate pressing force sensor on port ${sensor.port}`
-                : `Force sensor button on port ${sensor.port}`
+                ? m.sensor_force_sim_button_aria({ port: sensor.port })
+                : m.sensor_force_button_aria({ port: sensor.port })
             }
             className={cn(
               "instrument-screen group relative flex flex-col items-center justify-center gap-1.5 rounded-md p-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              isSimulated && !disabled
-                ? "cursor-pointer"
-                : "cursor-default"
+              isSimulated && !disabled ? "cursor-pointer" : "cursor-default"
             )}
           >
             <ForceSensorSchematic
@@ -135,7 +140,7 @@ export function ForceSensorCard({
 
             {isSimulated && (
               <span className="font-mono text-xs text-foreground">
-                Hold to press
+                {m.sensor_force_hold_to_press()}
               </span>
             )}
           </button>
@@ -143,19 +148,25 @@ export function ForceSensorCard({
           <div className="flex flex-col justify-between gap-3">
             <div className="instrument-screen grid grid-cols-3 gap-2 rounded-md p-3 font-mono tabular-nums">
               <div className="flex flex-col">
-                <span className="text-[10px] text-muted-foreground">FORCE</span>
+                <span className="text-[10px] text-muted-foreground">
+                  {m.sensor_force_metric_force()}
+                </span>
                 <span className="text-base font-semibold text-rose-600 dark:text-rose-400">
                   {sensor.forceN.toFixed(1)} N
                 </span>
               </div>
               <div className="flex flex-col">
-                <span className="text-[10px] text-muted-foreground">TRAVEL</span>
+                <span className="text-[10px] text-muted-foreground">
+                  {m.sensor_force_metric_travel()}
+                </span>
                 <span className="text-base font-semibold text-foreground">
                   {sensor.distanceMm.toFixed(1)} mm
                 </span>
               </div>
               <div className="flex flex-col">
-                <span className="text-[10px] text-muted-foreground">PEAK</span>
+                <span className="text-[10px] text-muted-foreground">
+                  {m.sensor_force_metric_peak()}
+                </span>
                 <span className="text-base font-semibold text-primary">
                   {sensor.peakForceN.toFixed(1)} N
                 </span>
@@ -167,10 +178,12 @@ export function ForceSensorCard({
                 value={sensor.forceN}
                 min={0}
                 max={10}
-                getValueLabel={(v) => `${v.toFixed(1)} newtons of 10 newtons`}
+                getValueLabel={(v) =>
+                  m.sensor_force_meter_value_aria({ value: v.toFixed(1) })
+                }
               >
                 <div className="flex items-center justify-between">
-                  <MeterLabel>Applied Force</MeterLabel>
+                  <MeterLabel>{m.sensor_force_meter_label()}</MeterLabel>
                   <div className="flex items-center gap-2">
                     <MeterValue>{sensor.forceN.toFixed(1)} / 10 N</MeterValue>
                     <Button
@@ -178,10 +191,12 @@ export function ForceSensorCard({
                       size="xs"
                       disabled={sensor.peakForceN === 0}
                       onClick={onResetPeak}
-                      aria-label={`Reset peak force for port ${sensor.port}`}
+                      aria-label={m.sensor_force_reset_peak_aria({
+                        port: sensor.port,
+                      })}
                     >
                       <RotateCcwIcon className="size-3" />
-                      Reset Peak
+                      {m.sensor_force_reset_peak()}
                     </Button>
                   </div>
                 </div>
@@ -202,7 +217,7 @@ export function ForceSensorCard({
               <div className="flex flex-col gap-1">
                 <div className="flex items-center justify-between text-xs text-muted-foreground">
                   <span className="font-medium text-foreground">
-                    Test Applied Force
+                    {m.sensor_force_test_label()}
                   </span>
                   <span className="font-mono tabular-nums">
                     {simSlider.toFixed(1)} N
@@ -218,7 +233,9 @@ export function ForceSensorCard({
                   sticky
                   stickyValue={0}
                   onValueChange={handleSimSlider}
-                  thumbLabel={`Simulated force on port ${sensor.port}`}
+                  thumbLabel={m.sensor_force_sim_slider_aria({
+                    port: sensor.port,
+                  })}
                 />
               </div>
             )}

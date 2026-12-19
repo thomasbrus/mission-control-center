@@ -17,6 +17,7 @@ import {
 
 import { hsvToCss } from "../lib/color-utils"
 import type { ColorSample } from "../lib/telemetry-history"
+import { m } from "../paraglide/messages"
 import { HubBadge, type HubBadgeInfo } from "./hub-badge"
 import { ColorSensorSchematic } from "./lego-schematics"
 import { ReflectionTelemetryChart } from "./telemetry-chart"
@@ -55,15 +56,18 @@ export function ColorSensorCard({
               </span>
               {sensor.deviceName}
             </CardTitle>
-            <CardDescription>Color &amp; reflection</CardDescription>
+            <CardDescription>{m.sensor_color_description()}</CardDescription>
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
             {hubBadge && <HubBadge {...hubBadge} />}
             {disabled ? (
-              <Badge variant="outline">Disconnected</Badge>
+              <Badge variant="outline">{m.common_disconnected()}</Badge>
             ) : (
-              <Badge variant={hasColor ? "default" : "secondary"} className="gap-1.5">
+              <Badge
+                variant={hasColor ? "default" : "secondary"}
+                className="gap-1.5"
+              >
                 <span
                   aria-hidden="true"
                   className="size-2 rounded-full border border-white/30"
@@ -103,19 +107,25 @@ export function ColorSensorCard({
           <div className="flex flex-col justify-between gap-3">
             <div className="instrument-screen grid grid-cols-3 gap-2 rounded-md p-3 font-mono tabular-nums">
               <div className="flex flex-col">
-                <span className="text-[10px] text-muted-foreground">HUE</span>
+                <span className="text-[10px] text-muted-foreground">
+                  {m.sensor_color_metric_hue()}
+                </span>
                 <span className="text-base font-semibold text-foreground">
                   {sensor.h}°
                 </span>
               </div>
               <div className="flex flex-col">
-                <span className="text-[10px] text-muted-foreground">SAT</span>
+                <span className="text-[10px] text-muted-foreground">
+                  {m.sensor_color_metric_sat()}
+                </span>
                 <span className="text-base font-semibold text-foreground">
                   {sensor.s}%
                 </span>
               </div>
               <div className="flex flex-col">
-                <span className="text-[10px] text-muted-foreground">REFLECT</span>
+                <span className="text-[10px] text-muted-foreground">
+                  {m.sensor_color_metric_reflect()}
+                </span>
                 <span className="text-base font-semibold text-primary">
                   {sensor.reflection}%
                 </span>
@@ -127,10 +137,12 @@ export function ColorSensorCard({
                 value={sensor.reflection}
                 min={0}
                 max={100}
-                getValueLabel={(v) => `${v}% surface reflection`}
+                getValueLabel={(v) =>
+                  m.sensor_color_meter_value_aria({ value: v })
+                }
               >
                 <div className="flex items-center justify-between">
-                  <MeterLabel>Surface Reflection</MeterLabel>
+                  <MeterLabel>{m.sensor_color_meter_label()}</MeterLabel>
                   <MeterValue>{sensor.reflection}%</MeterValue>
                 </div>
                 <MeterTrack className="h-3">

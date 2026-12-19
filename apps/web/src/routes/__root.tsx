@@ -4,6 +4,8 @@ import appCss from "@workspace/ui/globals.css?url"
 
 import { ControlCenterPage } from "../components/control-center"
 import { THEME_INIT_SCRIPT } from "../lib/theme"
+import { m } from "../paraglide/messages"
+import { getLocale } from "../paraglide/runtime"
 
 export const Route = createRootRoute({
   component: ControlCenterPage,
@@ -17,7 +19,7 @@ export const Route = createRootRoute({
         content: "width=device-width, initial-scale=1",
       },
       {
-        title: "Pybricks Control Center",
+        title: m.app_name(),
       },
     ],
     links: [
@@ -34,8 +36,8 @@ export const Route = createRootRoute({
   }),
   notFoundComponent: () => (
     <main className="container mx-auto p-4 pt-16">
-      <h1>404</h1>
-      <p>The requested page could not be found.</p>
+      <h1>{m.app_not_found_code()}</h1>
+      <p>{m.app_not_found_description()}</p>
     </main>
   ),
   shellComponent: RootDocument,
@@ -43,7 +45,7 @@ export const Route = createRootRoute({
 
 function RootDocument({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className="dark" suppressHydrationWarning>
+    <html lang={getLocale()} className="dark" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
         <HeadContent />

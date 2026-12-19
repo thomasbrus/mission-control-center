@@ -14,10 +14,11 @@ import {
 import { ArrowLeftRightIcon, RadioIcon, XIcon } from "lucide-react"
 
 import {
-  STANDARD_AXES,
-  STANDARD_BUTTONS,
+  getStandardAxes,
+  getStandardButtons,
   type GamepadInputSource,
 } from "../lib/gamepad/types"
+import { m } from "../paraglide/messages"
 
 export interface GamepadInputPickerProps {
   label: string
@@ -52,7 +53,9 @@ function decodeOption(
   return {
     kind,
     index,
-    ...(kind === "axis" ? { inverted: prev?.kind === "axis" ? prev.inverted : false } : {}),
+    ...(kind === "axis"
+      ? { inverted: prev?.kind === "axis" ? prev.inverted : false }
+      : {}),
   }
 }
 
@@ -67,15 +70,15 @@ export function GamepadInputPicker({
   onChange,
 }: GamepadInputPickerProps) {
   const options: Array<{ value: string; label: string }> = [
-    { value: "none", label: "Unassigned" },
+    { value: "none", label: m.gamepad_input_unassigned() },
     ...(allowedKinds.includes("axis")
-      ? STANDARD_AXES.map((a) => ({
+      ? getStandardAxes().map((a) => ({
           value: `axis:${a.index}`,
           label: a.label,
         }))
       : []),
     ...(allowedKinds.includes("button")
-      ? STANDARD_BUTTONS.map((b) => ({
+      ? getStandardButtons().map((b) => ({
           value: `button:${b.index}`,
           label: b.label,
         }))
@@ -83,16 +86,13 @@ export function GamepadInputPicker({
   ]
 
   const currentKey = encodeOption(value)
-  if (
-    value &&
-    !options.some((opt) => opt.value === currentKey)
-  ) {
+  if (value && !options.some((opt) => opt.value === currentKey)) {
     options.push({
       value: currentKey,
       label:
         value.kind === "axis"
-          ? `Axis ${value.index}`
-          : `Button ${value.index}`,
+          ? m.gamepad_input_axis_fallback({ index: value.index })
+          : m.gamepad_input_button_fallback({ index: value.index }),
     })
   }
 
@@ -105,10 +105,10 @@ export function GamepadInputPicker({
             <span className="flex items-center gap-2">
               <RadioIcon className="size-4 animate-pulse text-primary" />
               {allowedKinds.includes("axis") && allowedKinds.includes("button")
-                ? "Press a button or move a stick…"
+                ? m.gamepad_picker_listen_any()
                 : allowedKinds.includes("axis")
-                  ? "Move a stick…"
-                  : "Press a button or trigger…"}
+                  ? m.gamepad_picker_listen_axis()
+                  : m.gamepad_picker_listen_button()}
             </span>
             <Button
               size="sm"
@@ -117,7 +117,7 @@ export function GamepadInputPicker({
               className="h-6 px-2"
             >
               <XIcon className="size-3.5" />
-              Cancel
+              {m.common_cancel()}
             </Button>
           </div>
         ) : (
@@ -157,12 +157,12 @@ export function GamepadInputPicker({
                 }
               >
                 <RadioIcon className="size-3.5" />
-                Bind
+                {m.gamepad_picker_bind()}
               </TooltipTrigger>
               <TooltipContent>
                 {canCapture
-                  ? "Listen for next controller input"
-                  : "Connect a gamepad to capture"}
+                  ? m.gamepad_picker_bind_tooltip()
+                  : m.gamepad_picker_bind_disabled_tooltip()}
               </TooltipContent>
             </Tooltip>
 
@@ -174,7 +174,7 @@ export function GamepadInputPicker({
                       type="button"
                       size="icon"
                       variant={value.inverted ? "default" : "outline"}
-                      aria-label="Invert axis"
+                      aria-label={m.gamepad_picker_invert_axis()}
                       aria-pressed={Boolean(value.inverted)}
                       onClick={() =>
                         onChange({ ...value, inverted: !value.inverted })
@@ -184,7 +184,9 @@ export function GamepadInputPicker({
                 >
                   <ArrowLeftRightIcon className="size-3.5" />
                 </TooltipTrigger>
-                <TooltipContent>Invert axis</TooltipContent>
+                <TooltipContent>
+                  {m.gamepad_picker_invert_axis()}
+                </TooltipContent>
               </Tooltip>
             )}
           </>

@@ -16,6 +16,12 @@ export default [
     },
   },
   {
-    ignores: ["eslint.config.js", ".prettierrc"],
+    ignores: [
+      "eslint.config.js",
+      ".prettierrc",
+      ".output/**",
+      ".tanstack/**",
+      "src/paraglide/**",
+    ],
   },
 ]

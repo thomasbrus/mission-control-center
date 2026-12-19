@@ -52,7 +52,7 @@ import {
 } from "lucide-react"
 
 import {
-  createDefaultBinding,
+  createDefaultControl,
   createId,
   createMotorTarget,
   exportProfileBundle,
@@ -67,36 +67,34 @@ import {
   captureBaseline,
   detectCapturedInput,
   snapshotGamepads,
-  type BindingLiveFeedback,
+  type ControlLiveFeedback,
   type CaptureBaseline,
   type GamepadSnapshot,
 } from "../lib/gamepad/engine"
 import {
-  BINDING_TYPE_META,
-  getBindingInputs,
-  getBindingTargets,
-  type BindingType,
-  type GamepadBinding,
+  CONTROL_TYPE_META,
+  getControlInputs,
+  getControlTargets,
+  type ControlType,
+  type GamepadControl,
   type GamepadProfile,
 } from "../lib/gamepad/types"
 import type { HubEntry } from "../lib/hub-registry"
 import type { CollectedDevices } from "./device-grids"
 import {
-  BindingTypeIcon,
-  GamepadBindingCard,
+  ControlTypeIcon,
+  GamepadControlCard,
   type CaptureRequest,
-} from "./gamepad-binding-card"
-import { GamepadBindingDrawer } from "./gamepad-binding-drawer"
-import {
-  GamepadVisualizer,
-  formatGamepadName,
-} from "./gamepad-visualizer"
+} from "./gamepad-control-card"
+import { GamepadControlDrawer } from "./gamepad-control-drawer"
+import { m } from "../paraglide/messages"
+import { GamepadVisualizer, formatGamepadName } from "./gamepad-visualizer"
 
-const BINDING_TYPES: readonly BindingType[] = [
+const CONTROL_TYPES: readonly ControlType[] = [
   "speed",
   "servo",
   "differential",
-  "toggle",
+  "two-position",
   "stepper",
 ]
 
@@ -112,8 +110,8 @@ function GamepadWorkspace({
   const { data: profilesData = [] } = useLiveQuery({
     query: (q) => q.from({ profiles: db.profiles }),
   })
-  const { data: bindingsData = [] } = useLiveQuery({
-    query: (q) => q.from({ bindings: db.bindings }),
+  const { data: controlsData = [] } = useLiveQuery({
+    query: (q) => q.from({ controls: db.controls }),
   })
 
   const profiles = useMemo(
@@ -133,13 +131,13 @@ function GamepadWorkspace({
   const [selectedGamepadIndex, setSelectedGamepadIndex] = useState<
     number | null
   >(null)
-  const [editingBindingId, setEditingBindingId] = useState<string | null>(null)
-  const [hoveredBindingId, setHoveredBindingId] = useState<string | null>(null)
+  const [editingControlId, setEditingControlId] = useState<string | null>(null)
+  const [hoveredControlId, setHoveredControlId] = useState<string | null>(null)
   const [activeCapture, setActiveCapture] = useState<CaptureRequest | null>(
     null
   )
   const [liveFeedback, setLiveFeedback] = useState<
-    Map<string, BindingLiveFeedback>
+    Map<string, ControlLiveFeedback>
   >(() => new Map())
 
   const engineRef = useRef(new GamepadDriveEngine(40))
@@ -157,7 +155,7 @@ function GamepadWorkspace({
     const profileId = createId("profile")
     const starter: GamepadProfile = {
       id: profileId,
-      name: "Default profile",
+      name: m.gamepad_default_profile_name(),
       createdAt: now,
       updatedAt: now,
     }
@@ -171,8 +169,8 @@ function GamepadWorkspace({
           firstMotor.port
         )
       : undefined
-    db.bindings.insert(
-      createDefaultBinding(profileId, "speed", 0, defaultTarget)
+    db.controls.insert(
+      createDefaultControl(profileId, "speed", 0, defaultTarget)
     )
     setActiveProfileId(profileId)
     saveActiveProfileId(profileId)
@@ -188,20 +186,20 @@ function GamepadWorkspace({
     }
   }, [activeProfile, activeProfileId])
 
-  const activeBindings = useMemo(() => {
+  const activeControls = useMemo(() => {
     if (!activeProfile) {
       return []
     }
-    return bindingsData
+    return controlsData
       .filter((b) => b.profileId === activeProfile.id)
       .sort((a, b) => a.order - b.order)
-  }, [activeProfile, bindingsData])
+  }, [activeProfile, controlsData])
 
-  const editingBinding =
-    activeBindings.find((b) => b.id === editingBindingId) ?? null
+  const editingControl =
+    activeControls.find((b) => b.id === editingControlId) ?? null
 
-  const activeBindingsRef = useRef(activeBindings)
-  activeBindingsRef.current = activeBindings
+  const activeControlsRef = useRef(activeControls)
+  activeControlsRef.current = activeControls
   const hubsRef = useRef(hubs)
   hubsRef.current = hubs
   const modeRef = useRef(mode)
@@ -213,7 +211,7 @@ function GamepadWorkspace({
 
   const disarmWithFailsafe = useCallback((reason?: string) => {
     engineRef.current.stopProfileMotors(
-      activeBindingsRef.current,
+      activeControlsRef.current,
       hubsRef.current,
       "brake"
     )
@@ -228,20 +226,21 @@ function GamepadWorkspace({
   // Window blur, visibility change, pagehide, disconnect, and unmount failsafes
   useEffect(() => {
     const handleVisibility = () => {
-      if (document.visibilityState !== "visible" && modeRef.current === "drive") {
-        disarmWithFailsafe(
-          "Motors stopped because this tab moved to the background."
-        )
+      if (
+        document.visibilityState !== "visible" &&
+        modeRef.current === "drive"
+      ) {
+        disarmWithFailsafe(m.gamepad_failsafe_tab_hidden())
       }
     }
     const handleBlur = () => {
       if (modeRef.current === "drive") {
-        disarmWithFailsafe("Motors stopped because the window lost focus.")
+        disarmWithFailsafe(m.gamepad_failsafe_window_blur())
       }
     }
     const handlePageHide = () => {
       if (modeRef.current === "drive") {
-        disarmWithFailsafe("Motors stopped on page unload.")
+        disarmWithFailsafe(m.gamepad_failsafe_page_hide())
       }
     }
     const handleGamepadDisconnected = (event: GamepadEvent) => {
@@ -249,7 +248,7 @@ function GamepadWorkspace({
         modeRef.current === "drive" &&
         event.gamepad.index === selectedGamepadIndexRef.current
       ) {
-        disarmWithFailsafe("Motors stopped because your controller disconnected.")
+        disarmWithFailsafe(m.gamepad_failsafe_disconnected())
       }
     }
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -275,7 +274,7 @@ function GamepadWorkspace({
       )
       window.removeEventListener("keydown", handleKeyDown)
       engineRef.current.stopProfileMotors(
-        activeBindingsRef.current,
+        activeControlsRef.current,
         hubsRef.current,
         "brake"
       )
@@ -300,7 +299,7 @@ function GamepadWorkspace({
       } else if (!chosen && activeIdx !== null) {
         setSelectedGamepadIndex(null)
         if (modeRef.current === "drive") {
-          disarmWithFailsafe("Motors stopped because no controller is connected.")
+          disarmWithFailsafe(m.gamepad_failsafe_no_controller())
         }
       }
 
@@ -326,7 +325,7 @@ function GamepadWorkspace({
       if (modeRef.current === "drive" && chosen) {
         const fb = engineRef.current.tick(
           chosen,
-          activeBindingsRef.current,
+          activeControlsRef.current,
           hubsRef.current,
           Date.now()
         )
@@ -357,18 +356,18 @@ function GamepadWorkspace({
 
   const allMappedInputs = useMemo(
     () =>
-      activeBindings
+      activeControls
         .filter((b) => b.enabled)
-        .flatMap((b) => getBindingInputs(b)),
-    [activeBindings]
+        .flatMap((b) => getControlInputs(b)),
+    [activeControls]
   )
 
-  const focusedBindingId = editingBindingId ?? hoveredBindingId
+  const focusedControlId = editingControlId ?? hoveredControlId
   const focusedInputs = useMemo(() => {
-    if (!focusedBindingId) return []
-    const match = activeBindings.find((b) => b.id === focusedBindingId)
-    return match ? getBindingInputs(match) : []
-  }, [activeBindings, focusedBindingId])
+    if (!focusedControlId) return []
+    const match = activeControls.find((b) => b.id === focusedControlId)
+    return match ? getControlInputs(match) : []
+  }, [activeControls, focusedControlId])
 
   const offlineHubs = useMemo(() => {
     const connectedIds = new Set(
@@ -377,22 +376,22 @@ function GamepadWorkspace({
         .map((h) => h.id)
     )
     const missing = new Map<string, string>()
-    for (const binding of activeBindings) {
-      for (const target of getBindingTargets(binding)) {
+    for (const control of activeControls) {
+      for (const target of getControlTargets(control)) {
         if (!connectedIds.has(target.hubId)) {
           missing.set(target.hubId, target.hubName)
         }
       }
     }
     return Array.from(missing.entries()).map(([id, name]) => ({ id, name }))
-  }, [activeBindings, hubs])
+  }, [activeControls, hubs])
 
   function handleModeChange(next: "edit" | "drive") {
     if (next === "drive") {
       if (gamepads.length === 0) {
         return
       }
-      setEditingBindingId(null)
+      setEditingControlId(null)
       setActiveCapture(null)
       captureBaselineRef.current = null
       setFailsafeReason(null)
@@ -407,7 +406,7 @@ function GamepadWorkspace({
     if (mode === "drive") {
       disarmWithFailsafe()
     }
-    setEditingBindingId(null)
+    setEditingControlId(null)
     setActiveProfileId(profileId)
     saveActiveProfileId(profileId)
     setRenaming(false)
@@ -419,9 +418,9 @@ function GamepadWorkspace({
     }
     const now = Date.now()
     const id = createId("profile")
-    const name = `Profile ${profiles.length + 1}`
+    const name = m.gamepad_new_profile_name({ number: profiles.length + 1 })
     db.profiles.insert({ id, name, createdAt: now, updatedAt: now })
-    setEditingBindingId(null)
+    setEditingControlId(null)
     setActiveProfileId(id)
     saveActiveProfileId(id)
     setRenaming(true)
@@ -435,19 +434,19 @@ function GamepadWorkspace({
     const newId = createId("profile")
     db.profiles.insert({
       id: newId,
-      name: `${activeProfile.name} (copy)`,
+      name: m.gamepad_profile_copy_name({ name: activeProfile.name }),
       createdAt: now,
       updatedAt: now,
     })
-    for (const binding of activeBindings) {
-      db.bindings.insert({
-        ...binding,
-        id: createId("binding"),
+    for (const control of activeControls) {
+      db.controls.insert({
+        ...control,
+        id: createId("control"),
         profileId: newId,
         createdAt: now,
       })
     }
-    setEditingBindingId(null)
+    setEditingControlId(null)
     setActiveProfileId(newId)
     saveActiveProfileId(newId)
   }
@@ -455,12 +454,12 @@ function GamepadWorkspace({
   function handleDeleteProfile() {
     if (!activeProfile || profiles.length <= 1) return
     if (mode === "drive") disarmWithFailsafe()
-    for (const binding of activeBindings) {
-      db.bindings.delete(binding.id)
+    for (const control of activeControls) {
+      db.controls.delete(control.id)
     }
     db.profiles.delete(activeProfile.id)
     const remaining = profiles.find((p) => p.id !== activeProfile.id)
-    setEditingBindingId(null)
+    setEditingControlId(null)
     setActiveProfileId(remaining?.id ?? null)
     saveActiveProfileId(remaining?.id ?? null)
   }
@@ -480,7 +479,7 @@ function GamepadWorkspace({
     setRenaming(false)
   }
 
-  function handleAddBinding(type: BindingType) {
+  function handleAddControl(type: ControlType) {
     if (!activeProfile) return
     const first = devices.motors[0]
     const second = devices.motors[1]
@@ -495,26 +494,25 @@ function GamepadWorkspace({
         )
       : undefined
     const nextOrder =
-      activeBindings.length > 0
-        ? Math.max(...activeBindings.map((b) => b.order)) + 1
+      activeControls.length > 0
+        ? Math.max(...activeControls.map((b) => b.order)) + 1
         : 0
-    const created = createDefaultBinding(
+    const created = createDefaultControl(
       activeProfile.id,
       type,
       nextOrder,
       t1,
-      t2,
-      activeBindings.map((b) => b.name)
+      t2
     )
-    db.bindings.insert(created)
+    db.controls.insert(created)
     db.profiles.update(activeProfile.id, (draft) => {
       draft.updatedAt = Date.now()
     })
-    setEditingBindingId(created.id)
+    setEditingControlId(created.id)
   }
 
-  function handleUpdateBinding(next: GamepadBinding) {
-    db.bindings.update(next.id, (draft) => {
+  function handleUpdateControl(next: GamepadControl) {
+    db.controls.update(next.id, (draft) => {
       Object.assign(draft, next)
     })
     if (activeProfile) {
@@ -524,41 +522,41 @@ function GamepadWorkspace({
     }
   }
 
-  function handleDeleteBinding(id: string) {
-    db.bindings.delete(id)
-    if (editingBindingId === id) {
-      setEditingBindingId(null)
+  function handleDeleteControl(id: string) {
+    db.controls.delete(id)
+    if (editingControlId === id) {
+      setEditingControlId(null)
     }
   }
 
   function handleReassignHub(fromHubId: string, toHub: HubEntry) {
-    for (const binding of activeBindings) {
-      if (binding.type === "differential") {
-        const leftChanged = binding.leftTargets.some(
+    for (const control of activeControls) {
+      if (control.type === "differential") {
+        const leftChanged = control.leftTargets.some(
           (t) => t.hubId === fromHubId
         )
-        const rightChanged = binding.rightTargets.some(
+        const rightChanged = control.rightTargets.some(
           (t) => t.hubId === fromHubId
         )
         if (!leftChanged && !rightChanged) continue
-        handleUpdateBinding({
-          ...binding,
-          leftTargets: binding.leftTargets.map((t) =>
+        handleUpdateControl({
+          ...control,
+          leftTargets: control.leftTargets.map((t) =>
             t.hubId === fromHubId
               ? { ...t, hubId: toHub.id, hubName: toHub.displayName }
               : t
           ),
-          rightTargets: binding.rightTargets.map((t) =>
+          rightTargets: control.rightTargets.map((t) =>
             t.hubId === fromHubId
               ? { ...t, hubId: toHub.id, hubName: toHub.displayName }
               : t
           ),
         })
       } else {
-        if (!binding.targets.some((t) => t.hubId === fromHubId)) continue
-        handleUpdateBinding({
-          ...binding,
-          targets: binding.targets.map((t) =>
+        if (!control.targets.some((t) => t.hubId === fromHubId)) continue
+        handleUpdateControl({
+          ...control,
+          targets: control.targets.map((t) =>
             t.hubId === fromHubId
               ? { ...t, hubId: toHub.id, hubName: toHub.displayName }
               : t
@@ -570,7 +568,7 @@ function GamepadWorkspace({
 
   function handleExportProfile() {
     if (!activeProfile) return
-    const json = exportProfileBundle(activeProfile, activeBindings)
+    const json = exportProfileBundle(activeProfile, activeControls)
     const blob = new Blob([json], { type: "application/json" })
     const url = URL.createObjectURL(blob)
     const a = document.createElement("a")
@@ -593,20 +591,20 @@ function GamepadWorkspace({
         createdAt: now,
         updatedAt: now,
       })
-      bundle.bindings.forEach((b, idx) => {
-        db.bindings.insert({
-          ...(b as GamepadBinding),
-          id: createId("binding"),
+      bundle.controls.forEach((b, idx) => {
+        db.controls.insert({
+          ...(b as GamepadControl),
+          id: createId("control"),
           profileId,
           order: idx,
         })
       })
-      setEditingBindingId(null)
+      setEditingControlId(null)
       setActiveProfileId(profileId)
       saveActiveProfileId(profileId)
     } catch (err) {
       setImportError(
-        err instanceof Error ? err.message : "Could not import profile file."
+        err instanceof Error ? err.message : m.gamepad_import_error_fallback()
       )
     }
   }
@@ -629,19 +627,19 @@ function GamepadWorkspace({
               }}
             >
               <Input
-                aria-label="Profile name"
+                aria-label={m.gamepad_profile_name_aria()}
                 value={renameDraft}
                 onChange={(e) => setRenameDraft(e.target.value)}
                 autoFocus
                 className="w-56"
               />
-              <Button type="submit">Save</Button>
+              <Button type="submit">{m.common_save()}</Button>
               <Button
                 type="button"
                 variant="ghost"
                 onClick={() => setRenaming(false)}
               >
-                Cancel
+                {m.common_cancel()}
               </Button>
             </form>
           ) : (
@@ -657,7 +655,7 @@ function GamepadWorkspace({
                     if (val) handleSelectProfile(val)
                   }}
                 >
-                  <SelectTrigger aria-label="Active profile">
+                  <SelectTrigger aria-label={m.gamepad_active_profile_aria()}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -679,14 +677,16 @@ function GamepadWorkspace({
                           type="button"
                           size="icon"
                           variant="outline"
-                          aria-label="New profile"
+                          aria-label={m.gamepad_new_profile_label()}
                           onClick={handleCreateProfile}
                         />
                       }
                     >
                       <PlusIcon className="size-4" />
                     </TooltipTrigger>
-                    <TooltipContent>New profile</TooltipContent>
+                    <TooltipContent>
+                      {m.gamepad_new_profile_label()}
+                    </TooltipContent>
                   </Tooltip>
 
                   {activeProfile && (
@@ -697,7 +697,7 @@ function GamepadWorkspace({
                             type="button"
                             size="icon"
                             variant="outline"
-                            aria-label="Rename profile"
+                            aria-label={m.gamepad_rename_profile_aria()}
                             onClick={() => {
                               setRenameDraft(activeProfile.name)
                               setRenaming(true)
@@ -707,7 +707,7 @@ function GamepadWorkspace({
                       >
                         <PencilIcon className="size-3.5" />
                       </TooltipTrigger>
-                      <TooltipContent>Rename</TooltipContent>
+                      <TooltipContent>{m.common_rename()}</TooltipContent>
                     </Tooltip>
                   )}
 
@@ -721,7 +721,7 @@ function GamepadWorkspace({
                                 type="button"
                                 size="icon"
                                 variant="outline"
-                                aria-label="Profile options"
+                                aria-label={m.gamepad_profile_options_aria()}
                               />
                             }
                           />
@@ -729,7 +729,7 @@ function GamepadWorkspace({
                       >
                         <EllipsisVerticalIcon className="size-4" />
                       </TooltipTrigger>
-                      <TooltipContent>More</TooltipContent>
+                      <TooltipContent>{m.common_more()}</TooltipContent>
                     </Tooltip>
                     <MenuContent side="bottom" align="start">
                       <MenuItem
@@ -737,18 +737,18 @@ function GamepadWorkspace({
                         onClick={handleDuplicateProfile}
                       >
                         <CopyIcon />
-                        Duplicate profile
+                        {m.gamepad_duplicate_profile()}
                       </MenuItem>
                       <MenuItem
                         disabled={!activeProfile}
                         onClick={handleExportProfile}
                       >
                         <DownloadIcon />
-                        Export profile
+                        {m.gamepad_export_profile()}
                       </MenuItem>
                       <MenuItem onClick={() => fileInputRef.current?.click()}>
                         <UploadIcon />
-                        Import profile
+                        {m.gamepad_import_profile()}
                       </MenuItem>
                       <MenuSeparator />
                       <MenuItem
@@ -757,7 +757,7 @@ function GamepadWorkspace({
                         className="text-destructive"
                       >
                         <Trash2Icon />
-                        Delete profile
+                        {m.gamepad_delete_profile()}
                       </MenuItem>
                     </MenuContent>
                   </Menu>
@@ -787,13 +787,13 @@ function GamepadWorkspace({
               type="button"
               size="lg"
               onClick={() => handleModeChange("edit")}
-              className="min-w-28 border-destructive bg-destructive px-5 font-semibold text-white shadow-sm shadow-destructive/30 ring-2 ring-destructive/20 transition-all hover:bg-destructive/90 focus-visible:border-destructive focus-visible:ring-destructive/30 dark:border-red-500/80 dark:bg-red-600 dark:ring-red-500/30 dark:hover:bg-red-500"
+              className="min-w-28 border-destructive bg-destructive px-5 font-semibold text-white shadow-sm ring-2 shadow-destructive/30 ring-destructive/20 transition-all hover:bg-destructive/90 focus-visible:border-destructive focus-visible:ring-destructive/30 dark:border-red-500/80 dark:bg-red-600 dark:ring-red-500/30 dark:hover:bg-red-500"
             >
               <SquareIcon
                 data-icon="inline-start"
                 className="size-3.5 fill-current"
               />
-              Stop
+              {m.common_stop()}
             </Button>
           ) : gamepads.length === 0 ? (
             <Tooltip>
@@ -810,11 +810,11 @@ function GamepadWorkspace({
                     data-icon="inline-start"
                     className="size-3.5 fill-current"
                   />
-                  Drive
+                  {m.gamepad_drive_button()}
                 </Button>
               </TooltipTrigger>
               <TooltipContent side="bottom" align="end">
-                Connect a controller to drive
+                {m.gamepad_connect_to_drive_tooltip()}
               </TooltipContent>
             </Tooltip>
           ) : (
@@ -828,7 +828,7 @@ function GamepadWorkspace({
                 data-icon="inline-start"
                 className="size-3.5 fill-current"
               />
-              Drive
+              {m.gamepad_drive_button()}
             </Button>
           )}
         </div>
@@ -837,7 +837,7 @@ function GamepadWorkspace({
       {failsafeReason && (
         <Alert>
           <ShieldAlertIcon className="size-4" />
-          <AlertTitle>Motors stopped</AlertTitle>
+          <AlertTitle>{m.gamepad_motors_stopped_title()}</AlertTitle>
           <AlertDescription>{failsafeReason}</AlertDescription>
         </Alert>
       )}
@@ -845,7 +845,7 @@ function GamepadWorkspace({
       {importError && (
         <Alert variant="destructive">
           <AlertTriangleIcon className="size-4" />
-          <AlertTitle>Could not import profile</AlertTitle>
+          <AlertTitle>{m.gamepad_import_error_title()}</AlertTitle>
           <AlertDescription>{importError}</AlertDescription>
         </Alert>
       )}
@@ -857,10 +857,10 @@ function GamepadWorkspace({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <h2 className="text-base font-semibold text-foreground">
-                Controls
+                {m.gamepad_controls_heading()}
               </h2>
               <Badge variant="outline" className="font-mono text-foreground">
-                {activeBindings.length}
+                {activeControls.length}
               </Badge>
             </div>
 
@@ -868,23 +868,25 @@ function GamepadWorkspace({
               <Menu>
                 <MenuTrigger render={<Button type="button" size="sm" />}>
                   <PlusIcon className="size-4" />
-                  Add control
+                  {m.gamepad_add_control()}
                   <ChevronDownIcon className="size-3.5 opacity-80" />
                 </MenuTrigger>
                 <MenuContent side="bottom" align="end" className="min-w-64">
-                  {BINDING_TYPES.map((type) => (
+                  {CONTROL_TYPES.map((type) => (
                     <MenuItem
                       key={type}
-                      onClick={() => handleAddBinding(type)}
+                      onClick={() => handleAddControl(type)}
                       className="items-center py-2"
                     >
                       <span className="flex size-7 shrink-0 items-center justify-center rounded-sm border border-border bg-secondary text-foreground">
-                        <BindingTypeIcon type={type} className="size-4" />
+                        <ControlTypeIcon type={type} className="size-4" />
                       </span>
                       <span className="text-sm font-medium text-foreground">
-                        {BINDING_TYPE_META[type].label}{" "}
+                        {CONTROL_TYPE_META[type].label}{" "}
                         <span className="font-normal text-muted-foreground">
-                          (e.g. {BINDING_TYPE_META[type].example})
+                          {m.gamepad_example_hint({
+                            example: CONTROL_TYPE_META[type].example,
+                          })}
                         </span>
                       </span>
                     </MenuItem>
@@ -899,7 +901,7 @@ function GamepadWorkspace({
             connectedHubs.length > 0 && (
               <Alert>
                 <AlertTriangleIcon className="size-4" />
-                <AlertTitle>Offline hub in this profile</AlertTitle>
+                <AlertTitle>{m.gamepad_offline_hub_title()}</AlertTitle>
                 <AlertDescription className="flex flex-col gap-2">
                   {offlineHubs.map((missing) => (
                     <div
@@ -907,8 +909,9 @@ function GamepadWorkspace({
                       className="flex flex-wrap items-center gap-2"
                     >
                       <span>
-                        Controls targeting <strong>{missing.name}</strong> can
-                        be switched to:
+                        {m.gamepad_offline_hub_prefix()}
+                        <strong>{missing.name}</strong>
+                        {m.gamepad_offline_hub_suffix()}
                       </span>
                       {connectedHubs.map((hub) => (
                         <Button
@@ -927,37 +930,39 @@ function GamepadWorkspace({
               </Alert>
             )}
 
-          {activeBindings.length === 0 ? (
+          {activeControls.length === 0 ? (
             <Card>
               <CardContent className="flex flex-col gap-3 py-2">
                 <div>
                   <h3 className="text-sm font-semibold text-foreground">
-                    Add your first control
+                    {m.gamepad_empty_controls_title()}
                   </h3>
                   <p className="text-sm text-muted-foreground">
-                    Choose how you want your controller to move your motors.
+                    {m.gamepad_empty_controls_description()}
                   </p>
                 </div>
                 <div className="grid gap-2 sm:grid-cols-2">
-                  {BINDING_TYPES.map((type) => (
+                  {CONTROL_TYPES.map((type) => (
                     <button
                       key={type}
                       type="button"
-                      onClick={() => handleAddBinding(type)}
+                      onClick={() => handleAddControl(type)}
                       className="tactile-cap flex items-start gap-3 rounded-md border border-border bg-secondary/40 p-3 text-left transition-colors hover:border-primary/50 hover:bg-secondary"
                     >
                       <span className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-card text-foreground">
-                        <BindingTypeIcon type={type} className="size-4" />
+                        <ControlTypeIcon type={type} className="size-4" />
                       </span>
                       <div className="min-w-0">
                         <div className="text-sm font-semibold text-foreground">
-                          {BINDING_TYPE_META[type].label}{" "}
+                          {CONTROL_TYPE_META[type].label}{" "}
                           <span className="font-normal text-muted-foreground">
-                            (e.g. {BINDING_TYPE_META[type].example})
+                            {m.gamepad_example_hint({
+                              example: CONTROL_TYPE_META[type].example,
+                            })}
                           </span>
                         </div>
                         <p className="text-sm text-muted-foreground">
-                          {BINDING_TYPE_META[type].description}
+                          {CONTROL_TYPE_META[type].description}
                         </p>
                       </div>
                     </button>
@@ -967,21 +972,21 @@ function GamepadWorkspace({
             </Card>
           ) : (
             <div className="flex flex-col gap-2.5">
-              {activeBindings.map((binding) => (
-                <GamepadBindingCard
-                  key={binding.id}
-                  binding={binding}
+              {activeControls.map((control) => (
+                <GamepadControlCard
+                  key={control.id}
+                  control={control}
                   driving={mode === "drive"}
-                  selected={editingBindingId === binding.id}
+                  selected={editingControlId === control.id}
                   hubs={hubs}
-                  feedback={liveFeedback.get(binding.id)}
-                  onConfigure={() => setEditingBindingId(binding.id)}
-                  onDelete={() => handleDeleteBinding(binding.id)}
+                  feedback={liveFeedback.get(control.id)}
+                  onConfigure={() => setEditingControlId(control.id)}
+                  onDelete={() => handleDeleteControl(control.id)}
                   onToggleEnabled={(enabled) =>
-                    handleUpdateBinding({ ...binding, enabled })
+                    handleUpdateControl({ ...control, enabled })
                   }
                   onHoverChange={(hovered) =>
-                    setHoveredBindingId(hovered ? binding.id : null)
+                    setHoveredControlId(hovered ? control.id : null)
                   }
                 />
               ))}
@@ -994,7 +999,7 @@ function GamepadWorkspace({
           <div className="flex min-h-7 flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <h2 className="text-base font-semibold text-foreground">
-                Devices
+                {m.gamepad_devices_heading()}
               </h2>
               <Badge variant="outline" className="font-mono text-foreground">
                 {gamepads.length}
@@ -1008,103 +1013,104 @@ function GamepadWorkspace({
                 "bg-gradient-to-br from-primary/[0.07] via-transparent to-transparent ring-1 ring-primary/40 dark:from-primary/15"
             )}
           >
-          <CardHeader className="pb-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <CardTitle className="flex min-w-0 items-center gap-2">
-                <Gamepad2Icon className="size-4 shrink-0 text-primary" />
-                <span className="truncate">
-                  {activeGamepad
-                    ? formatGamepadName(activeGamepad.id)
-                    : "Controller"}
-                </span>
-              </CardTitle>
+            <CardHeader className="pb-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <CardTitle className="flex min-w-0 items-center gap-2">
+                  <Gamepad2Icon className="size-4 shrink-0 text-primary" />
+                  <span className="truncate">
+                    {activeGamepad
+                      ? formatGamepadName(activeGamepad.id)
+                      : m.gamepad_controller_fallback()}
+                  </span>
+                </CardTitle>
 
-              {mode === "drive" ? (
-                <Badge variant="default" className="gap-1.5">
-                  <span
-                    aria-hidden="true"
-                    className="size-1.5 animate-pulse rounded-full bg-primary-foreground"
-                  />
-                  Driving
-                </Badge>
-              ) : activeGamepad ? (
-                <Badge variant="outline" className="gap-1.5 text-foreground">
-                  <span
-                    aria-hidden="true"
-                    className="size-1.5 rounded-full bg-emerald-500"
-                  />
-                  Connected
-                </Badge>
-              ) : (
-                <Badge variant="outline" className="gap-1.5 text-foreground">
-                  <span
-                    aria-hidden="true"
-                    className="size-1.5 animate-pulse rounded-full bg-primary"
-                  />
-                  Press a button
-                </Badge>
+                {mode === "drive" ? (
+                  <Badge variant="default" className="gap-1.5">
+                    <span
+                      aria-hidden="true"
+                      className="size-1.5 animate-pulse rounded-full bg-primary-foreground"
+                    />
+                    {m.gamepad_status_driving()}
+                  </Badge>
+                ) : activeGamepad ? (
+                  <Badge variant="outline" className="gap-1.5 text-foreground">
+                    <span
+                      aria-hidden="true"
+                      className="size-1.5 rounded-full bg-emerald-500"
+                    />
+                    {m.common_connected()}
+                  </Badge>
+                ) : (
+                  <Badge variant="outline" className="gap-1.5 text-foreground">
+                    <span
+                      aria-hidden="true"
+                      className="size-1.5 animate-pulse rounded-full bg-primary"
+                    />
+                    {m.gamepad_status_press_button()}
+                  </Badge>
+                )}
+              </div>
+
+              {gamepads.length > 1 && (
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {gamepads.map((gp, idx) => (
+                    <button
+                      key={gp.index}
+                      type="button"
+                      onClick={() => setSelectedGamepadIndex(gp.index)}
+                      className={cn(
+                        "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors",
+                        gp.index === activeGamepad?.index
+                          ? "border-primary bg-primary/15 text-foreground"
+                          : "border-border bg-secondary/50 text-foreground hover:bg-secondary"
+                      )}
+                    >
+                      <span className="font-mono font-bold">#{idx + 1}</span>
+                      <span className="max-w-36 truncate">
+                        {formatGamepadName(gp.id)}
+                      </span>
+                    </button>
+                  ))}
+                </div>
               )}
-            </div>
+            </CardHeader>
 
-            {gamepads.length > 1 && (
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {gamepads.map((gp, idx) => (
-                  <button
-                    key={gp.index}
-                    type="button"
-                    onClick={() => setSelectedGamepadIndex(gp.index)}
-                    className={cn(
-                      "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors",
-                      gp.index === activeGamepad?.index
-                        ? "border-primary bg-primary/15 text-foreground"
-                        : "border-border bg-secondary/50 text-foreground hover:bg-secondary"
-                    )}
-                  >
-                    <span className="font-mono font-bold">#{idx + 1}</span>
-                    <span className="max-w-36 truncate">
-                      {formatGamepadName(gp.id)}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </CardHeader>
+            <CardContent className="flex flex-col gap-3">
+              <GamepadVisualizer
+                gamepad={activeGamepad}
+                mappedInputs={allMappedInputs}
+                focusedInputs={focusedInputs}
+                capturing={activeCapture !== null}
+                driving={mode === "drive"}
+              />
 
-          <CardContent className="flex flex-col gap-3">
-            <GamepadVisualizer
-              gamepad={activeGamepad}
-              mappedInputs={allMappedInputs}
-              focusedInputs={focusedInputs}
-              capturing={activeCapture !== null}
-              driving={mode === "drive"}
-            />
-
-            {mode === "drive" && (
-              <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <ShieldCheckIcon className="size-4 shrink-0 text-primary" />
-                <span>
-                  Motors stop automatically if you switch tabs or disconnect.
-                </span>
-              </div>
-            )}
-            {mode === "edit" && activeGamepad && (
-              <p className="text-sm text-muted-foreground">
-                Mapped controls are highlighted on the controller. Press{" "}
-                <strong className="text-foreground">Drive</strong> when ready.
-              </p>
-            )}
-          </CardContent>
+              {mode === "drive" && (
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <ShieldCheckIcon className="size-4 shrink-0 text-primary" />
+                  <span>{m.gamepad_drive_safety_note()}</span>
+                </div>
+              )}
+              {mode === "edit" && activeGamepad && (
+                <p className="text-sm text-muted-foreground">
+                  {m.gamepad_edit_ready_prefix()}
+                  <strong className="text-foreground">
+                    {m.gamepad_drive_button()}
+                  </strong>
+                  {m.gamepad_edit_ready_suffix()}
+                </p>
+              )}
+            </CardContent>
           </Card>
         </div>
       </div>
 
       {/* Right-Side Slide-Over Drawer for Control Configuration */}
-      <GamepadBindingDrawer
-        binding={editingBinding}
-        open={editingBinding !== null && mode === "edit"}
+      <GamepadControlDrawer
+        control={editingControl}
+        open={editingControl !== null && mode === "edit"}
         onOpenChange={(open) => {
           if (!open) {
-            setEditingBindingId(null)
+            setEditingControlId(null)
           }
         }}
         hubs={hubs}
@@ -1119,7 +1125,7 @@ function GamepadWorkspace({
           setActiveCapture(null)
           captureBaselineRef.current = null
         }}
-        onUpdate={handleUpdateBinding}
+        onUpdate={handleUpdateControl}
       />
     </div>
   )
@@ -1140,7 +1146,7 @@ export function GamepadPanel({
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Gamepad2Icon className="size-5" />
-            Gamepad
+            {m.nav_gamepad()}
           </CardTitle>
         </CardHeader>
       </Card>

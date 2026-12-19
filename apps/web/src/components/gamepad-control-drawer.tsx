@@ -51,19 +51,20 @@ import {
   resolveMotorSpeedDegPerSec,
 } from "../lib/gamepad/engine"
 import {
-  BINDING_TYPE_META,
-  type GamepadBinding,
+  CONTROL_TYPE_META,
+  type GamepadControl,
   type MotorTarget,
 } from "../lib/gamepad/types"
+import { m } from "../paraglide/messages"
 import type { HubEntry } from "../lib/hub-registry"
 import type { CollectedDevices } from "./device-grids"
-import type { CaptureRequest } from "./gamepad-binding-card"
+import type { CaptureRequest } from "./gamepad-control-card"
 import { GamepadInputPicker } from "./gamepad-input-picker"
 
 const STEP_PRESETS = [45, 90, 180, 360] as const
 
-export interface GamepadBindingDrawerProps {
-  binding: GamepadBinding | null
+export interface GamepadControlDrawerProps {
+  control: GamepadControl | null
   open: boolean
   onOpenChange: (open: boolean) => void
   hubs: readonly HubEntry[]
@@ -72,7 +73,7 @@ export interface GamepadBindingDrawerProps {
   canCapture: boolean
   onRequestCapture: (req: CaptureRequest) => void
   onCancelCapture: () => void
-  onUpdate: (next: GamepadBinding) => void
+  onUpdate: (next: GamepadControl) => void
 }
 
 function MotorSelector({
@@ -121,10 +122,7 @@ function MotorSelector({
   }
 
   // Group available connected motors by hub
-  const motorsByHub = new Map<
-    string,
-    { entry: HubEntry; ports: PortName[] }
-  >()
+  const motorsByHub = new Map<string, { entry: HubEntry; ports: PortName[] }>()
   for (const item of devices.motors) {
     const group = motorsByHub.get(item.entry.id) ?? {
       entry: item.entry,
@@ -139,15 +137,18 @@ function MotorSelector({
       <div className="flex items-center justify-between gap-2">
         <span className="text-sm font-medium text-foreground">{label}</span>
         {targets.length > 0 && (
-          <Badge variant="outline" className="font-mono text-xs text-foreground">
-            {targets.length} selected
+          <Badge
+            variant="outline"
+            className="font-mono text-xs text-foreground"
+          >
+            {m.gamepad_drawer_motors_selected({ count: targets.length })}
           </Badge>
         )}
       </div>
 
       {motorsByHub.size === 0 ? (
         <p className="rounded-md border border-dashed border-border p-3 text-sm text-muted-foreground">
-          No motors detected on connected hubs.
+          {m.gamepad_drawer_no_motors()}
         </p>
       ) : (
         <div className="flex flex-col gap-2">
@@ -197,7 +198,7 @@ function MotorSelector({
                             render={
                               <button
                                 type="button"
-                                aria-label="Reverse direction"
+                                aria-label={m.gamepad_drawer_reverse_direction()}
                                 aria-pressed={selected.inverted}
                                 onClick={() => toggleInvert(selected.id)}
                                 className={cn(
@@ -213,8 +214,8 @@ function MotorSelector({
                           </TooltipTrigger>
                           <TooltipContent>
                             {selected.inverted
-                              ? "Reversed"
-                              : "Reverse direction"}
+                              ? m.gamepad_drawer_reversed()
+                              : m.gamepad_drawer_reverse_direction()}
                           </TooltipContent>
                         </Tooltip>
                       )}
@@ -238,7 +239,7 @@ function MotorSelector({
                 {target.hubName} · Port {target.port}
               </span>
               <Badge variant="outline" className="text-xs text-foreground">
-                Offline
+                {m.common_offline()}
               </Badge>
               <Tooltip>
                 <TooltipTrigger
@@ -248,7 +249,7 @@ function MotorSelector({
                       size="icon-sm"
                       variant="ghost"
                       className="size-5"
-                      aria-label="Remove motor"
+                      aria-label={m.gamepad_drawer_remove_motor_aria()}
                       onClick={() =>
                         onChange(targets.filter((t) => t.id !== target.id))
                       }
@@ -257,7 +258,7 @@ function MotorSelector({
                 >
                   <XIcon className="size-3" />
                 </TooltipTrigger>
-                <TooltipContent>Remove</TooltipContent>
+                <TooltipContent>{m.common_remove()}</TooltipContent>
               </Tooltip>
             </div>
           ))}
@@ -309,7 +310,7 @@ function formatResolvedSpeedHint(
     .map((r) =>
       multiHub
         ? `${r.hubName} ${r.port}: ${r.degPerSec}°/s`
-        : `Port ${r.port}: ${r.degPerSec}°/s`
+        : `${m.common_port({ port: r.port })}: ${r.degPerSec}°/s`
     )
     .join(" · ")
 }
@@ -337,7 +338,7 @@ function SliderField({
     <div className="flex flex-col gap-2">
       <div className="flex items-center justify-between gap-2">
         <span className="text-sm font-medium text-foreground">{label}</span>
-        <span className="font-mono text-xs font-semibold tabular-nums text-foreground">
+        <span className="font-mono text-xs font-semibold text-foreground tabular-nums">
           {formatValue(value)}
         </span>
       </div>
@@ -412,10 +413,10 @@ function StopModeControl({
   return (
     <div className="flex flex-col gap-1.5">
       <span className="text-sm font-medium text-foreground">
-        When released
+        {m.gamepad_drawer_when_released()}
       </span>
       <SegmentedControl
-        aria-label="When released"
+        aria-label={m.gamepad_drawer_when_released()}
         value={value}
         onValueChange={(val) => {
           if (val === "brake" || val === "coast" || val === "hold") {
@@ -424,16 +425,22 @@ function StopModeControl({
         }}
       >
         <SegmentedControlIndicator />
-        <SegmentedControlItem value="brake">Brake</SegmentedControlItem>
-        <SegmentedControlItem value="coast">Coast</SegmentedControlItem>
-        <SegmentedControlItem value="hold">Hold</SegmentedControlItem>
+        <SegmentedControlItem value="brake">
+          {m.common_brake()}
+        </SegmentedControlItem>
+        <SegmentedControlItem value="coast">
+          {m.common_coast()}
+        </SegmentedControlItem>
+        <SegmentedControlItem value="hold">
+          {m.common_hold()}
+        </SegmentedControlItem>
       </SegmentedControl>
     </div>
   )
 }
 
-export function GamepadBindingDrawer({
-  binding,
+export function GamepadControlDrawer({
+  control,
   open,
   onOpenChange,
   hubs,
@@ -443,31 +450,31 @@ export function GamepadBindingDrawer({
   onRequestCapture,
   onCancelCapture,
   onUpdate,
-}: GamepadBindingDrawerProps) {
+}: GamepadControlDrawerProps) {
   const [fineTuningOpen, setFineTuningOpen] = useState(false)
   const [calibrating, setCalibrating] = useState(false)
   const [calibrationNote, setCalibrationNote] = useState<string | null>(null)
-  const [draft, setDraft] = useState<GamepadBinding | null>(null)
+  const [draft, setDraft] = useState<GamepadControl | null>(null)
   const snapshotKeyRef = useRef<string | null>(null)
 
   useEffect(() => {
-    if (!open || !binding) {
+    if (!open || !control) {
       setDraft(null)
       snapshotKeyRef.current = null
       return
     }
-    if (snapshotKeyRef.current !== binding.id) {
-      setDraft(structuredClone(binding))
-      snapshotKeyRef.current = binding.id
+    if (snapshotKeyRef.current !== control.id) {
+      setDraft(structuredClone(control))
+      snapshotKeyRef.current = control.id
     }
-  }, [open, binding])
+  }, [open, control])
 
   const activeDraft =
-    draft && binding && draft.id === binding.id ? draft : binding
+    draft && control && draft.id === control.id ? draft : control
 
-  function updateDraft(updater: (prev: GamepadBinding) => GamepadBinding) {
+  function updateDraft(updater: (prev: GamepadControl) => GamepadControl) {
     setDraft((prev) => {
-      const base = prev ?? (binding ? structuredClone(binding) : null)
+      const base = prev ?? (control ? structuredClone(control) : null)
       return base ? updater(base) : null
     })
   }
@@ -493,7 +500,7 @@ export function GamepadBindingDrawer({
 
   const isCapturingSlot = (slot: string) =>
     activeDraft !== null &&
-    activeCapture?.bindingId === activeDraft.id &&
+    activeCapture?.controlId === activeDraft.id &&
     activeCapture.slot === slot
 
   async function handleCalibrateServo() {
@@ -509,14 +516,14 @@ export function GamepadBindingDrawer({
       (h) => h.id === first.hubId && h.snapshot.connectionState === "connected"
     )
     if (!hubEntry) {
-      setCalibrationNote("Connect the assigned hub to auto-center.")
+      setCalibrationNote(m.gamepad_drawer_calibrate_offline())
       return
     }
     setCalibrating(true)
     setCalibrationNote(null)
     try {
       const { halfRange } = await calibrateServoCenter(
-        hubEntry.hub.motor(first.port as PortName)
+        hubEntry.hub.motor(first.port)
       )
       const suggested = Math.max(15, Math.min(180, halfRange - 5))
       updateDraft((prev) =>
@@ -529,10 +536,10 @@ export function GamepadBindingDrawer({
           : prev
       )
       setCalibrationNote(
-        `Centered at 0° (found ±${halfRange}° travel, set steering limit to ±${suggested}°).`
+        m.gamepad_drawer_calibrate_success({ halfRange, suggested })
       )
     } catch {
-      setCalibrationNote("Calibration interrupted.")
+      setCalibrationNote(m.gamepad_drawer_calibrate_interrupted())
     } finally {
       setCalibrating(false)
     }
@@ -558,14 +565,14 @@ export function GamepadBindingDrawer({
               <div className="flex min-w-0 flex-col gap-1">
                 <div className="flex items-center gap-2">
                   <DrawerTitle className="truncate">
-                    Configure control
+                    {m.gamepad_drawer_title()}
                   </DrawerTitle>
                   <Badge variant="secondary">
-                    {BINDING_TYPE_META[activeDraft.type].label}
+                    {CONTROL_TYPE_META[activeDraft.type].label}
                   </Badge>
                 </div>
                 <DrawerDescription>
-                  {BINDING_TYPE_META[activeDraft.type].description}
+                  {CONTROL_TYPE_META[activeDraft.type].description}
                 </DrawerDescription>
               </div>
               <DrawerClose
@@ -574,7 +581,7 @@ export function GamepadBindingDrawer({
                     type="button"
                     size="icon-sm"
                     variant="ghost"
-                    aria-label="Close"
+                    aria-label={m.common_close()}
                   />
                 }
               >
@@ -587,10 +594,10 @@ export function GamepadBindingDrawer({
               <div className="flex items-end justify-between gap-3">
                 <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                   <span className="text-sm font-medium text-foreground">
-                    Name
+                    {m.gamepad_drawer_name_label()}
                   </span>
                   <Input
-                    aria-label="Control name"
+                    aria-label={m.gamepad_drawer_name_aria()}
                     value={activeDraft.name}
                     onChange={(e) =>
                       setDraft({ ...activeDraft, name: e.target.value })
@@ -604,7 +611,7 @@ export function GamepadBindingDrawer({
                       setDraft({ ...activeDraft, enabled: Boolean(checked) })
                     }
                   />
-                  Active
+                  {m.gamepad_drawer_active_label()}
                 </label>
               </div>
 
@@ -616,10 +623,10 @@ export function GamepadBindingDrawer({
                   <div className="flex flex-col gap-3">
                     <div className="flex flex-col gap-1.5">
                       <span className="text-sm font-medium text-foreground">
-                        Control with
+                        {m.gamepad_drawer_control_with()}
                       </span>
                       <SegmentedControl
-                        aria-label="Control with"
+                        aria-label={m.gamepad_drawer_control_with()}
                         value={activeDraft.inputMode}
                         onValueChange={(val) => {
                           if (
@@ -633,27 +640,27 @@ export function GamepadBindingDrawer({
                       >
                         <SegmentedControlIndicator />
                         <SegmentedControlItem value="triggers">
-                          Triggers
+                          {m.gamepad_drawer_triggers()}
                         </SegmentedControlItem>
                         <SegmentedControlItem value="axis">
-                          Stick
+                          {m.gamepad_drawer_stick()}
                         </SegmentedControlItem>
                         <SegmentedControlItem value="buttons">
-                          Buttons
+                          {m.gamepad_drawer_buttons()}
                         </SegmentedControlItem>
                       </SegmentedControl>
                     </div>
 
                     {activeDraft.inputMode === "axis" ? (
                       <GamepadInputPicker
-                        label="Stick axis"
+                        label={m.gamepad_drawer_stick_axis()}
                         value={activeDraft.axisInput}
                         allowedKinds={["axis"]}
                         capturing={isCapturingSlot("axisInput")}
                         canCapture={canCapture}
                         onStartCapture={() =>
                           onRequestCapture({
-                            bindingId: activeDraft.id,
+                            controlId: activeDraft.id,
                             slot: "axisInput",
                             allowedKinds: ["axis"],
                             onCaptured: (input) =>
@@ -672,14 +679,14 @@ export function GamepadBindingDrawer({
                     ) : (
                       <div className="flex flex-col gap-3">
                         <GamepadInputPicker
-                          label="Forward"
+                          label={m.gamepad_drawer_forward()}
                           value={activeDraft.positiveInput}
                           allowedKinds={["button"]}
                           capturing={isCapturingSlot("positiveInput")}
                           canCapture={canCapture}
                           onStartCapture={() =>
                             onRequestCapture({
-                              bindingId: activeDraft.id,
+                              controlId: activeDraft.id,
                               slot: "positiveInput",
                               allowedKinds: ["button"],
                               onCaptured: (input) =>
@@ -696,14 +703,14 @@ export function GamepadBindingDrawer({
                           }
                         />
                         <GamepadInputPicker
-                          label="Reverse"
+                          label={m.gamepad_drawer_reverse()}
                           value={activeDraft.negativeInput}
                           allowedKinds={["button"]}
                           capturing={isCapturingSlot("negativeInput")}
                           canCapture={canCapture}
                           onStartCapture={() =>
                             onRequestCapture({
-                              bindingId: activeDraft.id,
+                              controlId: activeDraft.id,
                               slot: "negativeInput",
                               allowedKinds: ["button"],
                               onCaptured: (input) =>
@@ -726,7 +733,7 @@ export function GamepadBindingDrawer({
                   <Separator />
 
                   <MotorSelector
-                    label="Motors"
+                    label={m.gamepad_drawer_motors()}
                     targets={activeDraft.targets}
                     hubs={hubs}
                     devices={devices}
@@ -740,8 +747,8 @@ export function GamepadBindingDrawer({
                   <SliderField
                     label={
                       activeDraft.controlMode === "dc"
-                        ? "Max power"
-                        : "Max speed"
+                        ? m.gamepad_drawer_max_power()
+                        : m.gamepad_drawer_max_speed()
                     }
                     value={activeDraft.maxSpeed}
                     min={10}
@@ -767,7 +774,7 @@ export function GamepadBindingDrawer({
                     onOpenChange={setFineTuningOpen}
                   >
                     <CollapsibleTrigger className="flex w-full items-center justify-between rounded-md border border-border bg-secondary/50 px-3 py-2 text-sm font-medium text-foreground hover:bg-secondary">
-                      Fine-tuning
+                      {m.gamepad_drawer_fine_tuning()}
                       <ChevronDownIcon
                         className={cn(
                           "size-4 transition-transform",
@@ -777,7 +784,7 @@ export function GamepadBindingDrawer({
                     </CollapsibleTrigger>
                     <CollapsiblePanel className="mt-3 flex flex-col gap-4 rounded-md border border-border p-3">
                       <SliderField
-                        label="Deadzone"
+                        label={m.gamepad_drawer_deadzone()}
                         value={Math.round(activeDraft.deadzone * 100)}
                         min={0}
                         max={35}
@@ -790,10 +797,10 @@ export function GamepadBindingDrawer({
 
                       <div className="flex flex-col gap-1.5">
                         <span className="text-sm font-medium text-foreground">
-                          Response feel
+                          {m.gamepad_drawer_response_feel()}
                         </span>
                         <SegmentedControl
-                          aria-label="Response feel"
+                          aria-label={m.gamepad_drawer_response_feel()}
                           value={activeDraft.curve}
                           onValueChange={(val) => {
                             if (val === "linear" || val === "exponential") {
@@ -803,10 +810,10 @@ export function GamepadBindingDrawer({
                         >
                           <SegmentedControlIndicator />
                           <SegmentedControlItem value="linear">
-                            Linear
+                            {m.gamepad_drawer_response_linear()}
                           </SegmentedControlItem>
                           <SegmentedControlItem value="exponential">
-                            Smooth
+                            {m.gamepad_drawer_response_smooth()}
                           </SegmentedControlItem>
                         </SegmentedControl>
                       </div>
@@ -820,10 +827,10 @@ export function GamepadBindingDrawer({
 
                       <div className="flex flex-col gap-1.5">
                         <span className="text-sm font-medium text-foreground">
-                          Motor control
+                          {m.gamepad_drawer_motor_control()}
                         </span>
                         <SegmentedControl
-                          aria-label="Motor control"
+                          aria-label={m.gamepad_drawer_motor_control()}
                           value={activeDraft.controlMode}
                           onValueChange={(val) => {
                             if (val === "speed" || val === "dc") {
@@ -836,15 +843,14 @@ export function GamepadBindingDrawer({
                         >
                           <SegmentedControlIndicator />
                           <SegmentedControlItem value="speed">
-                            Speed
+                            {m.gamepad_drawer_speed()}
                           </SegmentedControlItem>
                           <SegmentedControlItem value="dc">
-                            Direct power
+                            {m.gamepad_drawer_motor_control_dc()}
                           </SegmentedControlItem>
                         </SegmentedControl>
                         <p className="text-sm text-muted-foreground">
-                          Use Direct power for Motors without rotation sensors
-                          (DCMotor).
+                          {m.gamepad_drawer_motor_control_dc_hint()}
                         </p>
                       </div>
                     </CollapsiblePanel>
@@ -856,14 +862,14 @@ export function GamepadBindingDrawer({
               {activeDraft.type === "servo" && (
                 <>
                   <GamepadInputPicker
-                    label="Steering stick"
+                    label={m.gamepad_drawer_steering_stick()}
                     value={activeDraft.axisInput}
                     allowedKinds={["axis"]}
                     capturing={isCapturingSlot("axisInput")}
                     canCapture={canCapture}
                     onStartCapture={() =>
                       onRequestCapture({
-                        bindingId: activeDraft.id,
+                        controlId: activeDraft.id,
                         slot: "axisInput",
                         allowedKinds: ["axis"],
                         onCaptured: (input) =>
@@ -883,7 +889,7 @@ export function GamepadBindingDrawer({
                   <Separator />
 
                   <MotorSelector
-                    label="Motors with rotation sensors"
+                    label={m.gamepad_drawer_motors_with_rotation_sensors()}
                     targets={activeDraft.targets}
                     hubs={hubs}
                     devices={devices}
@@ -895,7 +901,7 @@ export function GamepadBindingDrawer({
                   <Separator />
 
                   <SliderField
-                    label="Steering range"
+                    label={m.gamepad_drawer_steering_range()}
                     value={activeDraft.maxAngle}
                     min={15}
                     max={180}
@@ -915,8 +921,8 @@ export function GamepadBindingDrawer({
                     >
                       <CompassIcon className="size-4" />
                       {calibrating
-                        ? "Finding physical limits…"
-                        : "Auto-center steering"}
+                        ? m.gamepad_drawer_calibrating()
+                        : m.gamepad_drawer_auto_center()}
                     </Button>
                     {calibrationNote && (
                       <p className="text-sm text-muted-foreground">
@@ -930,7 +936,7 @@ export function GamepadBindingDrawer({
                     onOpenChange={setFineTuningOpen}
                   >
                     <CollapsibleTrigger className="flex w-full items-center justify-between rounded-md border border-border bg-secondary/50 px-3 py-2 text-sm font-medium text-foreground hover:bg-secondary">
-                      Fine-tuning
+                      {m.gamepad_drawer_fine_tuning()}
                       <ChevronDownIcon
                         className={cn(
                           "size-4 transition-transform",
@@ -940,7 +946,7 @@ export function GamepadBindingDrawer({
                     </CollapsibleTrigger>
                     <CollapsiblePanel className="mt-3 flex flex-col gap-4 rounded-md border border-border p-3">
                       <SliderField
-                        label="Center trim"
+                        label={m.gamepad_drawer_center_trim()}
                         value={activeDraft.centerOffset}
                         min={-45}
                         max={45}
@@ -951,7 +957,7 @@ export function GamepadBindingDrawer({
                         }
                       />
                       <SliderField
-                        label="Deadzone"
+                        label={m.gamepad_drawer_deadzone()}
                         value={Math.round(activeDraft.deadzone * 100)}
                         min={0}
                         max={35}
@@ -972,10 +978,10 @@ export function GamepadBindingDrawer({
                   <div className="flex flex-col gap-3">
                     <div className="flex flex-col gap-1.5">
                       <span className="text-sm font-medium text-foreground">
-                        Steering style
+                        {m.gamepad_drawer_steering_style()}
                       </span>
                       <SegmentedControl
-                        aria-label="Steering style"
+                        aria-label={m.gamepad_drawer_steering_style()}
                         value={activeDraft.driveStyle}
                         onValueChange={(val) => {
                           if (val === "arcade" || val === "tank") {
@@ -985,10 +991,10 @@ export function GamepadBindingDrawer({
                       >
                         <SegmentedControlIndicator />
                         <SegmentedControlItem value="arcade">
-                          Arcade (1 stick)
+                          {m.gamepad_drawer_style_arcade()}
                         </SegmentedControlItem>
                         <SegmentedControlItem value="tank">
-                          Tank (left &amp; right)
+                          {m.gamepad_drawer_style_tank()}
                         </SegmentedControlItem>
                       </SegmentedControl>
                     </div>
@@ -996,14 +1002,14 @@ export function GamepadBindingDrawer({
                     {activeDraft.driveStyle === "arcade" ? (
                       <>
                         <GamepadInputPicker
-                          label="Forward / reverse"
+                          label={m.gamepad_drawer_forward_reverse()}
                           value={activeDraft.throttleInput}
                           allowedKinds={["axis", "button"]}
                           capturing={isCapturingSlot("throttleInput")}
                           canCapture={canCapture}
                           onStartCapture={() =>
                             onRequestCapture({
-                              bindingId: activeDraft.id,
+                              controlId: activeDraft.id,
                               slot: "throttleInput",
                               allowedKinds: ["axis", "button"],
                               onCaptured: (input) =>
@@ -1020,14 +1026,14 @@ export function GamepadBindingDrawer({
                           }
                         />
                         <GamepadInputPicker
-                          label="Turn left / right"
+                          label={m.gamepad_drawer_turn_left_right()}
                           value={activeDraft.turnInput}
                           allowedKinds={["axis"]}
                           capturing={isCapturingSlot("turnInput")}
                           canCapture={canCapture}
                           onStartCapture={() =>
                             onRequestCapture({
-                              bindingId: activeDraft.id,
+                              controlId: activeDraft.id,
                               slot: "turnInput",
                               allowedKinds: ["axis"],
                               onCaptured: (input) =>
@@ -1047,14 +1053,14 @@ export function GamepadBindingDrawer({
                     ) : (
                       <>
                         <GamepadInputPicker
-                          label="Left side input"
+                          label={m.gamepad_drawer_left_side_input()}
                           value={activeDraft.leftInput}
                           allowedKinds={["axis", "button"]}
                           capturing={isCapturingSlot("leftInput")}
                           canCapture={canCapture}
                           onStartCapture={() =>
                             onRequestCapture({
-                              bindingId: activeDraft.id,
+                              controlId: activeDraft.id,
                               slot: "leftInput",
                               allowedKinds: ["axis", "button"],
                               onCaptured: (input) =>
@@ -1071,14 +1077,14 @@ export function GamepadBindingDrawer({
                           }
                         />
                         <GamepadInputPicker
-                          label="Right side input"
+                          label={m.gamepad_drawer_right_side_input()}
                           value={activeDraft.rightInput}
                           allowedKinds={["axis", "button"]}
                           capturing={isCapturingSlot("rightInput")}
                           canCapture={canCapture}
                           onStartCapture={() =>
                             onRequestCapture({
-                              bindingId: activeDraft.id,
+                              controlId: activeDraft.id,
                               slot: "rightInput",
                               allowedKinds: ["axis", "button"],
                               onCaptured: (input) =>
@@ -1101,7 +1107,7 @@ export function GamepadBindingDrawer({
                   <Separator />
 
                   <MotorSelector
-                    label="Left motors"
+                    label={m.gamepad_drawer_left_motors()}
                     targets={activeDraft.leftTargets}
                     hubs={hubs}
                     devices={devices}
@@ -1111,7 +1117,7 @@ export function GamepadBindingDrawer({
                   />
 
                   <MotorSelector
-                    label="Right motors"
+                    label={m.gamepad_drawer_right_motors()}
                     targets={activeDraft.rightTargets}
                     hubs={hubs}
                     devices={devices}
@@ -1123,7 +1129,7 @@ export function GamepadBindingDrawer({
                   <Separator />
 
                   <SliderField
-                    label="Max speed"
+                    label={m.gamepad_drawer_max_speed()}
                     value={activeDraft.maxSpeed}
                     min={10}
                     max={100}
@@ -1144,7 +1150,7 @@ export function GamepadBindingDrawer({
                     onOpenChange={setFineTuningOpen}
                   >
                     <CollapsibleTrigger className="flex w-full items-center justify-between rounded-md border border-border bg-secondary/50 px-3 py-2 text-sm font-medium text-foreground hover:bg-secondary">
-                      Fine-tuning
+                      {m.gamepad_drawer_fine_tuning()}
                       <ChevronDownIcon
                         className={cn(
                           "size-4 transition-transform",
@@ -1155,7 +1161,7 @@ export function GamepadBindingDrawer({
                     <CollapsiblePanel className="mt-3 flex flex-col gap-4 rounded-md border border-border p-3">
                       {activeDraft.driveStyle === "arcade" && (
                         <SliderField
-                          label="Turn sensitivity"
+                          label={m.gamepad_drawer_turn_sensitivity()}
                           value={Math.round(activeDraft.turnRate * 100)}
                           min={20}
                           max={150}
@@ -1167,7 +1173,7 @@ export function GamepadBindingDrawer({
                         />
                       )}
                       <SliderField
-                        label="Deadzone"
+                        label={m.gamepad_drawer_deadzone()}
                         value={Math.round(activeDraft.deadzone * 100)}
                         min={0}
                         max={35}
@@ -1188,16 +1194,16 @@ export function GamepadBindingDrawer({
                 </>
               )}
 
-              {/* TOGGLE / TWO-POSITION */}
-              {activeDraft.type === "toggle" && (
+              {/* TWO-POSITION */}
+              {activeDraft.type === "two-position" && (
                 <>
                   <div className="flex flex-col gap-3">
                     <div className="flex flex-col gap-1.5">
                       <span className="text-sm font-medium text-foreground">
-                        Trigger with
+                        {m.gamepad_drawer_trigger_with()}
                       </span>
                       <SegmentedControl
-                        aria-label="Trigger with"
+                        aria-label={m.gamepad_drawer_trigger_with()}
                         value={activeDraft.inputMode}
                         onValueChange={(val) => {
                           if (
@@ -1211,32 +1217,32 @@ export function GamepadBindingDrawer({
                       >
                         <SegmentedControlIndicator />
                         <SegmentedControlItem value="single-button">
-                          1 button
+                          {m.gamepad_drawer_one_button()}
                         </SegmentedControlItem>
                         <SegmentedControlItem value="two-buttons">
-                          2 buttons
+                          {m.gamepad_drawer_two_buttons()}
                         </SegmentedControlItem>
                         <SegmentedControlItem value="axis">
-                          Stick
+                          {m.gamepad_drawer_stick()}
                         </SegmentedControlItem>
                       </SegmentedControl>
                     </div>
 
                     {activeDraft.inputMode === "single-button" && (
                       <GamepadInputPicker
-                        label="Toggle button"
+                        label={m.gamepad_drawer_toggle_button()}
                         value={activeDraft.toggleInput}
                         allowedKinds={["button"]}
                         capturing={isCapturingSlot("toggleInput")}
                         canCapture={canCapture}
                         onStartCapture={() =>
                           onRequestCapture({
-                            bindingId: activeDraft.id,
+                            controlId: activeDraft.id,
                             slot: "toggleInput",
                             allowedKinds: ["button"],
                             onCaptured: (input) =>
                               updateDraft((prev) =>
-                                prev.type === "toggle"
+                                prev.type === "two-position"
                                   ? { ...prev, toggleInput: input }
                                   : prev
                               ),
@@ -1252,19 +1258,19 @@ export function GamepadBindingDrawer({
                     {activeDraft.inputMode === "two-buttons" && (
                       <>
                         <GamepadInputPicker
-                          label="Extend"
+                          label={m.gamepad_drawer_extend()}
                           value={activeDraft.extendedInput}
                           allowedKinds={["button"]}
                           capturing={isCapturingSlot("extendedInput")}
                           canCapture={canCapture}
                           onStartCapture={() =>
                             onRequestCapture({
-                              bindingId: activeDraft.id,
+                              controlId: activeDraft.id,
                               slot: "extendedInput",
                               allowedKinds: ["button"],
                               onCaptured: (input) =>
                                 updateDraft((prev) =>
-                                  prev.type === "toggle"
+                                  prev.type === "two-position"
                                     ? { ...prev, extendedInput: input }
                                     : prev
                                 ),
@@ -1276,19 +1282,19 @@ export function GamepadBindingDrawer({
                           }
                         />
                         <GamepadInputPicker
-                          label="Collapse"
+                          label={m.gamepad_drawer_collapse()}
                           value={activeDraft.collapsedInput}
                           allowedKinds={["button"]}
                           capturing={isCapturingSlot("collapsedInput")}
                           canCapture={canCapture}
                           onStartCapture={() =>
                             onRequestCapture({
-                              bindingId: activeDraft.id,
+                              controlId: activeDraft.id,
                               slot: "collapsedInput",
                               allowedKinds: ["button"],
                               onCaptured: (input) =>
                                 updateDraft((prev) =>
-                                  prev.type === "toggle"
+                                  prev.type === "two-position"
                                     ? { ...prev, collapsedInput: input }
                                     : prev
                                 ),
@@ -1304,19 +1310,19 @@ export function GamepadBindingDrawer({
 
                     {activeDraft.inputMode === "axis" && (
                       <GamepadInputPicker
-                        label="Stick axis (up = extend, down = collapse)"
+                        label={m.gamepad_drawer_two_position_stick_axis()}
                         value={activeDraft.axisInput}
                         allowedKinds={["axis"]}
                         capturing={isCapturingSlot("axisInput")}
                         canCapture={canCapture}
                         onStartCapture={() =>
                           onRequestCapture({
-                            bindingId: activeDraft.id,
+                            controlId: activeDraft.id,
                             slot: "axisInput",
                             allowedKinds: ["axis"],
                             onCaptured: (input) =>
                               updateDraft((prev) =>
-                                prev.type === "toggle"
+                                prev.type === "two-position"
                                   ? { ...prev, axisInput: input }
                                   : prev
                               ),
@@ -1333,7 +1339,7 @@ export function GamepadBindingDrawer({
                   <Separator />
 
                   <MotorSelector
-                    label="Motors with rotation sensors"
+                    label={m.gamepad_drawer_motors_with_rotation_sensors()}
                     targets={activeDraft.targets}
                     hubs={hubs}
                     devices={devices}
@@ -1347,10 +1353,10 @@ export function GamepadBindingDrawer({
                   <div className="flex flex-col gap-3">
                     <div className="flex flex-col gap-1.5">
                       <span className="text-sm font-medium text-foreground">
-                        Stop positions
+                        {m.gamepad_drawer_stop_positions()}
                       </span>
                       <SegmentedControl
-                        aria-label="Stop positions"
+                        aria-label={m.gamepad_drawer_stop_positions()}
                         value={activeDraft.mode}
                         onValueChange={(val) => {
                           if (val === "angle" || val === "stall") {
@@ -1360,10 +1366,10 @@ export function GamepadBindingDrawer({
                       >
                         <SegmentedControlIndicator />
                         <SegmentedControlItem value="angle">
-                          Exact angles
+                          {m.gamepad_drawer_exact_angles()}
                         </SegmentedControlItem>
                         <SegmentedControlItem value="stall">
-                          Physical stops
+                          {m.gamepad_drawer_physical_stops()}
                         </SegmentedControlItem>
                       </SegmentedControl>
                     </div>
@@ -1371,7 +1377,7 @@ export function GamepadBindingDrawer({
                     {activeDraft.mode === "angle" && (
                       <div className="grid grid-cols-2 gap-3">
                         <AngleNumberField
-                          label="Extended (°)"
+                          label={m.gamepad_drawer_extended_angle()}
                           value={activeDraft.extendedAngle}
                           min={-3600}
                           max={3600}
@@ -1380,7 +1386,7 @@ export function GamepadBindingDrawer({
                           }
                         />
                         <AngleNumberField
-                          label="Collapsed (°)"
+                          label={m.gamepad_drawer_collapsed_angle()}
                           value={activeDraft.collapsedAngle}
                           min={-3600}
                           max={3600}
@@ -1392,7 +1398,7 @@ export function GamepadBindingDrawer({
                     )}
 
                     <SliderField
-                      label="Speed"
+                      label={m.gamepad_drawer_speed()}
                       value={activeDraft.speed}
                       min={10}
                       max={100}
@@ -1422,10 +1428,10 @@ export function GamepadBindingDrawer({
                   <div className="flex flex-col gap-3">
                     <div className="flex flex-col gap-1.5">
                       <span className="text-sm font-medium text-foreground">
-                        Trigger with
+                        {m.gamepad_drawer_trigger_with()}
                       </span>
                       <SegmentedControl
-                        aria-label="Trigger with"
+                        aria-label={m.gamepad_drawer_trigger_with()}
                         value={activeDraft.inputMode}
                         onValueChange={(val) => {
                           if (
@@ -1438,23 +1444,23 @@ export function GamepadBindingDrawer({
                       >
                         <SegmentedControlIndicator />
                         <SegmentedControlItem value="two-buttons">
-                          2 buttons (+ / −)
+                          {m.gamepad_drawer_stepper_two_buttons()}
                         </SegmentedControlItem>
                         <SegmentedControlItem value="single-button">
-                          1 button (cycle)
+                          {m.gamepad_drawer_stepper_one_button()}
                         </SegmentedControlItem>
                       </SegmentedControl>
                     </div>
 
                     <GamepadInputPicker
-                      label="Step forward"
+                      label={m.gamepad_drawer_step_forward()}
                       value={activeDraft.stepUpInput}
                       allowedKinds={["button"]}
                       capturing={isCapturingSlot("stepUpInput")}
                       canCapture={canCapture}
                       onStartCapture={() =>
                         onRequestCapture({
-                          bindingId: activeDraft.id,
+                          controlId: activeDraft.id,
                           slot: "stepUpInput",
                           allowedKinds: ["button"],
                           onCaptured: (input) =>
@@ -1473,14 +1479,14 @@ export function GamepadBindingDrawer({
 
                     {activeDraft.inputMode === "two-buttons" && (
                       <GamepadInputPicker
-                        label="Step backward"
+                        label={m.gamepad_drawer_step_backward()}
                         value={activeDraft.stepDownInput}
                         allowedKinds={["button"]}
                         capturing={isCapturingSlot("stepDownInput")}
                         canCapture={canCapture}
                         onStartCapture={() =>
                           onRequestCapture({
-                            bindingId: activeDraft.id,
+                            controlId: activeDraft.id,
                             slot: "stepDownInput",
                             allowedKinds: ["button"],
                             onCaptured: (input) =>
@@ -1502,7 +1508,7 @@ export function GamepadBindingDrawer({
                   <Separator />
 
                   <MotorSelector
-                    label="Motors with rotation sensors"
+                    label={m.gamepad_drawer_motors_with_rotation_sensors()}
                     targets={activeDraft.targets}
                     hubs={hubs}
                     devices={devices}
@@ -1516,7 +1522,7 @@ export function GamepadBindingDrawer({
                   <div className="flex flex-col gap-3">
                     <div className="flex flex-col gap-2">
                       <span className="text-sm font-medium text-foreground">
-                        Step size
+                        {m.gamepad_drawer_step_size()}
                       </span>
                       <div className="flex flex-wrap gap-1.5">
                         {STEP_PRESETS.map((deg) => (
@@ -1538,7 +1544,7 @@ export function GamepadBindingDrawer({
                         ))}
                       </div>
                       <AngleNumberField
-                        label="Custom angle (°)"
+                        label={m.gamepad_drawer_custom_angle()}
                         value={activeDraft.stepAngle}
                         min={5}
                         max={720}
@@ -1550,7 +1556,7 @@ export function GamepadBindingDrawer({
                     </div>
 
                     <SliderField
-                      label="Speed"
+                      label={m.gamepad_drawer_speed()}
                       value={activeDraft.speed}
                       min={10}
                       max={100}
@@ -1583,7 +1589,7 @@ export function GamepadBindingDrawer({
                 className="flex-1"
                 onClick={handleCancel}
               >
-                Cancel
+                {m.common_cancel()}
               </Button>
               <Button
                 type="button"
@@ -1591,7 +1597,7 @@ export function GamepadBindingDrawer({
                 className="flex-1"
                 onClick={handleSave}
               >
-                Save
+                {m.common_save()}
               </Button>
             </div>
           </>

@@ -46,6 +46,7 @@ import { PlayIcon, RotateCcwIcon, SquareIcon } from "lucide-react"
 
 import { normalizeDisplaySpeed } from "../lib/motor-display"
 import type { MotorSample } from "../lib/telemetry-history"
+import { m } from "../paraglide/messages"
 import { HubBadge, type HubBadgeInfo } from "./hub-badge"
 import { MotorSchematic } from "./lego-schematics"
 import { MotorTelemetryChart } from "./telemetry-chart"
@@ -103,7 +104,7 @@ export function MotorCard({
     setTargetSpeed(0)
     try {
       await motor.stop(mode)
-      setRpcStatus(`Stopped (${mode})`)
+      setRpcStatus(m.motor_rpc_stopped({ mode }))
     } catch (err) {
       setRpcStatus(err instanceof Error ? err.message : String(err))
     }
@@ -112,13 +113,13 @@ export function MotorCard({
   const handleRunAngle = async () => {
     const speed = runAngleSpeed ?? 500
     const angle = runAngleDeg ?? 90
-    setRpcStatus(`Running ${angle}° @ ${speed}°/s…`)
+    setRpcStatus(m.motor_rpc_running_angle({ angle, speed }))
     try {
       await motor.runAngle(speed, angle, "hold")
-      setRpcStatus(`Completed ${angle}° move`)
+      setRpcStatus(m.motor_rpc_completed_angle({ angle }))
     } catch (err) {
       if (err instanceof HubCommandCancelledError) {
-        setRpcStatus("Move interrupted")
+        setRpcStatus(m.motor_rpc_interrupted())
       } else {
         setRpcStatus(err instanceof Error ? err.message : String(err))
       }
@@ -128,7 +129,7 @@ export function MotorCard({
   const handleResetAngle = async () => {
     try {
       await motor.resetAngle(0)
-      setRpcStatus("Angle reset to 0°")
+      setRpcStatus(m.motor_rpc_angle_reset())
     } catch (err) {
       setRpcStatus(err instanceof Error ? err.message : String(err))
     }
@@ -147,24 +148,34 @@ export function MotorCard({
               <span className="inline-flex size-6 items-center justify-center rounded-sm border border-border bg-secondary font-mono text-xs font-bold">
                 {state.port}
               </span>
-              {state.deviceName ?? "Powered Up Motor"}
+              {state.deviceName ?? m.motor_fallback_name()}
             </CardTitle>
             <CardDescription className="font-mono text-[11px]">
               {state.limits
-                ? `Max ${state.limits.speed}°/s · ${state.limits.acceleration}°/s² · ${state.limits.torque} mNm`
-                : "Motor"}
+                ? m.motor_limits_description({
+                    speed: state.limits.speed,
+                    acceleration: state.limits.acceleration,
+                    torque: state.limits.torque,
+                  })
+                : m.motor_fallback_description()}
             </CardDescription>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
             {hubBadge && <HubBadge {...hubBadge} />}
             {disabled ? (
-              <Badge variant="outline">Inactive</Badge>
+              <Badge variant="outline">{m.motor_status_inactive()}</Badge>
             ) : (
               <>
-                {state.busy && <Badge variant="default">Busy</Badge>}
-                {state.stalled && <Badge variant="destructive">Stalled</Badge>}
+                {state.busy && (
+                  <Badge variant="default">{m.motor_status_busy()}</Badge>
+                )}
+                {state.stalled && (
+                  <Badge variant="destructive">
+                    {m.motor_status_stalled()}
+                  </Badge>
+                )}
                 {!state.busy && !state.stalled && (
-                  <Badge variant="secondary">Idle</Badge>
+                  <Badge variant="secondary">{m.common_idle()}</Badge>
                 )}
               </>
             )}
@@ -190,7 +201,9 @@ export function MotorCard({
           <div className="flex flex-col justify-between gap-3">
             <div className="instrument-screen grid grid-cols-2 gap-2 rounded-md p-3 font-mono tabular-nums">
               <div className="flex flex-col">
-                <span className="text-[10px] text-muted-foreground">SPEED</span>
+                <span className="text-[10px] text-muted-foreground">
+                  {m.motor_metric_speed()}
+                </span>
                 <span
                   className={cn(
                     "text-base font-semibold",
@@ -202,7 +215,7 @@ export function MotorCard({
               </div>
               <div className="flex flex-col">
                 <span className="text-[10px] text-muted-foreground">
-                  TORQUE
+                  {m.motor_metric_torque()}
                 </span>
                 <span className="text-base font-semibold text-foreground">
                   {state.load} mNm
@@ -214,10 +227,12 @@ export function MotorCard({
               value={Math.abs(state.load)}
               min={0}
               max={maxTorque}
-              getValueLabel={(v) => `${v} of ${maxTorque} millinewton meters`}
+              getValueLabel={(v) =>
+                m.motor_load_value_aria({ value: v, maxTorque })
+              }
             >
               <div className="flex items-center justify-between">
-                <MeterLabel>Motor Load</MeterLabel>
+                <MeterLabel>{m.motor_load_label()}</MeterLabel>
                 <MeterValue>
                   {Math.round((Math.abs(state.load) / maxTorque) * 100)}%
                 </MeterValue>
@@ -238,10 +253,10 @@ export function MotorCard({
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-medium tracking-wider text-muted-foreground uppercase">
-              Live Telemetry
+              {m.motor_live_telemetry()}
             </span>
             <SegmentedControl
-              aria-label={`Motor ${state.port} chart metric`}
+              aria-label={m.motor_chart_metric_aria({ port: state.port })}
               value={chartMetric}
               onValueChange={(next) => {
                 if (next === "speed" || next === "load") {
@@ -250,8 +265,12 @@ export function MotorCard({
               }}
             >
               <SegmentedControlIndicator />
-              <SegmentedControlItem value="speed">Speed</SegmentedControlItem>
-              <SegmentedControlItem value="load">Load</SegmentedControlItem>
+              <SegmentedControlItem value="speed">
+                {m.motor_chart_tab_speed()}
+              </SegmentedControlItem>
+              <SegmentedControlItem value="load">
+                {m.motor_chart_tab_load()}
+              </SegmentedControlItem>
             </SegmentedControl>
           </div>
 
@@ -267,19 +286,21 @@ export function MotorCard({
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
             <div className="flex items-center gap-2">
-              <span className="font-medium text-foreground">Speed</span>
+              <span className="font-medium text-foreground">
+                {m.motor_speed_label()}
+              </span>
               <span className="font-mono font-semibold text-foreground tabular-nums">
                 {targetSpeed > 0 ? `+${targetSpeed}` : targetSpeed}°/s
               </span>
             </div>
             <label className="flex cursor-pointer items-center gap-1.5 select-none">
-              <span>Spring back</span>
+              <span>{m.motor_spring_back()}</span>
               <Switch
                 size="sm"
                 checked={stickySpeed}
                 disabled={disabled}
                 onCheckedChange={handleStickyToggle}
-                aria-label={`Motor ${state.port} spring back to zero`}
+                aria-label={m.motor_spring_back_aria({ port: state.port })}
               />
             </label>
           </div>
@@ -296,7 +317,7 @@ export function MotorCard({
               sticky={stickySpeed}
               stickyValue={0}
               origin={0}
-              thumbLabel={`Motor ${state.port} speed`}
+              thumbLabel={m.motor_speed_slider_aria({ port: state.port })}
             />
             <div className="flex items-center justify-between font-mono text-[10px] text-muted-foreground tabular-nums">
               <span>-{maxSpeed}</span>
@@ -315,7 +336,7 @@ export function MotorCard({
               onClick={() => void handleStop("coast")}
             >
               <SquareIcon data-icon="inline-start" />
-              Coast
+              {m.common_coast()}
             </Button>
             <Button
               variant="secondary"
@@ -324,7 +345,7 @@ export function MotorCard({
               onClick={() => void handleStop("brake")}
             >
               <SquareIcon data-icon="inline-start" />
-              Brake
+              {m.common_brake()}
             </Button>
             <Button
               variant="outline"
@@ -333,7 +354,7 @@ export function MotorCard({
               onClick={() => void handleStop("hold")}
             >
               <SquareIcon data-icon="inline-start" />
-              Hold
+              {m.common_hold()}
             </Button>
             <Button
               variant="ghost"
@@ -342,7 +363,7 @@ export function MotorCard({
               onClick={() => void handleResetAngle()}
             >
               <RotateCcwIcon data-icon="inline-start" />
-              Zero Angle
+              {m.motor_zero_angle()}
             </Button>
           </div>
         </div>
@@ -351,12 +372,12 @@ export function MotorCard({
 
         <div className="flex flex-col gap-2">
           <span className="text-[11px] font-medium tracking-wider text-muted-foreground uppercase">
-            Run Angle
+            {m.motor_run_angle_heading()}
           </span>
           <div className="grid grid-cols-[1fr_1fr_auto] items-end gap-2">
             <div className="flex flex-col gap-1">
               <span className="text-[11px] text-muted-foreground">
-                Speed (°/s)
+                {m.motor_run_angle_speed_label()}
               </span>
               <NumberInput
                 value={runAngleSpeed}
@@ -370,19 +391,29 @@ export function MotorCard({
                   <Tooltip>
                     <TooltipTrigger
                       render={<NumberInputDecrement />}
-                      aria-label={`Decrease motor ${state.port} runAngle speed`}
+                      aria-label={m.motor_run_angle_speed_dec_aria({
+                        port: state.port,
+                      })}
                     />
-                    <TooltipContent>Decrease speed</TooltipContent>
+                    <TooltipContent>
+                      {m.motor_run_angle_speed_dec_tooltip()}
+                    </TooltipContent>
                   </Tooltip>
                   <NumberInputControl
-                    aria-label={`Motor ${state.port} runAngle speed`}
+                    aria-label={m.motor_run_angle_speed_aria({
+                      port: state.port,
+                    })}
                   />
                   <Tooltip>
                     <TooltipTrigger
                       render={<NumberInputIncrement />}
-                      aria-label={`Increase motor ${state.port} runAngle speed`}
+                      aria-label={m.motor_run_angle_speed_inc_aria({
+                        port: state.port,
+                      })}
                     />
-                    <TooltipContent>Increase speed</TooltipContent>
+                    <TooltipContent>
+                      {m.motor_run_angle_speed_inc_tooltip()}
+                    </TooltipContent>
                   </Tooltip>
                 </NumberInputGroup>
               </NumberInput>
@@ -390,7 +421,7 @@ export function MotorCard({
 
             <div className="flex flex-col gap-1">
               <span className="text-[11px] text-muted-foreground">
-                Angle (°)
+                {m.motor_run_angle_degrees_label()}
               </span>
               <NumberInput
                 value={runAngleDeg}
@@ -404,19 +435,29 @@ export function MotorCard({
                   <Tooltip>
                     <TooltipTrigger
                       render={<NumberInputDecrement />}
-                      aria-label={`Decrease motor ${state.port} runAngle degrees`}
+                      aria-label={m.motor_run_angle_degrees_dec_aria({
+                        port: state.port,
+                      })}
                     />
-                    <TooltipContent>Decrease angle</TooltipContent>
+                    <TooltipContent>
+                      {m.motor_run_angle_degrees_dec_tooltip()}
+                    </TooltipContent>
                   </Tooltip>
                   <NumberInputControl
-                    aria-label={`Motor ${state.port} runAngle degrees`}
+                    aria-label={m.motor_run_angle_degrees_aria({
+                      port: state.port,
+                    })}
                   />
                   <Tooltip>
                     <TooltipTrigger
                       render={<NumberInputIncrement />}
-                      aria-label={`Increase motor ${state.port} runAngle degrees`}
+                      aria-label={m.motor_run_angle_degrees_inc_aria({
+                        port: state.port,
+                      })}
                     />
-                    <TooltipContent>Increase angle</TooltipContent>
+                    <TooltipContent>
+                      {m.motor_run_angle_degrees_inc_tooltip()}
+                    </TooltipContent>
                   </Tooltip>
                 </NumberInputGroup>
               </NumberInput>
@@ -428,7 +469,7 @@ export function MotorCard({
               onClick={() => void handleRunAngle()}
             >
               <PlayIcon data-icon="inline-start" />
-              Run
+              {m.motor_run_button()}
             </Button>
           </div>
           {rpcStatus && (

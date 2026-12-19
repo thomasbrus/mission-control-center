@@ -1,11 +1,9 @@
-import {
-  createMemoryHistory,
-  createRouter,
-  RouterProvider,
-} from "@tanstack/react-router"
-import { renderToString } from "react-dom/server"
-import { afterEach, expect, it, vi } from "vitest"
+import { createMemoryHistory, createRouter } from "@tanstack/react-router"
+import { screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { afterEach, expect, it } from "vitest"
 
+import { getDeviceAnchorId } from "../src/lib/device-anchor"
 import {
   connectSimulatedHub,
   disconnectAllHubs,
@@ -13,16 +11,8 @@ import {
   getHubRegistrySnapshot,
   resetHubRegistryForTests,
 } from "../src/lib/hub-registry"
-import { getDeviceAnchorId } from "../src/lib/device-anchor"
-import type * as HubRegistry from "../src/lib/hub-registry"
 import { routeTree } from "../src/routeTree.gen"
-
-vi.mock("@workspace/ui/globals.css?url", () => ({ default: "/styles.css" }))
-
-vi.mock("../src/lib/hub-registry", async (importOriginal) => {
-  const actual = await importOriginal<typeof HubRegistry>()
-  return { ...actual, useHubRegistry: actual.getHubRegistrySnapshot }
-})
+import { renderApp } from "./render"
 
 afterEach(async () => {
   await disconnectAllHubs()
@@ -30,18 +20,19 @@ afterEach(async () => {
 })
 
 it("renders onboarding at the setup route without a hub", async () => {
-  const router = createRouter({
-    routeTree,
-    history: createMemoryHistory({ initialEntries: ["/setup"] }),
-  })
-  await router.load()
-  const markup = renderToString(<RouterProvider router={router} />)
+  renderApp("/setup")
 
-  expect(markup).toContain('aria-label="Workspace navigation"')
-  expect(markup).toContain("Get started")
-  expect(markup).toContain("Connect Your Hub")
-  expect(markup).toContain("Start Demo")
-  expect(markup).not.toContain('aria-label="Sections"')
+  expect(
+    await screen.findByRole("complementary", { name: "Workspace navigation" })
+  ).toBeInTheDocument()
+  expect(screen.getByText("Get started")).toBeInTheDocument()
+  expect(screen.getByText("Connect Your Hub")).toBeInTheDocument()
+  expect(
+    screen.getByRole("button", { name: /Start Demo/i })
+  ).toBeInTheDocument()
+  expect(
+    screen.queryByRole("navigation", { name: "Sections" })
+  ).not.toBeInTheDocument()
 })
 
 it.each(["/", "/hubs", "/motors-sensors", "/console", "/gamepad"])(
@@ -119,7 +110,7 @@ it("stays in the workspace while another hub remains", async () => {
     history: createMemoryHistory({ initialEntries: ["/console"] }),
   })
   await router.load()
-  await disconnectHub(getHubRegistrySnapshot().hubs[0].id)
+  await disconnectHub(getHubRegistrySnapshot().hubs[0]!.id)
   await router.invalidate()
 
   expect(router.state.location.pathname).toBe("/console")
@@ -127,77 +118,94 @@ it("stays in the workspace while another hub remains", async () => {
 
 it("links the sidebar branding to the root path", async () => {
   await connectSimulatedHub(false)
-  const router = createRouter({
-    routeTree,
-    history: createMemoryHistory({ initialEntries: ["/hubs"] }),
-  })
-  await router.load()
-  const markup = renderToString(<RouterProvider router={router} />)
+  renderApp("/hubs")
 
-  expect(markup).toMatch(/href="\/"[^>]*>.*?Pybricks Control Center/)
-  expect(markup).toContain('aria-label="Workspace navigation"')
+  const brandLink = await screen.findByRole("link", {
+    name: /Pybricks Control Center/i,
+  })
+  expect(brandLink).toHaveAttribute("href", "/")
+  expect(
+    screen.getByRole("complementary", { name: "Workspace navigation" })
+  ).toBeInTheDocument()
 })
 
 it.each([
   ["/hubs", "Demo Technic Hub"],
-  ["/motors-sensors", "All Motors &amp; Sensors"],
+  ["/motors-sensors", "All Motors & Sensors"],
   ["/console", "Demo Technic Hub Console"],
   ["/gamepad", "Press any button on your controller"],
 ])(
   "renders the %s route and marks its sidebar link active",
   async (path, content) => {
     await connectSimulatedHub(false)
-    const router = createRouter({
-      routeTree,
-      history: createMemoryHistory({ initialEntries: [path] }),
-    })
-    await router.load()
-    const markup = renderToString(<RouterProvider router={router} />)
+    renderApp(path)
 
-    expect(markup).toContain(content)
-    expect(markup).toMatch(new RegExp(`href="${path}"[^>]*aria-current="page"`))
+    expect(
+      await screen.findByText(
+        new RegExp(content.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+      )
+    ).toBeInTheDocument()
+
+    const links = screen.getAllByRole("link")
+    const activeLink = links.find((link) => link.getAttribute("href") === path)
+    expect(activeLink).toHaveAttribute("aria-current", "page")
+
     for (const href of ["/hubs", "/motors-sensors", "/console", "/gamepad"]) {
-      expect(markup).toContain(`href="${href}"`)
+      expect(
+        links.some((link) => link.getAttribute("href") === href),
+        href
+      ).toBe(true)
     }
   }
 )
+
+it("navigates between workspace sections when clicking sidebar links", async () => {
+  const user = userEvent.setup()
+  await connectSimulatedHub(false)
+  const { router } = renderApp("/hubs")
+
+  const consoleLink = await screen.findByRole("link", { name: /Console/i })
+  await user.click(consoleLink)
+
+  await waitFor(() => {
+    expect(router.state.location.pathname).toBe("/console")
+  })
+  expect(
+    await screen.findByText("Demo Technic Hub Console")
+  ).toBeInTheDocument()
+})
 
 it("links hub card motors and sensors to matching cards on /motors-sensors", async () => {
   await connectSimulatedHub(false)
   await connectSimulatedHub(false)
   const { hubs } = getHubRegistrySnapshot()
 
-  const hubsRouter = createRouter({
-    routeTree,
-    history: createMemoryHistory({ initialEntries: ["/hubs"] }),
-  })
-  await hubsRouter.load()
-  const hubsMarkup = renderToString(<RouterProvider router={hubsRouter} />)
-
-  const devicesRouter = createRouter({
-    routeTree,
-    history: createMemoryHistory({
-      initialEntries: [
-        `/motors-sensors#${getDeviceAnchorId(hubs[0].id, "C")}`,
-      ],
-    }),
-  })
-  await devicesRouter.load()
-  const devicesMarkup = renderToString(
-    <RouterProvider router={devicesRouter} />
+  const hubsView = renderApp("/hubs")
+  await screen.findByText("Demo Technic Hub")
+  const hubsLinks = Array.from(hubsView.container.querySelectorAll("a")).map(
+    (link) => link.getAttribute("href")
   )
+  hubsView.unmount()
 
-  expect(devicesMarkup).toMatch(
-    /href="\/motors-sensors"[^>]*aria-current="page"/
+  const devicesView = renderApp(
+    `/motors-sensors#${getDeviceAnchorId(hubs[0]!.id, "C")}`
   )
+  await screen.findByText("All Motors & Sensors")
+
+  const devicesLink = screen
+    .getAllByRole("link")
+    .find((link) => link.getAttribute("href") === "/motors-sensors")
+  expect(devicesLink).toHaveAttribute("aria-current", "page")
 
   const anchorIds = new Set<string>()
   for (const hub of hubs) {
     for (const port of ["A", "B", "C", "D"] as const) {
       const anchorId = getDeviceAnchorId(hub.id, port)
       anchorIds.add(anchorId)
-      expect(hubsMarkup).toContain(`href="/motors-sensors#${anchorId}"`)
-      expect(devicesMarkup).toContain(`id="${anchorId}"`)
+      expect(hubsLinks).toContain(`/motors-sensors#${anchorId}`)
+      expect(
+        devicesView.container.querySelector(`#${CSS.escape(anchorId)}`)
+      ).not.toBeNull()
     }
   }
   expect(anchorIds.size).toBe(8)

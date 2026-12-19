@@ -10,22 +10,23 @@ import {
 import type { PortName } from "@workspace/client"
 
 import {
-  BINDING_TYPE_META,
-  type BindingType,
-  type GamepadBinding,
+  CONTROL_TYPE_META,
+  type ControlType,
+  type GamepadControl,
   type GamepadProfile,
   type MotorTarget,
 } from "./types"
+import { m } from "../../paraglide/messages"
 
 const IDB_NAME = "pybricks-control-center-gamepad"
 const IDB_VERSION = 1
 const PROFILES_STORE = "gamepadProfiles"
-const BINDINGS_STORE = "gamepadBindings"
+const CONTROLS_STORE = "gamepadControls"
 const ACTIVE_PROFILE_KEY = "pybricks-control-center:active-gamepad-profile"
 
 export interface GamepadDbHandle {
   readonly profiles: Collection<GamepadProfile, string>
-  readonly bindings: Collection<GamepadBinding, string>
+  readonly controls: Collection<GamepadControl, string>
   readonly storageKind: "indexeddb" | "memory"
   readonly idb: IndexedDBInstance | null
 }
@@ -34,7 +35,10 @@ let dbPromise: Promise<GamepadDbHandle> | null = null
 let resolvedDb: GamepadDbHandle | null = null
 
 export function createId(prefix: string): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+  if (
+    typeof crypto !== "undefined" &&
+    typeof crypto.randomUUID === "function"
+  ) {
     return `${prefix}-${crypto.randomUUID()}`
   }
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
@@ -47,15 +51,15 @@ function createMemoryHandle(): GamepadDbHandle {
       getKey: (item) => item.id,
     })
   )
-  const bindings = createCollection(
-    localOnlyCollectionOptions<GamepadBinding, string>({
-      id: "gamepad-bindings-memory",
+  const controls = createCollection(
+    localOnlyCollectionOptions<GamepadControl, string>({
+      id: "gamepad-controls-memory",
       getKey: (item) => item.id,
     })
   )
   return {
-    profiles: profiles as unknown as Collection<GamepadProfile, string>,
-    bindings: bindings as unknown as Collection<GamepadBinding, string>,
+    profiles: profiles,
+    controls: controls,
     storageKind: "memory",
     idb: null,
   }
@@ -80,7 +84,7 @@ export async function getGamepadDb(): Promise<GamepadDbHandle> {
         const idb = await createIndexedDB({
           name: IDB_NAME,
           version: IDB_VERSION,
-          stores: [PROFILES_STORE, BINDINGS_STORE],
+          stores: [PROFILES_STORE, CONTROLS_STORE],
         })
         const profiles = createCollection(
           indexedDBCollectionOptions<GamepadProfile, string>({
@@ -90,18 +94,18 @@ export async function getGamepadDb(): Promise<GamepadDbHandle> {
             getKey: (item) => item.id,
           })
         )
-        const bindings = createCollection(
-          indexedDBCollectionOptions<GamepadBinding, string>({
-            id: BINDINGS_STORE,
+        const controls = createCollection(
+          indexedDBCollectionOptions<GamepadControl, string>({
+            id: CONTROLS_STORE,
             db: idb,
-            name: BINDINGS_STORE,
+            name: CONTROLS_STORE,
             getKey: (item) => item.id,
           })
         )
-        await Promise.all([profiles.preload(), bindings.preload()])
+        await Promise.all([profiles.preload(), controls.preload()])
         const handle: GamepadDbHandle = {
-          profiles: profiles as unknown as Collection<GamepadProfile, string>,
-          bindings: bindings as unknown as Collection<GamepadBinding, string>,
+          profiles: profiles,
+          controls: controls,
           storageKind: "indexeddb",
           idb,
         }
@@ -191,31 +195,21 @@ export function createMotorTarget(
   }
 }
 
-export function nextDefaultBindingName(
-  type: BindingType,
-  existingNames: readonly string[] = []
-): string {
-  const base = BINDING_TYPE_META[type].label
-  const taken = new Set(existingNames.map((n) => n.trim().toLowerCase()))
-  let index = 1
-  while (taken.has(`${base} ${index}`.toLowerCase())) {
-    index += 1
-  }
-  return `${base} ${index}`
+export function defaultControlName(type: ControlType): string {
+  return m.gamepad_control_default_name({ type: CONTROL_TYPE_META[type].label })
 }
 
-export function createDefaultBinding(
+export function createDefaultControl(
   profileId: string,
-  type: BindingType,
+  type: ControlType,
   order: number,
   defaultTarget?: MotorTarget,
-  secondTarget?: MotorTarget,
-  existingNames?: readonly string[]
-): GamepadBinding {
+  secondTarget?: MotorTarget
+): GamepadControl {
   const base = {
-    id: createId("binding"),
+    id: createId("control"),
     profileId,
-    name: nextDefaultBindingName(type, existingNames),
+    name: defaultControlName(type),
     enabled: true,
     order,
     createdAt: Date.now(),
@@ -263,10 +257,10 @@ export function createDefaultBinding(
         curve: "linear",
         stopMode: "brake",
       }
-    case "toggle":
+    case "two-position":
       return {
         ...base,
-        type: "toggle",
+        type: "two-position",
         inputMode: "single-button",
         toggleInput: { kind: "button", index: 0 },
         targets: defaultTarget ? [defaultTarget] : [],
@@ -296,17 +290,17 @@ export interface ExportedProfileBundle {
   readonly profile: {
     readonly name: string
   }
-  readonly bindings: ReadonlyArray<Omit<GamepadBinding, "id" | "profileId">>
+  readonly controls: ReadonlyArray<Omit<GamepadControl, "id" | "profileId">>
 }
 
 export function exportProfileBundle(
   profile: GamepadProfile,
-  bindings: readonly GamepadBinding[]
+  controls: readonly GamepadControl[]
 ): string {
   const bundle: ExportedProfileBundle = {
     version: 1,
     profile: { name: profile.name },
-    bindings: [...bindings]
+    controls: [...controls]
       .sort((a, b) => a.order - b.order)
       .map(({ id: _id, profileId: _pid, ...rest }) => rest),
   }
@@ -314,15 +308,15 @@ export function exportProfileBundle(
 }
 
 export function parseProfileBundle(raw: string): ExportedProfileBundle {
-  const parsed = JSON.parse(raw) as Partial<ExportedProfileBundle>
+  const parsed = JSON.parse(raw) as Partial<ExportedProfileBundle> | null
   if (
     !parsed ||
     parsed.version !== 1 ||
     !parsed.profile ||
     typeof parsed.profile.name !== "string" ||
-    !Array.isArray(parsed.bindings)
+    !Array.isArray(parsed.controls)
   ) {
-    throw new Error("Invalid gamepad profile JSON.")
+    throw new Error(m.gamepad_import_invalid_json())
   }
   return parsed as ExportedProfileBundle
 }

@@ -19,12 +19,14 @@
     "build": "node runtime/build.ts && tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "format": "prettier --write \"**/*.ts\"",
+    "format:check": "prettier --check \"**/*.ts\"",
     "madge:check": "madge --circular --extensions ts src"
   },
   "devDependencies": {
     "@pybricks/mpy-cross-v6": "latest",
     "@types/web-bluetooth": "^0.0.21",
     "typescript": "^6.0.2",
-    "vitest": "^3.1.4"
+    "vitest": "^5.1.0"
   }
 }

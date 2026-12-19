@@ -1270,15 +1270,10 @@ export function UltrasonicSensorSchematic({
 }
 
 export type DeviceSchematicKind =
-  | "motor"
-  | "force"
-  | "color"
-  | "ultrasonic"
-  | "color-distance"
-  | "empty"
+  "motor" | "force" | "color" | "ultrasonic" | "color-distance" | "empty"
 
 /**
- * Compact 20x20 schematic icon for port bays and lists, matching the
+ * Compact 20x20 schematic icon for port tiles and lists, matching the
  * orthographic language of the full hardware schematics.
  */
 export function DeviceSchematicIcon({

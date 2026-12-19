@@ -33,6 +33,7 @@ import { snapshotGamepads } from "../lib/gamepad/engine"
 import { useHubRegistry } from "../lib/hub-registry"
 import { useMultiHubTelemetryHistory } from "../lib/telemetry-history"
 import { saveDarkMode } from "../lib/theme"
+import { m } from "../paraglide/messages"
 
 type DeviceFilter = "all" | "motors" | "sensors"
 
@@ -92,7 +93,7 @@ export function ControlCenterPage() {
   return (
     <div className="flex min-h-svh w-full flex-col lg:flex-row">
       <aside
-        aria-label="Workspace navigation"
+        aria-label={m.nav_workspace_aria()}
         className="flex shrink-0 flex-col border-b border-sidebar-border bg-sidebar text-sidebar-foreground lg:sticky lg:top-0 lg:h-svh lg:w-64 lg:border-r lg:border-b-0"
       >
         <Link
@@ -105,16 +106,16 @@ export function ControlCenterPage() {
             aria-hidden="true"
             className="size-9 shrink-0"
           />
-          <span>Pybricks Control Center</span>
+          <span>{m.app_name()}</span>
         </Link>
 
         {hubs.length > 0 && (
           <nav
-            aria-label="Sections"
+            aria-label={m.nav_sections_aria()}
             className="flex gap-1 overflow-x-auto px-3 pb-3 lg:flex-col lg:overflow-x-visible"
           >
             <span className="hidden px-2 pt-2 pb-1 text-xs font-medium tracking-wider text-foreground uppercase lg:block">
-              Views
+              {m.nav_views_heading()}
             </span>
             <Link
               to="/hubs"
@@ -128,7 +129,7 @@ export function ControlCenterPage() {
             >
               <span className="flex items-center gap-2">
                 <CpuIcon className="size-4" />
-                Hubs
+                {m.nav_hubs()}
               </span>
               <Badge variant="outline" className="font-mono">
                 {hubs.length}
@@ -147,7 +148,7 @@ export function ControlCenterPage() {
             >
               <span className="flex items-center gap-2">
                 <SlidersHorizontalIcon className="size-4" />
-                Motors &amp; Sensors
+                {m.nav_motors_sensors()}
               </span>
               <Badge variant="outline" className="font-mono">
                 {allDeviceCount}
@@ -166,7 +167,7 @@ export function ControlCenterPage() {
             >
               <span className="flex items-center gap-2">
                 <Gamepad2Icon className="size-4" />
-                Gamepad
+                {m.nav_gamepad()}
               </span>
               <Badge variant="outline" className="font-mono">
                 {connectedGamepadCount}
@@ -185,7 +186,7 @@ export function ControlCenterPage() {
             >
               <span className="flex items-center gap-2">
                 <TerminalIcon className="size-4" />
-                Console
+                {m.nav_console()}
               </span>
             </Link>
           </nav>
@@ -195,7 +196,9 @@ export function ControlCenterPage() {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex min-h-16 flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 lg:px-6">
           <h1 className="text-base font-semibold">
-            {hubs.length > 0 ? "Workspace" : "Get started"}
+            {hubs.length > 0
+              ? m.nav_header_workspace()
+              : m.nav_header_get_started()}
           </h1>
           <HeaderActions
             hubs={hubs}
@@ -212,7 +215,7 @@ export function ControlCenterPage() {
           {error && (
             <Alert variant="destructive">
               <AlertCircleIcon />
-              <AlertTitle>Connection error</AlertTitle>
+              <AlertTitle>{m.app_connection_error_title()}</AlertTitle>
               <AlertDescription>{error}</AlertDescription>
             </Alert>
           )}
@@ -293,12 +296,12 @@ export function MotorsSensorsPage() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <h2 className="text-base font-semibold text-foreground">
-            All Motors &amp; Sensors
+            {m.devices_heading_all()}
           </h2>
         </div>
 
         <SegmentedControl
-          aria-label="Filter device type"
+          aria-label={m.devices_filter_aria()}
           value={deviceFilter}
           onValueChange={(value) => {
             if (value) {
@@ -308,13 +311,13 @@ export function MotorsSensorsPage() {
         >
           <SegmentedControlIndicator />
           <SegmentedControlItem value="all">
-            All ({allDeviceCount})
+            {m.devices_filter_all({ count: allDeviceCount })}
           </SegmentedControlItem>
           <SegmentedControlItem value="motors">
-            Motors ({allDevices.motors.length})
+            {m.devices_filter_motors({ count: allDevices.motors.length })}
           </SegmentedControlItem>
           <SegmentedControlItem value="sensors">
-            Sensors ({allDevices.totalSensors})
+            {m.devices_filter_sensors({ count: allDevices.totalSensors })}
           </SegmentedControlItem>
         </SegmentedControl>
       </div>
@@ -327,7 +330,7 @@ export function MotorsSensorsPage() {
       )}
       {allDeviceCount === 0 && (
         <div className="rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-          No motors or sensors detected.
+          {m.devices_empty()}
         </div>
       )}
     </>
