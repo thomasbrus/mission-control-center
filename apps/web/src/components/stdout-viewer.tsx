@@ -1,7 +1,12 @@
 import { useState } from "react"
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@workspace/ui/components/card"
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@workspace/ui/components/card"
 import {
   Collapsible,
   CollapsiblePanel,
@@ -13,9 +18,10 @@ import { ChevronDownIcon, TerminalIcon, Trash2Icon } from "lucide-react"
 interface StdoutViewerProps {
   lines: readonly string[]
   onClear: () => void
+  hubName?: string
 }
 
-export function StdoutViewer({ lines, onClear }: StdoutViewerProps) {
+export function StdoutViewer({ lines, onClear, hubName }: StdoutViewerProps) {
   const [open, setOpen] = useState(true)
 
   return (
@@ -32,7 +38,7 @@ export function StdoutViewer({ lines, onClear }: StdoutViewerProps) {
               />
               <CardTitle className="flex items-center gap-2 text-sm">
                 <TerminalIcon className="size-4 text-muted-foreground" />
-                Hub Console
+                {hubName ? `${hubName} Console` : "Hub Console"}
               </CardTitle>
               <Badge variant="secondary" className="font-mono text-[10px]">
                 {lines.length} {lines.length === 1 ? "line" : "lines"}

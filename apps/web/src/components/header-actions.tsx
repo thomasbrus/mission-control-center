@@ -1,12 +1,16 @@
 import { Button } from "@workspace/ui/components/button"
-import { Toggle } from "@workspace/ui/components/toggle"
+import {
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuTrigger,
+} from "@workspace/ui/components/menu"
 import {
   BluetoothIcon,
-  CpuIcon,
+  ChevronDownIcon,
   Loader2Icon,
   MoonIcon,
   PlayIcon,
-  PlusIcon,
   SquareIcon,
   SunIcon,
   UnplugIcon,
@@ -45,60 +49,62 @@ export function HeaderActions({
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Toggle
-        aria-label="Toggle dark mode"
-        pressed={darkMode}
-        onPressedChange={onDarkModeChange}
-        className="size-8 p-0"
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => onDarkModeChange(!darkMode)}
       >
         {darkMode ? (
-          <SunIcon className="size-4" />
+          <SunIcon data-icon="inline-start" />
         ) : (
-          <MoonIcon className="size-4" />
+          <MoonIcon data-icon="inline-start" />
         )}
-      </Toggle>
+        {darkMode ? "Light mode" : "Dark mode"}
+      </Button>
 
       {hasHubs && (
         <>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={connecting}
-            onClick={() => void connectRealHub()}
-          >
-            {connecting ? (
-              <Loader2Icon
-                data-icon="inline-start"
-                className="animate-spin"
-              />
-            ) : (
-              <BluetoothIcon data-icon="inline-start" />
-            )}
-            Add Hub
-          </Button>
-
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={connecting}
-            onClick={() => void connectSimulatedHub(false)}
-          >
-            <PlusIcon data-icon="inline-start" />
-            <CpuIcon className="size-3.5" />
-            Add Demo Hub
-          </Button>
-
-          {anyRunning && (
+          <div className="inline-flex">
             <Button
-              variant="destructive"
+              variant="outline"
               size="sm"
-              disabled={anyBusy}
-              onClick={() => void stopAllPrograms()}
+              className="rounded-r-none"
+              disabled={connecting}
+              onClick={() => void connectRealHub()}
             >
-              <SquareIcon data-icon="inline-start" />
-              {isMulti ? "Stop All" : "Stop Program"}
+              {connecting ? (
+                <Loader2Icon
+                  data-icon="inline-start"
+                  className="animate-spin"
+                />
+              ) : (
+                <BluetoothIcon data-icon="inline-start" />
+              )}
+              Add Hub
             </Button>
-          )}
+            <Menu
+              onAction={(value) => {
+                if (value === "demo") void connectSimulatedHub(false)
+              }}
+            >
+              <MenuTrigger
+                render={
+                  <Button
+                    variant="outline"
+                    size="icon-sm"
+                    className="-ml-px rounded-l-none"
+                  />
+                }
+                aria-label="More add hub options"
+                disabled={connecting}
+              >
+                <ChevronDownIcon />
+              </MenuTrigger>
+              <MenuContent>
+                <MenuItem value="demo">Add Demo Hub</MenuItem>
+              </MenuContent>
+            </Menu>
+          </div>
 
           {anyStopped && (
             <Button
@@ -120,6 +126,18 @@ export function HeaderActions({
             >
               <UnplugIcon data-icon="inline-start" />
               {isMulti ? "Disconnect All" : "Disconnect"}
+            </Button>
+          )}
+
+          {anyRunning && (
+            <Button
+              variant="destructive"
+              size="sm"
+              disabled={anyBusy}
+              onClick={() => void stopAllPrograms()}
+            >
+              <SquareIcon data-icon="inline-start" />
+              {isMulti ? "Stop All" : "Stop Program"}
             </Button>
           )}
         </>

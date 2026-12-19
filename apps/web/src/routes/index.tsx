@@ -17,12 +17,11 @@ import { cn } from "@workspace/ui/lib/utils"
 import {
   AlertCircleIcon,
   BatteryIcon,
-  BluetoothIcon,
   CpuIcon,
+  Gamepad2Icon,
   PanelLeftCloseIcon,
   PanelLeftOpenIcon,
   PlayIcon,
-  PlusIcon,
   RefreshCwIcon,
   SlidersHorizontalIcon,
   SquareIcon,
@@ -37,6 +36,7 @@ import {
   collectHubDevices,
 } from "../components/device-grids"
 import { HeaderActions } from "../components/header-actions"
+import { GamepadPanel } from "../components/gamepad-panel"
 import { HubCard } from "../components/hub-card"
 import { HubConsolePanel } from "../components/hub-console-panel"
 import { HubOnboarding } from "../components/hub-onboarding"
@@ -54,7 +54,7 @@ import { useMultiHubTelemetryHistory } from "../lib/telemetry-history"
 
 export const Route = createFileRoute("/")({ component: ControlCenterPage })
 
-type SidebarSection = "controls" | "hubs" | "console"
+type SidebarSection = "controls" | "hubs" | "console" | "gamepad"
 type DeviceFilter = "all" | "motors" | "sensors"
 
 function ControlCenterPage() {
@@ -221,6 +221,24 @@ function ControlCenterPage() {
                     Console
                   </span>
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => setSection("gamepad")}
+                  aria-current={section === "gamepad" ? "page" : undefined}
+                  className={cn(
+                    "flex items-center justify-between rounded-md px-2.5 py-2 text-sm font-medium transition-colors",
+                    section === "gamepad"
+                      ? "bg-secondary text-foreground"
+                      : "text-muted-foreground hover:bg-secondary/50 hover:text-foreground"
+                  )}
+                >
+                  <span className="flex items-center gap-2">
+                    <Gamepad2Icon className="size-4" />
+                    Gamepad
+                  </span>
+                  <Badge variant="secondary">Preview</Badge>
+                </button>
               </nav>
 
               <Separator />
@@ -316,7 +334,9 @@ function ControlCenterPage() {
                                     variant="secondary"
                                     aria-label={`Stop ${entry.displayName}`}
                                     disabled={entry.programBusy}
-                                    onClick={() => void stopHubProgram(entry.id)}
+                                    onClick={() =>
+                                      void stopHubProgram(entry.id)
+                                    }
                                   >
                                     <SquareIcon className="size-3" />
                                   </Button>
@@ -366,27 +386,6 @@ function ControlCenterPage() {
                       </div>
                     )
                   })}
-                </div>
-
-                <div className="grid grid-cols-2 gap-1.5 pt-1">
-                  <Button
-                    variant="outline"
-                    size="xs"
-                    disabled={connecting}
-                    onClick={() => void connectRealHub()}
-                  >
-                    <BluetoothIcon data-icon="inline-start" />
-                    Add Hub
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="xs"
-                    disabled={connecting}
-                    onClick={() => void connectSimulatedHub(false)}
-                  >
-                    <PlusIcon data-icon="inline-start" />
-                    Demo Hub
-                  </Button>
                 </div>
               </div>
             </aside>
@@ -464,14 +463,10 @@ function ControlCenterPage() {
             )}
 
             {section === "console" && (
-              <HubConsolePanel
-                hubs={hubs}
-                selectedHubId={
-                  effectiveHubId === "all" ? undefined : effectiveHubId
-                }
-                onSelectHubId={(id) => setSelectedHubId(id)}
-              />
+              <HubConsolePanel hubs={selectedEntry ? [selectedEntry] : hubs} />
             )}
+
+            {section === "gamepad" && <GamepadPanel devices={allDevices} />}
           </div>
         </div>
       )}

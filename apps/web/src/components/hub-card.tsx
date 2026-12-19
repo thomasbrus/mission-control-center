@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useId, useState } from "react"
 import { HUB_TYPE, type HubTypeCode } from "@workspace/client"
 import {
   Alert,
@@ -20,6 +20,15 @@ import {
   CollapsiblePanel,
   CollapsibleTrigger,
 } from "@workspace/ui/components/collapsible"
+import {
+  Drawer,
+  DrawerBackdrop,
+  DrawerClose,
+  DrawerContent,
+  DrawerDescription,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@workspace/ui/components/drawer"
 import { Input } from "@workspace/ui/components/input"
 import { cn } from "@workspace/ui/lib/utils"
 import {
@@ -27,7 +36,6 @@ import {
   AlertTriangleIcon,
   BatteryIcon,
   BluetoothConnectedIcon,
-  CheckIcon,
   ChevronDownIcon,
   PencilIcon,
   PlayIcon,
@@ -81,6 +89,7 @@ export function HubCard({
   const [open, setOpen] = useState(defaultOpen)
   const [editingName, setEditingName] = useState(false)
   const [draftName, setDraftName] = useState(entry.displayName)
+  const nameInputId = useId()
 
   const handleShutdown = async () => {
     setShuttingDown(true)
@@ -93,17 +102,8 @@ export function HubCard({
     }
   }
 
-  const startEditing = () => {
-    setDraftName(entry.alias ?? snapshot.name)
-    setEditingName(true)
-  }
-
   const saveName = () => {
     renameHub(entry.id, draftName)
-    setEditingName(false)
-  }
-
-  const cancelEditing = () => {
     setEditingName(false)
   }
 
@@ -135,63 +135,68 @@ export function HubCard({
               aria-hidden="true"
               className="size-2.5 shrink-0 rounded-full"
               style={{
-                backgroundColor: isDisconnected ? "var(--destructive)" : entry.color,
+                backgroundColor: isDisconnected
+                  ? "var(--destructive)"
+                  : entry.color,
               }}
             />
 
-            {editingName ? (
-              <form
-                className="flex items-center gap-1"
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  saveName()
-                }}
+            <CardTitle className="truncate">{entry.displayName}</CardTitle>
+            <Drawer
+              side="right"
+              open={editingName}
+              onOpenChange={(next) => {
+                if (next) setDraftName(entry.alias ?? snapshot.name)
+                setEditingName(next)
+              }}
+            >
+              <DrawerTrigger
+                render={<Button type="button" size="icon-xs" variant="ghost" />}
+                aria-label={`Rename ${entry.displayName}`}
               >
-                <Input
-                  aria-label="Hub display name"
-                  value={draftName}
-                  onChange={(e) => setDraftName(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Escape") {
-                      cancelEditing()
-                    }
+                <PencilIcon />
+              </DrawerTrigger>
+              <DrawerBackdrop />
+              <DrawerContent className="gap-5 p-5">
+                <div className="flex flex-col gap-1">
+                  <DrawerTitle>Rename hub</DrawerTitle>
+                  <DrawerDescription>
+                    Choose a display name for {snapshot.name}. Leave it blank to
+                    use the hub name.
+                  </DrawerDescription>
+                </div>
+                <form
+                  className="flex flex-col gap-4"
+                  onSubmit={(event) => {
+                    event.preventDefault()
+                    saveName()
                   }}
-                  placeholder={snapshot.name}
-                  className="h-7 w-44 text-sm"
-                  autoFocus
-                />
-                <Button
-                  type="submit"
-                  size="icon-xs"
-                  variant="secondary"
-                  aria-label="Save hub name"
                 >
-                  <CheckIcon />
-                </Button>
-                <Button
-                  type="button"
-                  size="icon-xs"
-                  variant="ghost"
-                  aria-label="Cancel rename"
-                  onClick={cancelEditing}
-                >
-                  <XIcon />
-                </Button>
-              </form>
-            ) : (
-              <>
-                <CardTitle className="truncate">{entry.displayName}</CardTitle>
-                <Button
-                  type="button"
-                  size="icon-xs"
-                  variant="ghost"
-                  aria-label={`Rename ${entry.displayName}`}
-                  onClick={startEditing}
-                >
-                  <PencilIcon className="size-3.5" />
-                </Button>
-              </>
-            )}
+                  <div className="flex flex-col gap-2">
+                    <label
+                      htmlFor={nameInputId}
+                      className="text-sm font-medium"
+                    >
+                      Display name
+                    </label>
+                    <Input
+                      id={nameInputId}
+                      value={draftName}
+                      onChange={(event) => setDraftName(event.target.value)}
+                      placeholder={snapshot.name}
+                    />
+                  </div>
+                  <div className="flex gap-2">
+                    <Button type="submit">Save name</Button>
+                    <DrawerClose
+                      render={<Button type="button" variant="outline" />}
+                    >
+                      Cancel
+                    </DrawerClose>
+                  </div>
+                </form>
+              </DrawerContent>
+            </Drawer>
 
             {entry.isSimulated && <Badge variant="secondary">Demo</Badge>}
           </div>
@@ -227,9 +232,7 @@ export function HubCard({
           </Badge>
         )}
         {!isDisconnected && isProgramRunning && (
-          <Badge
-            variant={snapshot.watchdogTripped ? "destructive" : "outline"}
-          >
+          <Badge variant={snapshot.watchdogTripped ? "destructive" : "outline"}>
             {snapshot.watchdogTripped ? (
               <AlertTriangleIcon />
             ) : (
@@ -273,10 +276,7 @@ export function HubCard({
           </>
         ) : (
           <>
-            <Button
-              size="xs"
-              onClick={() => void reconnectHub(entry.id)}
-            >
+            <Button size="xs" onClick={() => void reconnectHub(entry.id)}>
               <RefreshCwIcon data-icon="inline-start" />
               Reconnect
             </Button>
@@ -358,9 +358,7 @@ export function HubCard({
 
         <div
           className={
-            compactLayout
-              ? "flex flex-col gap-4"
-              : "grid gap-4 xl:grid-cols-12"
+            compactLayout ? "flex flex-col gap-4" : "grid gap-4 xl:grid-cols-12"
           }
         >
           <div
