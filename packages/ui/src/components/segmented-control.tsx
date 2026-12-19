@@ -13,7 +13,7 @@ function SegmentedControl<T extends string = string>({
   return (
     <SegmentedControlRoot
       className={cn(
-        "recessed-well relative isolate inline-flex items-center rounded-xl p-1 data-disabled:opacity-50",
+        "recessed-well relative isolate inline-flex items-center rounded-md p-0.5 data-disabled:opacity-50",
         className
       )}
       {...props}
@@ -28,7 +28,7 @@ function SegmentedControlIndicator({
   return (
     <SegmentedControlIndicatorPrimitive
       className={cn(
-        "tactile-cap pointer-events-none absolute -z-10 rounded-lg border border-border/80 bg-card transition-[top,left,width,height] duration-150 ease-out not-data-visible:opacity-0 data-[activation-direction=none]:transition-none dark:bg-secondary",
+        "tactile-cap pointer-events-none absolute -z-10 rounded-sm border border-border bg-card transition-[top,left,width,height] duration-150 ease-out not-data-visible:opacity-0 data-[activation-direction=none]:transition-none dark:bg-secondary",
         className
       )}
       style={{
@@ -49,7 +49,7 @@ function SegmentedControlItem({
   return (
     <SegmentedControlItemPrimitive
       className={cn(
-        "inline-flex h-7 flex-1 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-muted-foreground transition-colors outline-none select-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-checked:text-foreground data-disabled:pointer-events-none data-disabled:opacity-50",
+        "inline-flex h-6 flex-1 items-center justify-center gap-1.5 rounded-sm px-2.5 text-xs font-medium text-muted-foreground transition-colors outline-none select-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-checked:text-foreground data-disabled:pointer-events-none data-disabled:opacity-50",
         className
       )}
       {...props}

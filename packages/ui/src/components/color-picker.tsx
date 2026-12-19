@@ -32,7 +32,7 @@ function ColorPickerArea({
   return (
     <ColorPickerAreaPrimitive
       className={cn(
-        "relative h-28 w-full cursor-crosshair rounded-xl border border-border/80 shadow-inner select-none data-disabled:pointer-events-none data-disabled:opacity-50",
+        "relative h-28 w-full cursor-crosshair rounded-md border border-border select-none data-disabled:pointer-events-none data-disabled:opacity-50",
         className
       )}
       style={{
@@ -72,7 +72,7 @@ function ColorPickerSlider({
   return (
     <ColorPickerSliderPrimitive
       className={cn(
-        "relative flex h-3.5 w-full cursor-pointer items-center rounded-full border border-black/15 shadow-inner select-none data-disabled:pointer-events-none data-disabled:opacity-50",
+        "relative flex h-3.5 w-full cursor-pointer items-center rounded-sm border border-border select-none data-disabled:pointer-events-none data-disabled:opacity-50",
         className
       )}
       style={{
@@ -91,7 +91,7 @@ function ColorPickerSliderThumb({
   return (
     <ColorPickerSliderThumbPrimitive
       className={cn(
-        "tactile-cap block size-4 -translate-x-1/2 rounded-full border-2 border-white bg-card shadow-md outline-none focus-visible:ring-3 focus-visible:ring-ring",
+        "tactile-cap block size-4 -translate-x-1/2 rounded-sm border-2 border-white bg-card shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-ring",
         className
       )}
       {...props}
@@ -119,7 +119,7 @@ function ColorPickerSwatchItem({
   return (
     <ColorPickerSwatchItemPrimitive
       className={cn(
-        "tactile-cap size-6 rounded-full border border-white/25 transition-transform outline-none hover:scale-105 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card data-selected:ring-2 data-selected:ring-foreground data-selected:ring-offset-2 data-selected:ring-offset-card data-disabled:pointer-events-none data-disabled:opacity-40",
+        "tactile-cap size-6 rounded-sm border border-border transition-transform outline-none hover:scale-105 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card data-selected:ring-2 data-selected:ring-foreground data-selected:ring-offset-2 data-selected:ring-offset-card data-disabled:pointer-events-none data-disabled:opacity-40",
         className
       )}
       style={{
@@ -139,7 +139,7 @@ function ColorPickerSwatch({
   return (
     <ColorPickerSwatchPrimitive
       className={cn(
-        "size-6 shrink-0 rounded-lg border border-black/15 shadow-inner",
+        "size-6 shrink-0 rounded-sm border border-border",
         className
       )}
       style={{
@@ -158,7 +158,7 @@ function ColorPickerInput({
   return (
     <ColorPickerInputPrimitive
       className={cn(
-        "recessed-well h-7 w-24 rounded-lg border border-border/80 px-2 font-mono text-xs text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25",
+        "recessed-well h-7 w-24 rounded-md px-2 font-mono text-xs text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25",
         className
       )}
       {...props}

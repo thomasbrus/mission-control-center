@@ -13,7 +13,7 @@ function Toggle({
   return (
     <ToggleRoot
       className={cn(
-        "inline-flex items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground transition-all outline-none select-none hover:bg-muted focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 data-pressed:border-primary/60 data-pressed:bg-primary/12 data-pressed:text-primary disabled:pointer-events-none disabled:opacity-50",
+        "inline-flex items-center justify-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors outline-none select-none hover:bg-muted focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 data-pressed:border-primary/70 data-pressed:bg-primary/12 data-pressed:text-primary disabled:pointer-events-none disabled:opacity-50",
         className
       )}
       {...props}

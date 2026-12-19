@@ -131,10 +131,10 @@ function Slider({
       <SliderControl className="group/slider relative flex w-full cursor-pointer touch-none items-center py-2.5 select-none data-disabled:cursor-not-allowed data-disabled:opacity-50 data-vertical:h-full data-vertical:min-h-40 data-vertical:w-auto data-vertical:flex-col data-vertical:px-2 data-vertical:py-0">
         <SliderTrack
           className={cn(
-            "relative grow overflow-hidden rounded-full select-none",
+            "relative grow overflow-hidden select-none",
             variant === "fader"
-              ? "recessed-well data-horizontal:h-3 data-horizontal:w-full data-vertical:h-full data-vertical:w-3"
-              : "bg-input/90 data-horizontal:h-1.5 data-horizontal:w-full data-vertical:h-full data-vertical:w-1.5"
+              ? "recessed-well rounded-sm data-horizontal:h-3 data-horizontal:w-full data-vertical:h-full data-vertical:w-3"
+              : "rounded-full bg-input/90 data-horizontal:h-1.5 data-horizontal:w-full data-vertical:h-full data-vertical:w-1.5"
           )}
         >
           {hasOrigin ? (
@@ -157,7 +157,8 @@ function Slider({
                 aria-hidden="true"
                 data-slot="slider-indicator"
                 className={cn(
-                  "pointer-events-none absolute rounded-full bg-primary",
+                  "pointer-events-none absolute bg-primary",
+                  variant === "fader" ? "rounded-[2px]" : "rounded-full",
                   orientation === "horizontal" ? "inset-y-0" : "inset-x-0",
                   sticky &&
                     "group-not-data-[dragging]/slider:transition-[left,width,bottom,height] group-not-data-[dragging]/slider:duration-150 group-not-data-[dragging]/slider:ease-out"
@@ -188,8 +189,8 @@ function Slider({
             }
             className={cn(
               variant === "fader"
-                ? "tactile-cap flex h-6 w-5 shrink-0 items-center justify-center rounded-md border border-border bg-card ring-ring/40 transition-[color,box-shadow] select-none hover:ring-4 has-[:focus-visible]:ring-4 has-[:focus-visible]:outline-hidden focus-visible:ring-4 focus-visible:outline-hidden data-[dragging]:ring-4 disabled:pointer-events-none disabled:opacity-50 dark:bg-secondary"
-                : "block size-4 shrink-0 rounded-full border border-primary bg-white shadow-sm ring-ring/50 transition-[color,box-shadow] select-none hover:ring-4 has-[:focus-visible]:ring-4 has-[:focus-visible]:outline-hidden focus-visible:ring-4 focus-visible:outline-hidden data-[dragging]:ring-4 disabled:pointer-events-none disabled:opacity-50",
+                ? "tactile-cap flex h-6 w-5 shrink-0 items-center justify-center rounded-sm border border-border bg-card ring-ring/40 transition-[color,box-shadow] select-none hover:border-primary/70 has-[:focus-visible]:ring-2 has-[:focus-visible]:outline-hidden focus-visible:ring-2 focus-visible:outline-hidden data-[dragging]:border-primary data-[dragging]:ring-2 disabled:pointer-events-none disabled:opacity-50 dark:bg-secondary"
+                : "block size-4 shrink-0 rounded-full border border-primary bg-white shadow-xs ring-ring/40 transition-[color,box-shadow] select-none hover:ring-2 has-[:focus-visible]:ring-2 has-[:focus-visible]:outline-hidden focus-visible:ring-2 focus-visible:outline-hidden data-[dragging]:ring-2 disabled:pointer-events-none disabled:opacity-50",
               sticky &&
                 "not-data-[dragging]:transition-[inset-inline-start,left,bottom,color,box-shadow] not-data-[dragging]:duration-150 not-data-[dragging]:ease-out"
             )}

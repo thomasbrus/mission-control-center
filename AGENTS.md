@@ -7,3 +7,9 @@
 ## UI SDK
 
 - Before using `@ui-sdk/*`, follow the `ui-sdk` skill if installed, and read `packages/ui/node_modules/@ui-sdk/react/docs/llms.txt`.
+
+## Typography & Contrast
+
+- Never combine very small text (`text-xs`, `text-[11px]`, `text-[10px]`) with muted colors (`text-muted-foreground` or low opacity) — the combined size and low contrast makes text hard to read.
+- Use at least `text-sm` for body copy, checklists, descriptions, and any `text-muted-foreground` text.
+- When compact `text-xs` labels or metadata are needed, pair them with full-contrast `text-foreground`.
