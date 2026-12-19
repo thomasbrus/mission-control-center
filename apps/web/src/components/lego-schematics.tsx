@@ -1,5 +1,9 @@
 import { useId } from "react"
-import { LEGO_DEVICE_TYPE_ID } from "@workspace/client"
+import {
+  HUB_TYPE,
+  LEGO_DEVICE_TYPE_ID,
+  type HubTypeCode,
+} from "@workspace/client"
 
 export interface HubButtonSchematicProps {
   isLit: boolean
@@ -114,6 +118,259 @@ export function HubButtonSchematic({
         strokeWidth="1.6"
         strokeLinecap="round"
       />
+    </svg>
+  )
+}
+
+export interface BatteryPackSchematicProps {
+  percentage: number
+  hubType?: HubTypeCode
+  className?: string
+}
+
+/**
+ * Orthographic schematic of a LEGO hub battery pack:
+ * - Rechargeable Li-ion pack (45610) for SPIKE Prime / Robot Inventor / Essential
+ * - 6-cell AA/AAA battery tray for Technic / City / Move hubs
+ * with smooth proportional charge fill and polarity/latch details.
+ */
+export function BatteryPackSchematic({
+  percentage,
+  hubType = HUB_TYPE.TECHNIC_HUB,
+  className = "h-14 w-full",
+}: BatteryPackSchematicProps) {
+  const uid = useId().replace(/:/g, "")
+  const fillGradId = `bat-fill-${uid}`
+  const pct = Math.max(0, Math.min(100, percentage))
+
+  const isLiIon =
+    hubType === HUB_TYPE.PRIME_HUB ||
+    hubType === HUB_TYPE.INVENTOR_HUB ||
+    hubType === HUB_TYPE.ESSENTIAL_HUB
+
+  const tone =
+    pct <= 20
+      ? { top: "#f87171", bottom: "#dc2626", stroke: "#ef4444" }
+      : pct <= 45
+        ? { top: "#fbbf24", bottom: "#d97706", stroke: "#f59e0b" }
+        : { top: "#34d399", bottom: "#059669", stroke: "#10b981" }
+
+  const cellCount = 6
+  const exactCells = (pct / 100) * cellCount
+
+  return (
+    <svg
+      viewBox="0 0 196 64"
+      className={className}
+      preserveAspectRatio="xMidYMid meet"
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id={fillGradId} x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stopColor={tone.top} stopOpacity="0.96" />
+          <stop offset="100%" stopColor={tone.bottom} stopOpacity="0.92" />
+        </linearGradient>
+      </defs>
+
+      {/* Top & bottom LEGO snap-latch tabs */}
+      <rect
+        x="26"
+        y="4"
+        width="18"
+        height="4"
+        rx="1.2"
+        fill="var(--secondary)"
+        stroke="var(--foreground)"
+        strokeOpacity="0.34"
+        strokeWidth="1.1"
+      />
+      <rect
+        x="140"
+        y="4"
+        width="18"
+        height="4"
+        rx="1.2"
+        fill="var(--secondary)"
+        stroke="var(--foreground)"
+        strokeOpacity="0.34"
+        strokeWidth="1.1"
+      />
+      <rect
+        x="26"
+        y="56"
+        width="18"
+        height="4"
+        rx="1.2"
+        fill="var(--secondary)"
+        stroke="var(--foreground)"
+        strokeOpacity="0.34"
+        strokeWidth="1.1"
+      />
+      <rect
+        x="140"
+        y="56"
+        width="18"
+        height="4"
+        rx="1.2"
+        fill="var(--secondary)"
+        stroke="var(--foreground)"
+        strokeOpacity="0.34"
+        strokeWidth="1.1"
+      />
+
+      {/* Positive terminal contact block on the right */}
+      <path
+        d="M180 21 H188 A4 4 0 0 1 192 25 V39 A4 4 0 0 1 188 43 H180 Z"
+        fill="var(--secondary)"
+        stroke="var(--foreground)"
+        strokeOpacity="0.42"
+        strokeWidth="1.4"
+      />
+      <line
+        x1="185"
+        y1="26"
+        x2="185"
+        y2="38"
+        stroke="var(--foreground)"
+        strokeOpacity="0.3"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+      />
+
+      {/* Outer LEGO battery pack chassis */}
+      <rect
+        x="6"
+        y="8"
+        width="174"
+        height="48"
+        rx="7"
+        fill="var(--card)"
+        stroke="var(--foreground)"
+        strokeOpacity="0.45"
+        strokeWidth="1.6"
+      />
+
+      {/* Recessed inner energy bay */}
+      <rect
+        x="13"
+        y="14"
+        width="160"
+        height="36"
+        rx="4"
+        fill="var(--background)"
+        stroke="var(--border)"
+        strokeWidth="1.1"
+      />
+
+      {isLiIon ? (
+        <g>
+          {/* Continuous rechargeable Li-ion energy bar */}
+          {pct > 0 && (
+            <rect
+              x="16"
+              y="17"
+              width={Math.max(4, (pct / 100) * 154)}
+              height="30"
+              rx="2.5"
+              fill={`url(#${fillGradId})`}
+            />
+          )}
+          {/* Subtle top specular strip */}
+          {pct > 0 && (
+            <rect
+              x="16"
+              y="17"
+              width={Math.max(4, (pct / 100) * 154)}
+              height="6"
+              rx="2"
+              fill="#ffffff"
+              opacity="0.22"
+            />
+          )}
+          {/* Technical 25% / 50% / 75% calibration ticks */}
+          {[54.5, 93, 131.5].map((tx) => (
+            <g key={tx}>
+              <line
+                x1={tx}
+                y1="14"
+                x2={tx}
+                y2="20"
+                stroke="var(--foreground)"
+                strokeOpacity="0.32"
+                strokeWidth="1.1"
+              />
+              <line
+                x1={tx}
+                y1="44"
+                x2={tx}
+                y2="50"
+                stroke="var(--foreground)"
+                strokeOpacity="0.32"
+                strokeWidth="1.1"
+              />
+            </g>
+          ))}
+        </g>
+      ) : (
+        <g>
+          {/* 6 individual cylindrical AA/AAA cell slots with proportional edge fill */}
+          {Array.from({ length: cellCount }, (_, idx) => {
+            const cellX = 17 + idx * 25.5
+            const cellW = 22
+            const cellFill = Math.max(0, Math.min(1, exactCells - idx))
+            const fillW = cellFill * cellW
+
+            return (
+              <g key={idx}>
+                {/* Unfilled cell well */}
+                <rect
+                  x={cellX}
+                  y="17.5"
+                  width={cellW}
+                  height="29"
+                  rx="2.5"
+                  fill="var(--secondary)"
+                  fillOpacity="0.65"
+                  stroke="var(--border)"
+                  strokeWidth="0.9"
+                />
+                {/* Proportional charge fill */}
+                {cellFill > 0 && (
+                  <>
+                    <rect
+                      x={cellX}
+                      y="17.5"
+                      width={Math.max(2.5, fillW)}
+                      height="29"
+                      rx="2.2"
+                      fill={`url(#${fillGradId})`}
+                    />
+                    <rect
+                      x={cellX}
+                      y="17.5"
+                      width={Math.max(2.5, fillW)}
+                      height="5.5"
+                      rx="1.8"
+                      fill="#ffffff"
+                      opacity="0.22"
+                    />
+                  </>
+                )}
+                {/* Subtle cell cap notch at top */}
+                <rect
+                  x={cellX + 7}
+                  y="15.5"
+                  width="8"
+                  height="2"
+                  rx="0.8"
+                  fill="var(--foreground)"
+                  fillOpacity="0.22"
+                />
+              </g>
+            )
+          })}
+        </g>
+      )}
     </svg>
   )
 }

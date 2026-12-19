@@ -55,7 +55,7 @@ it("keeps each hub's status button gradients and colors independent", async () =
       />
       <StatusLightBulb
         hub={second.hub}
-        light={{ ...second.snapshot.light, on: false, v: 0 }}
+        light={{ ...second.snapshot.light, on: false }}
       />
     </>
   )
@@ -127,7 +127,7 @@ it("connects icon buttons to descriptive tooltips", async () => {
       `Toggle ${entry.displayName} details`,
       "Collapse",
     ],
-    [`Rename ${entry.displayName}`, "Rename"],
+    [`More actions for ${entry.displayName}`, "More"],
     ["Toggle hub status light", "Toggle light"],
     [`Decrease motor ${motor.port} runAngle speed`, "Decrease speed"],
     [`Increase motor ${motor.port} runAngle speed`, "Increase speed"],

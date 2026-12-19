@@ -1,4 +1,8 @@
-import type { HubBatterySnapshot } from "@workspace/client"
+import {
+  HUB_TYPE,
+  type HubBatterySnapshot,
+  type HubTypeCode,
+} from "@workspace/client"
 import {
   Meter,
   MeterLabel,
@@ -6,65 +10,72 @@ import {
 } from "@workspace/ui/components/meter"
 import { cn } from "@workspace/ui/lib/utils"
 
+import { BatteryPackSchematic } from "./lego-schematics"
+
 interface BatteryPackGaugeProps {
   battery: HubBatterySnapshot
+  hubType?: HubTypeCode
 }
 
-const CELL_COUNT = 5
+function getBatteryPackLabel(hubType?: HubTypeCode): string | null {
+  switch (hubType) {
+    case HUB_TYPE.PRIME_HUB:
+    case HUB_TYPE.INVENTOR_HUB:
+    case HUB_TYPE.ESSENTIAL_HUB:
+      return "Li-ion pack"
+    case HUB_TYPE.TECHNIC_HUB:
+      return "6× AA"
+    case HUB_TYPE.CITY_HUB:
+    case HUB_TYPE.MOVE_HUB:
+      return "6× AAA"
+    default:
+      return null
+  }
+}
 
-export function BatteryPackGauge({ battery }: BatteryPackGaugeProps) {
+export function BatteryPackGauge({
+  battery,
+  hubType = HUB_TYPE.TECHNIC_HUB,
+}: BatteryPackGaugeProps) {
   const pct = Math.max(0, Math.min(100, battery.percentage))
-  const filledCells = Math.round((pct / 100) * CELL_COUNT)
-  const tone =
+  const packLabel = getBatteryPackLabel(hubType)
+  const valueTone =
     pct <= 20
-      ? "bg-red-500"
+      ? "text-red-600 dark:text-red-400"
       : pct <= 45
-        ? "bg-amber-500"
-        : "bg-emerald-500"
+        ? "text-amber-600 dark:text-amber-400"
+        : "text-foreground"
 
   return (
-    <div className="instrument-screen flex flex-col justify-between gap-3 rounded-md p-3">
+    <div className="instrument-screen flex flex-col justify-between gap-2 rounded-md p-3">
       <Meter
         value={pct}
         min={0}
         max={100}
         getValueLabel={(v) => `${v}% battery, ${battery.voltageMv} millivolts`}
       >
-        <div className="flex items-center justify-between gap-2">
-          <MeterLabel className="text-[10px] tracking-widest text-muted-foreground uppercase">
+        <div className="flex items-baseline justify-between gap-2">
+          <MeterLabel className="text-xs font-medium tracking-wider text-foreground uppercase">
             Battery
           </MeterLabel>
-          <MeterValue className="text-xs font-semibold text-foreground">
+          <MeterValue
+            className={cn(
+              "font-mono text-sm font-semibold tabular-nums",
+              valueTone
+            )}
+          >
             {pct}%
           </MeterValue>
         </div>
 
-        <div className="mt-1 flex items-center gap-1.5">
-          <div className="grid flex-1 grid-cols-5 gap-1.5 rounded-sm border border-border bg-card p-1.5 dark:bg-background">
-            {Array.from({ length: CELL_COUNT }, (_, idx) => {
-              const active = idx < filledCells
-              return (
-                <div
-                  key={idx}
-                  aria-hidden="true"
-                  className={cn(
-                    "h-5 rounded-[2px] transition-colors duration-200",
-                    active ? tone : "bg-muted"
-                  )}
-                />
-              )
-            })}
-          </div>
-          <div
-            aria-hidden="true"
-            className="h-4 w-1.5 rounded-r-[2px] bg-muted-foreground/50"
-          />
+        <div className="mt-1.5">
+          <BatteryPackSchematic percentage={pct} hubType={hubType} />
         </div>
       </Meter>
 
-      <div className="flex items-center justify-between font-mono text-[11px] text-muted-foreground tabular-nums">
+      <div className="flex items-center justify-between font-mono text-xs text-foreground tabular-nums">
         <span>{(battery.voltageMv / 1000).toFixed(2)} V</span>
-        <span>{battery.voltageMv} mV</span>
+        {packLabel && <span>{packLabel}</span>}
       </div>
     </div>
   )

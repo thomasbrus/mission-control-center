@@ -98,7 +98,7 @@ export function StatusLightBulb({
     const [r, g, b] = hsvToRgb(light.h, light.s, light.v)
     return rgbToHex(r, g, b)
   })
-  const [isLit, setIsLit] = useState(light.on || light.v > 0)
+  const [isLit, setIsLit] = useState(light.on)
 
   const parsed = useMemo(
     () => hexToHsv(hexValue) ?? { h: light.h, s: light.s, v: light.v },
