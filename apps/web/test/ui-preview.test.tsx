@@ -89,7 +89,7 @@ it("keeps each hub's status button gradients and colors independent", async () =
   expect(schematics[1]).toContain('stop-color="rgb(0 255 0)"')
 })
 
-it("renders the gamepad panel with controller wake-up prompt, mode toggle, and no storage jargon", async () => {
+it("renders the gamepad panel with controller wake-up prompt, Drive button, and no storage jargon", async () => {
   await connectSimulatedHub(false)
   const { hubs } = getHubRegistrySnapshot()
   const markup = renderToStaticMarkup(
@@ -97,7 +97,9 @@ it("renders the gamepad panel with controller wake-up prompt, mode toggle, and n
   )
 
   expect(markup).toContain("Press any button on your controller")
-  expect(markup).toContain('aria-label="Gamepad mode"')
+  expect(markup).toContain(">Drive</button>")
+  expect(markup).not.toContain('aria-label="Gamepad mode"')
+  expect(markup).not.toContain("Stop motors")
   expect(markup).toContain("Add control")
   expect(markup).not.toContain("IndexedDB")
   expect(markup).not.toContain("In-memory")
@@ -185,6 +187,23 @@ it("renders links only for ports with connected motors or sensors", async () => 
   expect(markup).toContain(`href="/motors-sensors#${forceAnchor}"`)
   expect(markup).not.toContain(emptyAnchor)
   expect(markup).not.toContain(unknownAnchor)
+
+  // Disabled/empty ports are marked disabled with dashed styling, while active ports are solid links
+  const disabledTiles = [...markup.matchAll(/<div[^>]*data-disabled=""[^>]*>/g)]
+  expect(disabledTiles).toHaveLength(2)
+  for (const [tile] of disabledTiles) {
+    expect(tile).toContain("border-dashed")
+  }
+  const activeLinks = [...markup.matchAll(/<a\b[^>]*href="\/motors-sensors#[^"]*"[^>]*>/g)]
+  expect(activeLinks).toHaveLength(2)
+  for (const [link] of activeLinks) {
+    expect(link).toContain("bg-card")
+    expect(link).not.toContain("border-dashed")
+  }
+
+  // Port badge and visual schematic sit side-by-side spanning two lines before title + description
+  expect(markup).toContain("size-8 shrink-0 items-center justify-center")
+  expect(markup).toContain("size-6 shrink-0")
 
   await connectSimulatedHub(false)
   const { hubs } = getHubRegistrySnapshot()

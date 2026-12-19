@@ -321,18 +321,16 @@ export function HubOnboarding({
               {!webBluetoothSupported && (
                 <Alert variant="destructive">
                   <AlertCircleIcon />
-                  <div className="flex flex-col gap-0.5">
-                    <AlertTitle>
-                      {webBluetoothStatus === "insecure"
-                        ? "Secure context required"
-                        : "Web Bluetooth unavailable"}
-                    </AlertTitle>
-                    <AlertDescription>
-                      {webBluetoothStatus === "insecure"
-                        ? "Web Bluetooth only works over HTTPS or localhost. Switch to a secure origin or try the interactive demo."
-                        : "This browser does not support Web Bluetooth. Open this app in Chrome, Edge, or Opera — or try the interactive demo."}
-                    </AlertDescription>
-                  </div>
+                  <AlertTitle>
+                    {webBluetoothStatus === "insecure"
+                      ? "Secure context required"
+                      : "Web Bluetooth unavailable"}
+                  </AlertTitle>
+                  <AlertDescription>
+                    {webBluetoothStatus === "insecure"
+                      ? "Web Bluetooth only works over HTTPS or localhost. Switch to a secure origin or try the interactive demo."
+                      : "This browser does not support Web Bluetooth. Open this app in Chrome, Edge, or Opera — or try the interactive demo."}
+                  </AlertDescription>
                 </Alert>
               )}
 

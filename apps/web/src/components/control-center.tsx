@@ -212,10 +212,8 @@ export function ControlCenterPage() {
           {error && (
             <Alert variant="destructive">
               <AlertCircleIcon />
-              <div className="flex flex-col gap-0.5">
-                <AlertTitle>Connection error</AlertTitle>
-                <AlertDescription>{error}</AlertDescription>
-              </div>
+              <AlertTitle>Connection error</AlertTitle>
+              <AlertDescription>{error}</AlertDescription>
             </Alert>
           )}
 

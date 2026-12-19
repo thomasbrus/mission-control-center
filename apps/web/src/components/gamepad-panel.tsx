@@ -22,11 +22,6 @@ import {
   MenuTrigger,
 } from "@workspace/ui/components/menu"
 import {
-  SegmentedControl,
-  SegmentedControlIndicator,
-  SegmentedControlItem,
-} from "@workspace/ui/components/segmented-control"
-import {
   Select,
   SelectContent,
   SelectItem,
@@ -46,12 +41,12 @@ import {
   DownloadIcon,
   EllipsisVerticalIcon,
   Gamepad2Icon,
-  OctagonXIcon,
   PencilIcon,
   PlayIcon,
   PlusIcon,
   ShieldAlertIcon,
   ShieldCheckIcon,
+  SquareIcon,
   Trash2Icon,
   UploadIcon,
 } from "lucide-react"
@@ -622,7 +617,7 @@ function GamepadWorkspace({
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Top Workspace Toolbar: Profile Switcher & Edit / Drive Toggle */}
+      {/* Top Workspace Toolbar: Profile Switcher & Drive / Stop Action */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {renaming ? (
@@ -640,12 +635,9 @@ function GamepadWorkspace({
                 autoFocus
                 className="w-56"
               />
-              <Button type="submit" size="sm">
-                Save
-              </Button>
+              <Button type="submit">Save</Button>
               <Button
                 type="button"
-                size="sm"
                 variant="ghost"
                 onClick={() => setRenaming(false)}
               >
@@ -685,7 +677,7 @@ function GamepadWorkspace({
                       render={
                         <Button
                           type="button"
-                          size="icon-sm"
+                          size="icon"
                           variant="outline"
                           aria-label="New profile"
                           onClick={handleCreateProfile}
@@ -703,7 +695,7 @@ function GamepadWorkspace({
                         render={
                           <Button
                             type="button"
-                            size="icon-sm"
+                            size="icon"
                             variant="outline"
                             aria-label="Rename profile"
                             onClick={() => {
@@ -727,7 +719,7 @@ function GamepadWorkspace({
                             render={
                               <Button
                                 type="button"
-                                size="icon-sm"
+                                size="icon"
                                 variant="outline"
                                 aria-label="Profile options"
                               />
@@ -790,38 +782,53 @@ function GamepadWorkspace({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <SegmentedControl
-            aria-label="Gamepad mode"
-            value={mode}
-            onValueChange={(val) => {
-              if (val === "edit" || val === "drive") {
-                handleModeChange(val)
-              }
-            }}
-          >
-            <SegmentedControlIndicator />
-            <SegmentedControlItem value="edit">
-              <PencilIcon className="size-3.5" />
-              Edit
-            </SegmentedControlItem>
-            <SegmentedControlItem
-              value="drive"
-              disabled={gamepads.length === 0}
-            >
-              <PlayIcon className="size-3.5" />
-              Drive
-            </SegmentedControlItem>
-          </SegmentedControl>
-
-          {mode === "drive" && (
+          {mode === "drive" ? (
             <Button
               type="button"
-              size="sm"
-              variant="destructive"
-              onClick={() => disarmWithFailsafe("Emergency stop triggered.")}
+              size="lg"
+              onClick={() => handleModeChange("edit")}
+              className="min-w-28 border-destructive bg-destructive px-5 font-semibold text-white shadow-sm shadow-destructive/30 ring-2 ring-destructive/20 transition-all hover:bg-destructive/90 focus-visible:border-destructive focus-visible:ring-destructive/30 dark:border-red-500/80 dark:bg-red-600 dark:ring-red-500/30 dark:hover:bg-red-500"
             >
-              <OctagonXIcon className="size-4" />
-              Stop motors
+              <SquareIcon
+                data-icon="inline-start"
+                className="size-3.5 fill-current"
+              />
+              Stop
+            </Button>
+          ) : gamepads.length === 0 ? (
+            <Tooltip>
+              <TooltipTrigger
+                render={<span className="inline-flex cursor-not-allowed" />}
+              >
+                <Button
+                  type="button"
+                  size="lg"
+                  disabled
+                  className="min-w-28 border-emerald-600 bg-emerald-600 px-5 font-semibold text-white dark:border-emerald-500/80 dark:bg-emerald-600"
+                >
+                  <PlayIcon
+                    data-icon="inline-start"
+                    className="size-3.5 fill-current"
+                  />
+                  Drive
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" align="end">
+                Connect a controller to drive
+              </TooltipContent>
+            </Tooltip>
+          ) : (
+            <Button
+              type="button"
+              size="lg"
+              onClick={() => handleModeChange("drive")}
+              className="min-w-28 border-emerald-600 bg-emerald-600 px-5 font-semibold text-white shadow-sm shadow-emerald-600/25 transition-all hover:bg-emerald-700 hover:shadow-md hover:shadow-emerald-600/30 focus-visible:border-emerald-600 focus-visible:ring-emerald-600/30 dark:border-emerald-500/80 dark:bg-emerald-600 dark:shadow-emerald-500/20 dark:hover:bg-emerald-500"
+            >
+              <PlayIcon
+                data-icon="inline-start"
+                className="size-3.5 fill-current"
+              />
+              Drive
             </Button>
           )}
         </div>
@@ -844,116 +851,8 @@ function GamepadWorkspace({
       )}
 
       {/* Main Two-Column Cockpit */}
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(360px,480px)_1fr]">
-        {/* Left Column: Live Controller Stage */}
-        <div className="flex min-w-0 flex-col gap-3 xl:sticky xl:top-6">
-          <div className="flex min-h-7 flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <h2 className="text-base font-semibold text-foreground">
-                Devices
-              </h2>
-              <Badge variant="outline" className="font-mono text-foreground">
-                {gamepads.length}
-              </Badge>
-            </div>
-          </div>
-
-          <Card
-            className={cn(
-              mode === "drive" &&
-                "bg-gradient-to-br from-primary/[0.07] via-transparent to-transparent ring-1 ring-primary/40 dark:from-primary/15"
-            )}
-          >
-          <CardHeader className="pb-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <CardTitle className="flex min-w-0 items-center gap-2">
-                <Gamepad2Icon className="size-4 shrink-0 text-primary" />
-                <span className="truncate">
-                  {activeGamepad
-                    ? formatGamepadName(activeGamepad.id)
-                    : "Controller"}
-                </span>
-              </CardTitle>
-
-              {mode === "drive" ? (
-                <Badge variant="default" className="gap-1.5">
-                  <span
-                    aria-hidden="true"
-                    className="size-1.5 animate-pulse rounded-full bg-primary-foreground"
-                  />
-                  Driving
-                </Badge>
-              ) : activeGamepad ? (
-                <Badge variant="outline" className="gap-1.5 text-foreground">
-                  <span
-                    aria-hidden="true"
-                    className="size-1.5 rounded-full bg-emerald-500"
-                  />
-                  Connected
-                </Badge>
-              ) : (
-                <Badge variant="outline" className="gap-1.5 text-foreground">
-                  <span
-                    aria-hidden="true"
-                    className="size-1.5 animate-pulse rounded-full bg-primary"
-                  />
-                  Press a button
-                </Badge>
-              )}
-            </div>
-
-            {gamepads.length > 1 && (
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {gamepads.map((gp, idx) => (
-                  <button
-                    key={gp.index}
-                    type="button"
-                    onClick={() => setSelectedGamepadIndex(gp.index)}
-                    className={cn(
-                      "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors",
-                      gp.index === activeGamepad?.index
-                        ? "border-primary bg-primary/15 text-foreground"
-                        : "border-border bg-secondary/50 text-foreground hover:bg-secondary"
-                    )}
-                  >
-                    <span className="font-mono font-bold">#{idx + 1}</span>
-                    <span className="max-w-36 truncate">
-                      {formatGamepadName(gp.id)}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </CardHeader>
-
-          <CardContent className="flex flex-col gap-3">
-            <GamepadVisualizer
-              gamepad={activeGamepad}
-              mappedInputs={allMappedInputs}
-              focusedInputs={focusedInputs}
-              capturing={activeCapture !== null}
-              driving={mode === "drive"}
-            />
-
-            {mode === "drive" && (
-              <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <ShieldCheckIcon className="size-4 shrink-0 text-primary" />
-                <span>
-                  Motors stop automatically if you switch tabs or disconnect.
-                </span>
-              </div>
-            )}
-            {mode === "edit" && activeGamepad && (
-              <p className="text-sm text-muted-foreground">
-                Mapped controls are highlighted on the controller. Switch to{" "}
-                <strong className="text-foreground">Drive</strong> when ready.
-              </p>
-            )}
-          </CardContent>
-          </Card>
-        </div>
-
-        {/* Right Column: Controls List */}
+      <div className="grid items-start gap-4 xl:grid-cols-[1fr_minmax(360px,480px)]">
+        {/* Left Column: Controls List */}
         <div className="flex min-w-0 flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
@@ -1088,6 +987,114 @@ function GamepadWorkspace({
               ))}
             </div>
           )}
+        </div>
+
+        {/* Right Column: Live Controller Stage */}
+        <div className="flex min-w-0 flex-col gap-3 xl:sticky xl:top-6">
+          <div className="flex min-h-7 flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <h2 className="text-base font-semibold text-foreground">
+                Devices
+              </h2>
+              <Badge variant="outline" className="font-mono text-foreground">
+                {gamepads.length}
+              </Badge>
+            </div>
+          </div>
+
+          <Card
+            className={cn(
+              mode === "drive" &&
+                "bg-gradient-to-br from-primary/[0.07] via-transparent to-transparent ring-1 ring-primary/40 dark:from-primary/15"
+            )}
+          >
+          <CardHeader className="pb-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <CardTitle className="flex min-w-0 items-center gap-2">
+                <Gamepad2Icon className="size-4 shrink-0 text-primary" />
+                <span className="truncate">
+                  {activeGamepad
+                    ? formatGamepadName(activeGamepad.id)
+                    : "Controller"}
+                </span>
+              </CardTitle>
+
+              {mode === "drive" ? (
+                <Badge variant="default" className="gap-1.5">
+                  <span
+                    aria-hidden="true"
+                    className="size-1.5 animate-pulse rounded-full bg-primary-foreground"
+                  />
+                  Driving
+                </Badge>
+              ) : activeGamepad ? (
+                <Badge variant="outline" className="gap-1.5 text-foreground">
+                  <span
+                    aria-hidden="true"
+                    className="size-1.5 rounded-full bg-emerald-500"
+                  />
+                  Connected
+                </Badge>
+              ) : (
+                <Badge variant="outline" className="gap-1.5 text-foreground">
+                  <span
+                    aria-hidden="true"
+                    className="size-1.5 animate-pulse rounded-full bg-primary"
+                  />
+                  Press a button
+                </Badge>
+              )}
+            </div>
+
+            {gamepads.length > 1 && (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {gamepads.map((gp, idx) => (
+                  <button
+                    key={gp.index}
+                    type="button"
+                    onClick={() => setSelectedGamepadIndex(gp.index)}
+                    className={cn(
+                      "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors",
+                      gp.index === activeGamepad?.index
+                        ? "border-primary bg-primary/15 text-foreground"
+                        : "border-border bg-secondary/50 text-foreground hover:bg-secondary"
+                    )}
+                  >
+                    <span className="font-mono font-bold">#{idx + 1}</span>
+                    <span className="max-w-36 truncate">
+                      {formatGamepadName(gp.id)}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </CardHeader>
+
+          <CardContent className="flex flex-col gap-3">
+            <GamepadVisualizer
+              gamepad={activeGamepad}
+              mappedInputs={allMappedInputs}
+              focusedInputs={focusedInputs}
+              capturing={activeCapture !== null}
+              driving={mode === "drive"}
+            />
+
+            {mode === "drive" && (
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                <ShieldCheckIcon className="size-4 shrink-0 text-primary" />
+                <span>
+                  Motors stop automatically if you switch tabs or disconnect.
+                </span>
+              </div>
+            )}
+            {mode === "edit" && activeGamepad && (
+              <p className="text-sm text-muted-foreground">
+                Mapped controls are highlighted on the controller. Press{" "}
+                <strong className="text-foreground">Drive</strong> when ready.
+              </p>
+            )}
+          </CardContent>
+          </Card>
         </div>
       </div>
 

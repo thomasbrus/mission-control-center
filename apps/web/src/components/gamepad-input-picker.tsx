@@ -150,7 +150,6 @@ export function GamepadInputPicker({
                 render={
                   <Button
                     type="button"
-                    size="sm"
                     variant="outline"
                     disabled={!canCapture}
                     onClick={onStartCapture}
@@ -173,7 +172,7 @@ export function GamepadInputPicker({
                   render={
                     <Button
                       type="button"
-                      size="icon-sm"
+                      size="icon"
                       variant={value.inverted ? "default" : "outline"}
                       aria-label="Invert axis"
                       aria-pressed={Boolean(value.inverted)}

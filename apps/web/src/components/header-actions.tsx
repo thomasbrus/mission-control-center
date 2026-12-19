@@ -149,7 +149,7 @@ export function HeaderActions({
               onClick={() => void stopAllPrograms()}
             >
               <SquareIcon data-icon="inline-start" />
-              {isMulti ? "Stop" : "Stop Program"}
+              Stop
             </Button>
           )}
         </>

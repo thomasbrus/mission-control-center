@@ -8,22 +8,40 @@ import {
   SelectTrigger as SelectTriggerPrimitive,
   SelectValue,
 } from "@ui-sdk/react/select"
+import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
 import { CheckIcon, ChevronsUpDownIcon } from "lucide-react"
 
+import { controlHeight } from "@workspace/ui/lib/control-size"
+
+const selectTriggerVariants = cva(
+  "tactile-cap inline-flex w-full min-w-0 items-center justify-between gap-2 rounded-md border border-border bg-card text-left text-sm text-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/30 data-placeholder:text-muted-foreground dark:bg-secondary/60 data-disabled:pointer-events-none data-disabled:opacity-50",
+  {
+    variants: {
+      size: {
+        sm: `${controlHeight.sm} px-2`,
+        default: `${controlHeight.default} px-2.5`,
+        lg: `${controlHeight.lg} px-3`,
+      },
+    },
+    defaultVariants: {
+      size: "default",
+    },
+  }
+)
+
 function SelectTrigger({
   className,
+  size = "default",
   children,
   ...props
-}: Omit<React.ComponentProps<typeof SelectTriggerPrimitive>, "children"> & {
-  children?: React.ReactNode
-}) {
+}: Omit<React.ComponentProps<typeof SelectTriggerPrimitive>, "children"> &
+  VariantProps<typeof selectTriggerVariants> & {
+    children?: React.ReactNode
+  }) {
   return (
     <SelectTriggerPrimitive
-      className={cn(
-        "tactile-cap inline-flex h-8 w-full min-w-0 items-center justify-between gap-2 rounded-md border border-border bg-card px-2.5 text-left text-sm text-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/30 data-placeholder:text-muted-foreground dark:bg-secondary/60 data-disabled:pointer-events-none data-disabled:opacity-50",
-        className
-      )}
+      className={cn(selectTriggerVariants({ size, className }))}
       {...props}
     >
       {children}
@@ -79,4 +97,11 @@ function SelectItem({
   )
 }
 
-export { Select, SelectContent, SelectItem, SelectTrigger, SelectValue }
+export {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  selectTriggerVariants,
+  SelectValue,
+}

@@ -356,49 +356,41 @@ export function HubCard({
       {entry.error && (
         <Alert variant="destructive">
           <AlertCircleIcon />
-          <div className="flex flex-col gap-0.5">
-            <AlertTitle>Hub error</AlertTitle>
-            <AlertDescription>{entry.error}</AlertDescription>
-          </div>
+          <AlertTitle>Hub error</AlertTitle>
+          <AlertDescription>{entry.error}</AlertDescription>
         </Alert>
       )}
 
       {isDisconnected && (
         <Alert variant="destructive">
           <UnplugIcon />
-          <div className="flex flex-col gap-0.5">
-            <AlertTitle>Connection lost</AlertTitle>
-            <AlertDescription>
-              This hub disconnected over Bluetooth. Other connected hubs
-              continue running normally.
-            </AlertDescription>
-          </div>
+          <AlertTitle>Connection lost</AlertTitle>
+          <AlertDescription>
+            This hub disconnected over Bluetooth. Other connected hubs
+            continue running normally.
+          </AlertDescription>
         </Alert>
       )}
 
       {!isDisconnected && !isProgramRunning && (
         <Alert>
           <SquareIcon />
-          <div className="flex flex-col gap-0.5">
-            <AlertTitle>Program stopped</AlertTitle>
-            <AlertDescription>
-              The hub is still connected over Bluetooth, but the program is
-              stopped. Start it to resume controls.
-            </AlertDescription>
-          </div>
+          <AlertTitle>Program stopped</AlertTitle>
+          <AlertDescription>
+            The hub is still connected over Bluetooth, but the program is
+            stopped. Start it to resume controls.
+          </AlertDescription>
         </Alert>
       )}
 
       {snapshot.watchdogTripped && (
         <Alert variant="destructive">
           <AlertTriangleIcon />
-          <div className="flex flex-col gap-0.5">
-            <AlertTitle>Motors auto-stopped</AlertTitle>
-            <AlertDescription>
-              The hub stopped all motors because the connection paused. Send any
-              command to resume.
-            </AlertDescription>
-          </div>
+          <AlertTitle>Motors auto-stopped</AlertTitle>
+          <AlertDescription>
+            The hub stopped all motors because the connection paused. Send any
+            command to resume.
+          </AlertDescription>
         </Alert>
       )}
 
@@ -410,36 +402,43 @@ export function HubCard({
         <div
           className={
             compactLayout
-              ? "flex flex-col gap-3"
-              : "flex flex-col gap-3 xl:col-span-7"
+              ? "flex flex-col gap-4"
+              : "flex flex-col gap-4 xl:col-span-7"
           }
         >
-          <div className="grid gap-3 sm:grid-cols-2">
-            <BatteryPackGauge
-              battery={snapshot.battery}
-              hubType={snapshot.hubType}
-            />
-            <ImuHorizon imu={snapshot.imu} />
+          <div className="flex flex-col gap-2">
+            <span className="text-xs font-medium tracking-wider text-foreground uppercase">
+              Telemetry
+            </span>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <BatteryPackGauge
+                battery={snapshot.battery}
+                hubType={snapshot.hubType}
+              />
+              <ImuHorizon imu={snapshot.imu} />
+            </div>
           </div>
 
-          <PortBayStrip hubId={entry.id} snapshot={snapshot} />
+          <div className="flex flex-col gap-2">
+            <span className="text-xs font-medium tracking-wider text-foreground uppercase">
+              Status Light
+            </span>
+            <StatusLightBulb
+              hub={hub}
+              light={snapshot.light}
+              disabled={controlsDisabled}
+            />
+          </div>
         </div>
 
         <div
           className={
             compactLayout
-              ? "flex flex-col gap-2 border-t border-border pt-4"
-              : "flex flex-col gap-2 border-t border-border pt-4 xl:col-span-5 xl:border-t-0 xl:border-l xl:pt-0 xl:pl-4"
+              ? "flex flex-col gap-2"
+              : "flex flex-col gap-2 xl:col-span-5"
           }
         >
-          <span className="text-xs font-medium tracking-wider text-foreground uppercase">
-            Status Light
-          </span>
-          <StatusLightBulb
-            hub={hub}
-            light={snapshot.light}
-            disabled={controlsDisabled}
-          />
+          <PortBayStrip hubId={entry.id} snapshot={snapshot} />
         </div>
       </div>
     </CardContent>
