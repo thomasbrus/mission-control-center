@@ -1,128 +1,110 @@
 import { useEffect, useState } from "react"
 import { createFileRoute } from "@tanstack/react-router"
-import { PORT_NAMES } from "@workspace/client"
 import {
   Alert,
   AlertDescription,
   AlertTitle,
 } from "@workspace/ui/components/alert"
+import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
-import { Toggle } from "@workspace/ui/components/toggle"
+import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from "@workspace/ui/components/segmented-control"
+import { Separator } from "@workspace/ui/components/separator"
+import { cn } from "@workspace/ui/lib/utils"
 import {
   AlertCircleIcon,
-  MoonIcon,
+  BatteryIcon,
+  BluetoothIcon,
+  CpuIcon,
+  PanelLeftCloseIcon,
+  PanelLeftOpenIcon,
   PlayIcon,
+  PlusIcon,
+  RefreshCwIcon,
+  SlidersHorizontalIcon,
   SquareIcon,
-  SunIcon,
+  TerminalIcon,
   UnplugIcon,
+  XIcon,
 } from "lucide-react"
 
-import { ColorDistanceSensorCard } from "../components/color-distance-sensor-card"
-import { ColorSensorCard } from "../components/color-sensor-card"
-import { ForceSensorCard } from "../components/force-sensor-card"
+import {
+  MotorsSection,
+  SensorsSection,
+  collectHubDevices,
+} from "../components/device-grids"
+import { HeaderActions } from "../components/header-actions"
 import { HubCard } from "../components/hub-card"
+import { HubConsolePanel } from "../components/hub-console-panel"
 import { HubOnboarding } from "../components/hub-onboarding"
-import { MotorCard } from "../components/motor-card"
-import { StdoutViewer } from "../components/stdout-viewer"
-import { UltrasonicSensorCard } from "../components/ultrasonic-sensor-card"
 import {
   connectRealHub,
   connectSimulatedHub,
-  disconnectActiveHub,
-  startActiveProgram,
-  stopActiveProgram,
+  disconnectHub,
+  dismissHub,
+  reconnectHub,
+  startHubProgram,
+  stopHubProgram,
   useHubRegistry,
 } from "../lib/hub-registry"
-import { useTelemetryHistory } from "../lib/telemetry-history"
+import { useMultiHubTelemetryHistory } from "../lib/telemetry-history"
 
 export const Route = createFileRoute("/")({ component: ControlCenterPage })
 
+type SidebarSection = "controls" | "hubs" | "console"
+type DeviceFilter = "all" | "motors" | "sensors"
+
 function ControlCenterPage() {
-  const {
-    hub,
-    snapshot,
-    connecting,
-    programBusy,
-    isSimulated,
-    flashProgress,
-    error,
-  } = useHubRegistry()
-  const history = useTelemetryHistory(snapshot)
+  const { hubs, connecting, connectingMode, flashProgress, error } =
+    useHubRegistry()
+  const histories = useMultiHubTelemetryHistory(hubs)
   const [darkMode, setDarkMode] = useState(true)
+  const [sidebarOpen, setSidebarOpen] = useState(true)
+  const [section, setSection] = useState<SidebarSection>("controls")
+  const [deviceFilter, setDeviceFilter] = useState<DeviceFilter>("all")
+  const [selectedHubId, setSelectedHubId] = useState<string | "all">("all")
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", darkMode)
   }, [darkMode])
 
-  const isConnected = Boolean(hub && snapshot?.connectionState === "connected")
-  const isProgramRunning = Boolean(isConnected && snapshot?.programRunning)
-  const controlsDisabled = !isProgramRunning
+  const effectiveHubId =
+    selectedHubId === "all" || hubs.some((h) => h.id === selectedHubId)
+      ? selectedHubId
+      : "all"
 
-  const detectedMotors =
-    hub && snapshot
-      ? PORT_NAMES.flatMap((port) => {
-          const motorState = snapshot.motors[port]
-          if (!motorState) {
-            return []
-          }
-          return [{ port, motor: hub.motor(port), state: motorState }]
-        })
-      : []
+  const allDevices = collectHubDevices(hubs, "all")
+  const filteredDevices = collectHubDevices(hubs, effectiveHubId)
+  const allDeviceCount = allDevices.motors.length + allDevices.totalSensors
+  const filteredDeviceCount =
+    filteredDevices.motors.length + filteredDevices.totalSensors
 
-  const detectedForceSensors =
-    hub && snapshot
-      ? PORT_NAMES.flatMap((port) => {
-          const sensor = snapshot.forceSensors[port]
-          if (!sensor) {
-            return []
-          }
-          return [{ port, sensor }]
-        })
-      : []
-
-  const detectedColorSensors =
-    hub && snapshot
-      ? PORT_NAMES.flatMap((port) => {
-          const sensor = snapshot.colorSensors[port]
-          if (!sensor) {
-            return []
-          }
-          return [{ port, sensor }]
-        })
-      : []
-
-  const detectedUltrasonicSensors =
-    hub && snapshot
-      ? PORT_NAMES.flatMap((port) => {
-          const sensor = snapshot.ultrasonicSensors[port]
-          if (!sensor) {
-            return []
-          }
-          return [{ port, sensor }]
-        })
-      : []
-
-  const detectedColorDistanceSensors =
-    hub && snapshot
-      ? PORT_NAMES.flatMap((port) => {
-          const sensor = snapshot.colorDistanceSensors[port]
-          if (!sensor) {
-            return []
-          }
-          return [{ port, sensor }]
-        })
-      : []
-
-  const totalSensors =
-    detectedForceSensors.length +
-    detectedColorSensors.length +
-    detectedUltrasonicSensors.length +
-    detectedColorDistanceSensors.length
+  const selectedEntry =
+    effectiveHubId === "all"
+      ? undefined
+      : hubs.find((h) => h.id === effectiveHubId)
 
   return (
     <main className="flex min-h-svh w-full flex-col gap-4 p-4 lg:p-5">
       <header className="chassis-panel flex flex-wrap items-center justify-between gap-4 rounded-lg border border-border px-4 py-3">
         <div className="flex items-center gap-3">
+          {hubs.length > 0 && (
+            <Button
+              variant="outline"
+              size="icon-sm"
+              aria-label={sidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
+              onClick={() => setSidebarOpen((open) => !open)}
+            >
+              {sidebarOpen ? (
+                <PanelLeftCloseIcon className="size-4" />
+              ) : (
+                <PanelLeftOpenIcon className="size-4" />
+              )}
+            </Button>
+          )}
           <img
             src="/favicon.svg"
             alt=""
@@ -134,56 +116,17 @@ function ControlCenterPage() {
               Pybricks Control Center
             </h1>
             <p className="text-sm text-muted-foreground">
-              Control your Pybricks hub, motors, and sensors over Bluetooth.
+              Control your Pybricks hubs, motors, and sensors over Bluetooth.
             </p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Toggle
-            aria-label="Toggle dark mode"
-            pressed={darkMode}
-            onPressedChange={setDarkMode}
-            className="size-8 p-0"
-          >
-            {darkMode ? (
-              <SunIcon className="size-4" />
-            ) : (
-              <MoonIcon className="size-4" />
-            )}
-          </Toggle>
-
-          {isConnected && (
-            <>
-              {isProgramRunning ? (
-                <Button
-                  variant="secondary"
-                  disabled={programBusy}
-                  onClick={() => void stopActiveProgram()}
-                >
-                  <SquareIcon data-icon="inline-start" />
-                  Stop Program
-                </Button>
-              ) : (
-                <Button
-                  disabled={programBusy}
-                  onClick={() => void startActiveProgram()}
-                >
-                  <PlayIcon data-icon="inline-start" />
-                  Start Program
-                </Button>
-              )}
-              <Button
-                variant="outline"
-                disabled={programBusy}
-                onClick={() => void disconnectActiveHub()}
-              >
-                <UnplugIcon data-icon="inline-start" />
-                Disconnect
-              </Button>
-            </>
-          )}
-        </div>
+        <HeaderActions
+          hubs={hubs}
+          connecting={connecting}
+          darkMode={darkMode}
+          onDarkModeChange={setDarkMode}
+        />
       </header>
 
       {error && (
@@ -196,119 +139,340 @@ function ControlCenterPage() {
         </Alert>
       )}
 
-      {!hub && (
+      {hubs.length === 0 && (
         <HubOnboarding
           connecting={connecting}
-          isSimulated={isSimulated}
+          isSimulated={connectingMode === "simulated"}
           flashProgress={flashProgress}
           onConnectReal={() => void connectRealHub()}
           onConnectSimulated={() => void connectSimulatedHub(true)}
         />
       )}
 
-      {hub && snapshot && (
-        <div className="flex flex-col gap-4">
-          {isConnected && !isProgramRunning && (
-            <Alert>
-              <SquareIcon />
-              <div className="flex flex-1 flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-col gap-0.5">
-                  <AlertTitle>Program stopped</AlertTitle>
-                  <AlertDescription>
-                    The hub is still connected over Bluetooth, but the control
-                    runtime is stopped. Start the program to resume commands.
-                  </AlertDescription>
-                </div>
-                <Button
-                  size="xs"
-                  disabled={programBusy}
-                  onClick={() => void startActiveProgram()}
+      {hubs.length > 0 && (
+        <div
+          className={cn(
+            "grid flex-1 gap-4",
+            sidebarOpen ? "lg:grid-cols-[270px_1fr]" : "grid-cols-1"
+          )}
+        >
+          {sidebarOpen && (
+            <aside
+              aria-label="Workspace navigation and hub roster"
+              className="chassis-panel flex h-fit flex-col gap-4 rounded-lg border border-border p-3 lg:sticky lg:top-4"
+            >
+              <nav aria-label="Sections" className="flex flex-col gap-1">
+                <span className="px-2 pb-1 text-xs font-medium tracking-wider text-foreground uppercase">
+                  Views
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSection("controls")}
+                  aria-current={section === "controls" ? "page" : undefined}
+                  className={cn(
+                    "flex items-center justify-between rounded-md px-2.5 py-2 text-sm font-medium transition-colors",
+                    section === "controls"
+                      ? "bg-secondary text-foreground"
+                      : "text-muted-foreground hover:bg-secondary/50 hover:text-foreground"
+                  )}
                 >
-                  <PlayIcon data-icon="inline-start" />
-                  Start Program
-                </Button>
+                  <span className="flex items-center gap-2">
+                    <SlidersHorizontalIcon className="size-4" />
+                    Motors &amp; Sensors
+                  </span>
+                  <Badge variant="outline" className="font-mono">
+                    {allDeviceCount}
+                  </Badge>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setSection("hubs")}
+                  aria-current={section === "hubs" ? "page" : undefined}
+                  className={cn(
+                    "flex items-center justify-between rounded-md px-2.5 py-2 text-sm font-medium transition-colors",
+                    section === "hubs"
+                      ? "bg-secondary text-foreground"
+                      : "text-muted-foreground hover:bg-secondary/50 hover:text-foreground"
+                  )}
+                >
+                  <span className="flex items-center gap-2">
+                    <CpuIcon className="size-4" />
+                    Hubs
+                  </span>
+                  <Badge variant="outline" className="font-mono">
+                    {hubs.length}
+                  </Badge>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setSection("console")}
+                  aria-current={section === "console" ? "page" : undefined}
+                  className={cn(
+                    "flex items-center justify-between rounded-md px-2.5 py-2 text-sm font-medium transition-colors",
+                    section === "console"
+                      ? "bg-secondary text-foreground"
+                      : "text-muted-foreground hover:bg-secondary/50 hover:text-foreground"
+                  )}
+                >
+                  <span className="flex items-center gap-2">
+                    <TerminalIcon className="size-4" />
+                    Console
+                  </span>
+                </button>
+              </nav>
+
+              <Separator />
+
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center justify-between px-2">
+                  <span className="text-xs font-medium tracking-wider text-foreground uppercase">
+                    Hub Roster ({hubs.length})
+                  </span>
+                  {effectiveHubId !== "all" && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedHubId("all")}
+                      className="text-xs font-medium text-primary hover:underline"
+                    >
+                      Show all
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  {hubs.map((entry) => {
+                    const isDisconnected =
+                      entry.snapshot.connectionState === "disconnected"
+                    const isRunning =
+                      !isDisconnected && entry.snapshot.programRunning
+                    const isSelected = effectiveHubId === entry.id
+
+                    return (
+                      <div
+                        key={entry.id}
+                        className={cn(
+                          "flex flex-col gap-2 rounded-md border bg-card p-2.5 transition-colors",
+                          isSelected ? "border-primary" : "border-border"
+                        )}
+                        style={{
+                          borderLeftWidth: 3,
+                          borderLeftColor: entry.color,
+                        }}
+                      >
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSelectedHubId(isSelected ? "all" : entry.id)
+                          }
+                          className="flex items-center justify-between gap-2 text-left"
+                        >
+                          <span className="flex min-w-0 items-center gap-1.5 text-sm font-medium text-foreground">
+                            <span
+                              aria-hidden="true"
+                              className="size-2 shrink-0 rounded-full"
+                              style={{
+                                backgroundColor: isDisconnected
+                                  ? "var(--destructive)"
+                                  : entry.color,
+                              }}
+                            />
+                            <span className="truncate">
+                              {entry.displayName}
+                            </span>
+                          </span>
+                          {!isDisconnected && (
+                            <span className="inline-flex shrink-0 items-center gap-1 font-mono text-xs text-foreground">
+                              <BatteryIcon className="size-3.5" />
+                              {entry.snapshot.battery.percentage}%
+                            </span>
+                          )}
+                        </button>
+
+                        <div className="flex items-center justify-between gap-1.5">
+                          <Badge
+                            variant={
+                              isDisconnected
+                                ? "destructive"
+                                : isRunning
+                                  ? "outline"
+                                  : "secondary"
+                            }
+                          >
+                            {isDisconnected
+                              ? "Disconnected"
+                              : isRunning
+                                ? "Running"
+                                : "Stopped"}
+                          </Badge>
+
+                          <div className="flex items-center gap-1">
+                            {!isDisconnected ? (
+                              <>
+                                {isRunning ? (
+                                  <Button
+                                    size="icon-xs"
+                                    variant="secondary"
+                                    aria-label={`Stop ${entry.displayName}`}
+                                    disabled={entry.programBusy}
+                                    onClick={() => void stopHubProgram(entry.id)}
+                                  >
+                                    <SquareIcon className="size-3" />
+                                  </Button>
+                                ) : (
+                                  <Button
+                                    size="icon-xs"
+                                    aria-label={`Start ${entry.displayName}`}
+                                    disabled={entry.programBusy}
+                                    onClick={() =>
+                                      void startHubProgram(entry.id)
+                                    }
+                                  >
+                                    <PlayIcon className="size-3" />
+                                  </Button>
+                                )}
+                                <Button
+                                  size="icon-xs"
+                                  variant="ghost"
+                                  aria-label={`Disconnect ${entry.displayName}`}
+                                  disabled={entry.programBusy}
+                                  onClick={() => void disconnectHub(entry.id)}
+                                >
+                                  <UnplugIcon className="size-3" />
+                                </Button>
+                              </>
+                            ) : (
+                              <>
+                                <Button
+                                  size="icon-xs"
+                                  aria-label={`Reconnect ${entry.displayName}`}
+                                  onClick={() => void reconnectHub(entry.id)}
+                                >
+                                  <RefreshCwIcon className="size-3" />
+                                </Button>
+                                <Button
+                                  size="icon-xs"
+                                  variant="ghost"
+                                  aria-label={`Dismiss ${entry.displayName}`}
+                                  onClick={() => dismissHub(entry.id)}
+                                >
+                                  <XIcon className="size-3" />
+                                </Button>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5 pt-1">
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    disabled={connecting}
+                    onClick={() => void connectRealHub()}
+                  >
+                    <BluetoothIcon data-icon="inline-start" />
+                    Add Hub
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    disabled={connecting}
+                    onClick={() => void connectSimulatedHub(false)}
+                  >
+                    <PlusIcon data-icon="inline-start" />
+                    Demo Hub
+                  </Button>
+                </div>
               </div>
-            </Alert>
+            </aside>
           )}
 
-          <HubCard hub={hub} snapshot={snapshot} />
+          <div className="flex min-w-0 flex-col gap-4">
+            {section === "controls" && (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-base font-semibold text-foreground">
+                      {selectedEntry
+                        ? `${selectedEntry.displayName} Devices`
+                        : "All Motors & Sensors"}
+                    </h2>
+                    {selectedEntry && (
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        onClick={() => setSelectedHubId("all")}
+                      >
+                        Clear hub filter
+                      </Button>
+                    )}
+                  </div>
 
-          {totalSensors > 0 && (
-            <section className="flex flex-col gap-3">
-              <h2 className="text-[11px] font-medium tracking-wider text-muted-foreground uppercase">
-                Sensors ({totalSensors})
-              </h2>
-              <div
-                className={
-                  totalSensors > 1
-                    ? "grid gap-4 lg:grid-cols-2 2xl:grid-cols-3"
-                    : "grid gap-4"
+                  <SegmentedControl
+                    aria-label="Filter device type"
+                    value={deviceFilter}
+                    onValueChange={(value) => {
+                      if (value) {
+                        setDeviceFilter(value as DeviceFilter)
+                      }
+                    }}
+                  >
+                    <SegmentedControlIndicator />
+                    <SegmentedControlItem value="all">
+                      All ({filteredDeviceCount})
+                    </SegmentedControlItem>
+                    <SegmentedControlItem value="motors">
+                      Motors ({filteredDevices.motors.length})
+                    </SegmentedControlItem>
+                    <SegmentedControlItem value="sensors">
+                      Sensors ({filteredDevices.totalSensors})
+                    </SegmentedControlItem>
+                  </SegmentedControl>
+                </div>
+
+                {(deviceFilter === "all" || deviceFilter === "sensors") && (
+                  <SensorsSection
+                    devices={filteredDevices}
+                    histories={histories}
+                  />
+                )}
+                {(deviceFilter === "all" || deviceFilter === "motors") && (
+                  <MotorsSection
+                    devices={filteredDevices}
+                    histories={histories}
+                  />
+                )}
+                {filteredDeviceCount === 0 && (
+                  <div className="rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
+                    No motors or sensors detected for the current selection.
+                  </div>
+                )}
+              </>
+            )}
+
+            {section === "hubs" && (
+              <div className="flex flex-col gap-4">
+                {(selectedEntry ? [selectedEntry] : hubs).map((entry) => (
+                  <HubCard key={entry.id} entry={entry} />
+                ))}
+              </div>
+            )}
+
+            {section === "console" && (
+              <HubConsolePanel
+                hubs={hubs}
+                selectedHubId={
+                  effectiveHubId === "all" ? undefined : effectiveHubId
                 }
-              >
-                {detectedForceSensors.map(({ port, sensor }) => (
-                  <ForceSensorCard
-                    key={`force-${port}`}
-                    sensor={sensor}
-                    samples={history.forceSensors[port] ?? []}
-                    isSimulated={isSimulated}
-                    disabled={controlsDisabled}
-                    wide={totalSensors === 1}
-                    onResetPeak={() => hub.resetForcePeak(port)}
-                  />
-                ))}
-                {detectedColorSensors.map(({ port, sensor }) => (
-                  <ColorSensorCard
-                    key={`color-${port}`}
-                    sensor={sensor}
-                    samples={history.colorSensors[port] ?? []}
-                    disabled={controlsDisabled}
-                  />
-                ))}
-                {detectedUltrasonicSensors.map(({ port, sensor }) => (
-                  <UltrasonicSensorCard
-                    key={`ultrasonic-${port}`}
-                    sensor={sensor}
-                    samples={history.ultrasonicSensors[port] ?? []}
-                    isSimulated={isSimulated}
-                    disabled={controlsDisabled}
-                    onResetMin={() => hub.resetUltrasonicMin(port)}
-                  />
-                ))}
-                {detectedColorDistanceSensors.map(({ port, sensor }) => (
-                  <ColorDistanceSensorCard
-                    key={`color-dist-${port}`}
-                    sensor={sensor}
-                    samples={history.colorDistanceSensors[port] ?? []}
-                    disabled={controlsDisabled}
-                  />
-                ))}
-              </div>
-            </section>
-          )}
-
-          {detectedMotors.length > 0 && (
-            <section className="flex flex-col gap-3">
-              <h2 className="text-[11px] font-medium tracking-wider text-muted-foreground uppercase">
-                Motors ({detectedMotors.length})
-              </h2>
-              <div className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">
-                {detectedMotors.map(({ port, motor, state }) => (
-                  <MotorCard
-                    key={port}
-                    motor={motor}
-                    state={state}
-                    samples={history.motors[port] ?? []}
-                    disabled={controlsDisabled}
-                  />
-                ))}
-              </div>
-            </section>
-          )}
-
-          <StdoutViewer
-            lines={snapshot.stdout}
-            onClear={() => hub.clearStdout()}
-          />
+                onSelectHubId={(id) => setSelectedHubId(id)}
+              />
+            )}
+          </div>
         </div>
       )}
     </main>
