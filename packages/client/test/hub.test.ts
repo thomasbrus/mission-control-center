@@ -293,4 +293,34 @@ describe("packages/client architecture boundaries", () => {
 
     await hub.disconnect()
   })
+
+  it("streams Color, Ultrasonic, and Color & Distance sensor telemetry over the runtime protocol", async () => {
+    const transport = createSimulatedTransport({
+      requireFlash: false,
+      writeLatencyMs: 1,
+      ultrasonicSource: () => 285,
+    })
+
+    const hub = await connectHub({ transport, watchdogTimeoutMs: 1000 })
+
+    await new Promise((r) => setTimeout(r, 220))
+
+    expect(hub.snapshot.colorSensors.D?.deviceName).toBe("Color Sensor")
+    expect(hub.snapshot.colorSensors.D?.colorName).not.toBe("None")
+
+    expect(hub.snapshot.ultrasonicSensors.E?.deviceName).toBe(
+      "Ultrasonic Sensor"
+    )
+    expect(hub.snapshot.ultrasonicSensors.E?.distanceMm).toBe(285)
+    expect(hub.snapshot.ultrasonicSensors.E?.minDistanceMm).toBe(285)
+
+    expect(hub.snapshot.colorDistanceSensors.F?.deviceName).toBe(
+      "Color & Distance Sensor"
+    )
+    expect(hub.snapshot.colorDistanceSensors.F?.distancePct).toBeGreaterThanOrEqual(
+      0
+    )
+
+    await hub.disconnect()
+  })
 })

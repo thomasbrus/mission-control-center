@@ -17,7 +17,9 @@ import {
   HOST_OPCODE,
   HUB_TYPE,
   MOTOR_STATE_FLAG,
+  SENSOR_COLOR,
   type DeviceTypeCode,
+  type SensorColorCode,
 } from "../protocol/constants"
 import { MockTransport } from "../transport/mock"
 
@@ -29,8 +31,27 @@ export interface SimulatedHubOptions {
   maxWriteSize?: number
   watchdogTimeoutMs?: number
   devices?: DeviceTypeCode[]
-  /** Optional simulated Force Sensor input on Port C (0..10 N, or null for idle). */
+  /** Optional simulated Force Sensor input (0..10 N, or null for idle). */
   forceSource?: () => number | null
+  /** Optional simulated Ultrasonic Sensor distance (0..2000 mm, or null for smooth wave). */
+  ultrasonicSource?: () => number | null
+  /** Optional simulated Color Sensor hue/saturation/value/reflection/colorCode. */
+  colorSource?: () => {
+    h: number
+    s: number
+    v: number
+    reflection: number
+    colorCode: SensorColorCode
+  } | null
+  /** Optional simulated Color & Distance Sensor reading. */
+  colorDistanceSource?: () => {
+    h: number
+    s: number
+    v: number
+    reflection: number
+    distancePct: number
+    colorCode: SensorColorCode
+  } | null
 }
 
 interface SimMotor {
@@ -109,8 +130,10 @@ export function createSimulatedTransport(
   const devices: DeviceTypeCode[] = options.devices ?? [
     DEVICE_TYPE.MOTOR,
     DEVICE_TYPE.MOTOR,
-    DEVICE_TYPE.UNKNOWN,
-    DEVICE_TYPE.NONE,
+    DEVICE_TYPE.FORCE_SENSOR,
+    DEVICE_TYPE.COLOR_SENSOR,
+    DEVICE_TYPE.ULTRASONIC_SENSOR,
+    DEVICE_TYPE.COLOR_DISTANCE_SENSOR,
   ]
   const watchdogTimeoutMs = options.watchdogTimeoutMs ?? 500
   let hasFlashed = !(options.requireFlash ?? false)
@@ -234,6 +257,19 @@ export function createSimulatedTransport(
     })
 
     const dtSec = 0.05
+    const SIM_COLOR_CYCLE: ReadonlyArray<{
+      h: number
+      s: number
+      v: number
+      reflection: number
+      colorCode: SensorColorCode
+    }> = [
+      { h: 0, s: 92, v: 88, reflection: 62, colorCode: SENSOR_COLOR.RED },
+      { h: 48, s: 94, v: 96, reflection: 84, colorCode: SENSOR_COLOR.YELLOW },
+      { h: 135, s: 82, v: 74, reflection: 51, colorCode: SENSOR_COLOR.GREEN },
+      { h: 214, s: 90, v: 82, reflection: 44, colorCode: SENSOR_COLOR.BLUE },
+      { h: 0, s: 4, v: 96, reflection: 95, colorCode: SENSOR_COLOR.WHITE },
+    ]
     let tickCount = 0
     tickTimer = setInterval(() => {
       if (!running || !transport.connected) {
@@ -332,7 +368,73 @@ export function createSimulatedTransport(
 
       const forceTenths = Math.round(simForceN * 10)
       const distTenths = Math.round(simForceN * 0.8 * 10)
-      const forceFlags = (simForceN >= 0.1 ? 0x01 : 0) | (simForceN >= 0.5 ? 0x02 : 0)
+
+      const colorIdx = Math.floor(simTimeSec / 3.5) % SIM_COLOR_CYCLE.length
+      const defaultColor = SIM_COLOR_CYCLE[colorIdx]!
+      const simColor = options.colorSource?.() ?? defaultColor
+
+      const defaultUltraMm = Math.round(
+        420 + Math.sin(simTimeSec * 0.9) * 340
+      )
+      const simUltraMm = options.ultrasonicSource?.() ?? defaultUltraMm
+
+      const defaultCdPct = Math.round(50 + Math.sin(simTimeSec * 1.15) * 40)
+      const simCd = options.colorDistanceSource?.() ?? {
+        ...SIM_COLOR_CYCLE[(colorIdx + 2) % SIM_COLOR_CYCLE.length]!,
+        distancePct: defaultCdPct,
+      }
+
+      devices.forEach((dtype, idx) => {
+        if (dtype === DEVICE_TYPE.FORCE_SENSOR) {
+          transport.emitNotification(
+            wrapAppData({
+              type: "force_sensor_state",
+              port: idx,
+              forceN: Number((forceTenths / 10).toFixed(1)),
+              distanceMm: Number((distTenths / 10).toFixed(1)),
+              touched: simForceN >= 0.1,
+              pressed: simForceN >= 0.5,
+            })
+          )
+        } else if (dtype === DEVICE_TYPE.COLOR_SENSOR && tickCount % 2 === 0) {
+          transport.emitNotification(
+            wrapAppData({
+              type: "color_sensor_state",
+              port: idx,
+              h: simColor.h,
+              s: simColor.s,
+              v: simColor.v,
+              reflection: simColor.reflection,
+              colorCode: simColor.colorCode,
+            })
+          )
+        } else if (dtype === DEVICE_TYPE.ULTRASONIC_SENSOR) {
+          transport.emitNotification(
+            wrapAppData({
+              type: "ultrasonic_sensor_state",
+              port: idx,
+              distanceMm: simUltraMm,
+              presence: false,
+            })
+          )
+        } else if (
+          dtype === DEVICE_TYPE.COLOR_DISTANCE_SENSOR &&
+          tickCount % 2 === 0
+        ) {
+          transport.emitNotification(
+            wrapAppData({
+              type: "color_distance_sensor_state",
+              port: idx,
+              h: simCd.h,
+              s: simCd.s,
+              v: simCd.v,
+              reflection: simCd.reflection,
+              distancePct: simCd.distancePct,
+              colorCode: simCd.colorCode,
+            })
+          )
+        }
+      })
 
       const nativeItems: RawNativeTelemetryItem[] = []
       motors.forEach((m, idx) => {
@@ -354,14 +456,6 @@ export function createSimulatedTransport(
           payload,
         })
       })
-      if (devices.length > 2 && devices[2] !== DEVICE_TYPE.MOTOR) {
-        nativeItems.push({
-          deviceId: LEGO_DEVICE_TYPE_ID.SPIKE_FORCE_SENSOR,
-          location: 2,
-          mode: 0,
-          payload: new Uint8Array([forceTenths, distTenths, forceFlags]),
-        })
-      }
       if (nativeItems.length > 0) {
         transport.emitNotification(wrapNativeTelemetry(nativeItems))
       }

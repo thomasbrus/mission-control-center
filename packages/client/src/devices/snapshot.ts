@@ -1,10 +1,13 @@
+import { LEGO_DEVICE_TYPE_ID } from "../ble/constants"
 import {
   DEVICE_TYPE,
   HUB_TYPE,
   PORT_NAMES,
+  SENSOR_COLOR,
   type DeviceTypeCode,
   type HubTypeCode,
   type PortName,
+  type SensorColorCode,
 } from "../protocol/constants"
 
 export type HubConnectionState =
@@ -60,6 +63,40 @@ export interface ForceSensorSnapshot {
   readonly deviceName: string
 }
 
+export interface ColorSensorSnapshot {
+  readonly port: PortName
+  readonly h: number
+  readonly s: number
+  readonly v: number
+  readonly reflection: number
+  readonly colorCode: SensorColorCode
+  readonly colorName: string
+  readonly deviceId: number
+  readonly deviceName: string
+}
+
+export interface UltrasonicSensorSnapshot {
+  readonly port: PortName
+  readonly distanceMm: number
+  readonly minDistanceMm: number
+  readonly presence: boolean
+  readonly deviceId: number
+  readonly deviceName: string
+}
+
+export interface ColorDistanceSensorSnapshot {
+  readonly port: PortName
+  readonly h: number
+  readonly s: number
+  readonly v: number
+  readonly reflection: number
+  readonly distancePct: number
+  readonly colorCode: SensorColorCode
+  readonly colorName: string
+  readonly deviceId: number
+  readonly deviceName: string
+}
+
 export interface NativePortTelemetrySnapshot {
   readonly port: PortName
   readonly manufacturer: number
@@ -90,6 +127,15 @@ export interface HubSnapshot {
   readonly forceSensors: Readonly<
     Partial<Record<PortName, ForceSensorSnapshot>>
   >
+  readonly colorSensors: Readonly<
+    Partial<Record<PortName, ColorSensorSnapshot>>
+  >
+  readonly ultrasonicSensors: Readonly<
+    Partial<Record<PortName, UltrasonicSensorSnapshot>>
+  >
+  readonly colorDistanceSensors: Readonly<
+    Partial<Record<PortName, ColorDistanceSensorSnapshot>>
+  >
   readonly stdout: readonly string[]
   readonly lastUpdatedAt: number
 }
@@ -106,6 +152,13 @@ export function createInitialSnapshot(
 ): HubSnapshot {
   const ports: Partial<Record<PortName, DeviceTypeCode>> = {}
   const motors: Partial<Record<PortName, MotorSnapshot>> = {}
+  const forceSensors: Partial<Record<PortName, ForceSensorSnapshot>> = {}
+  const colorSensors: Partial<Record<PortName, ColorSensorSnapshot>> = {}
+  const ultrasonicSensors: Partial<Record<PortName, UltrasonicSensorSnapshot>> =
+    {}
+  const colorDistanceSensors: Partial<
+    Record<PortName, ColorDistanceSensorSnapshot>
+  > = {}
 
   for (let i = 0; i < devices.length && i < PORT_NAMES.length; i++) {
     const port = PORT_NAMES[i]!
@@ -120,6 +173,51 @@ export function createInitialSnapshot(
         stalled: false,
         busy: false,
         limits: null,
+      }
+    } else if (deviceType === DEVICE_TYPE.FORCE_SENSOR) {
+      forceSensors[port] = {
+        port,
+        forceN: 0,
+        distanceMm: 0,
+        pressed: false,
+        touched: false,
+        peakForceN: 0,
+        deviceId: LEGO_DEVICE_TYPE_ID.SPIKE_FORCE_SENSOR,
+        deviceName: "Force Sensor",
+      }
+    } else if (deviceType === DEVICE_TYPE.COLOR_SENSOR) {
+      colorSensors[port] = {
+        port,
+        h: 0,
+        s: 0,
+        v: 0,
+        reflection: 0,
+        colorCode: SENSOR_COLOR.NONE,
+        colorName: "None",
+        deviceId: LEGO_DEVICE_TYPE_ID.SPIKE_COLOR_SENSOR,
+        deviceName: "Color Sensor",
+      }
+    } else if (deviceType === DEVICE_TYPE.ULTRASONIC_SENSOR) {
+      ultrasonicSensors[port] = {
+        port,
+        distanceMm: 2000,
+        minDistanceMm: 2000,
+        presence: false,
+        deviceId: LEGO_DEVICE_TYPE_ID.SPIKE_ULTRASONIC_SENSOR,
+        deviceName: "Ultrasonic Sensor",
+      }
+    } else if (deviceType === DEVICE_TYPE.COLOR_DISTANCE_SENSOR) {
+      colorDistanceSensors[port] = {
+        port,
+        h: 0,
+        s: 0,
+        v: 0,
+        reflection: 0,
+        distancePct: 100,
+        colorCode: SENSOR_COLOR.NONE,
+        colorName: "None",
+        deviceId: LEGO_DEVICE_TYPE_ID.COLOR_DIST_SENSOR,
+        deviceName: "Color & Distance Sensor",
       }
     }
   }
@@ -140,7 +238,10 @@ export function createInitialSnapshot(
     ports,
     nativePorts: {},
     motors,
-    forceSensors: {},
+    forceSensors,
+    colorSensors,
+    ultrasonicSensors,
+    colorDistanceSensors,
     stdout: [],
     lastUpdatedAt: Date.now(),
   }

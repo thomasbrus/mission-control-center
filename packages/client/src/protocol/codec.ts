@@ -1,14 +1,17 @@
 import {
   ACK_STATUS,
+  FORCE_SENSOR_FLAG,
   FRAME_SYNC,
   HOST_OPCODE,
   MOTOR_STATE_FLAG,
   STOP_MODE,
   TELEMETRY_PACKET,
+  ULTRASONIC_SENSOR_FLAG,
   type AckStatusCode,
   type DeviceTypeCode,
   type HostOpcode,
   type HubTypeCode,
+  type SensorColorCode,
   type StopModeName,
 } from "./constants"
 
@@ -70,6 +73,43 @@ export interface MotorStatePacket {
   busy: boolean
 }
 
+export interface ForceSensorStatePacket {
+  type: "force_sensor_state"
+  port: number
+  forceN: number
+  distanceMm: number
+  touched: boolean
+  pressed: boolean
+}
+
+export interface ColorSensorStatePacket {
+  type: "color_sensor_state"
+  port: number
+  h: number
+  s: number
+  v: number
+  reflection: number
+  colorCode: SensorColorCode
+}
+
+export interface UltrasonicSensorStatePacket {
+  type: "ultrasonic_sensor_state"
+  port: number
+  distanceMm: number
+  presence: boolean
+}
+
+export interface ColorDistanceSensorStatePacket {
+  type: "color_distance_sensor_state"
+  port: number
+  h: number
+  s: number
+  v: number
+  reflection: number
+  distancePct: number
+  colorCode: SensorColorCode
+}
+
 export type TelemetryPacket =
   | HelloPacket
   | AckPacket
@@ -78,6 +118,10 @@ export type TelemetryPacket =
   | HubImuPacket
   | MotorLimitsPacket
   | MotorStatePacket
+  | ForceSensorStatePacket
+  | ColorSensorStatePacket
+  | UltrasonicSensorStatePacket
+  | ColorDistanceSensorStatePacket
 
 const EMPTY_PAYLOAD = new Uint8Array(0)
 
@@ -345,6 +389,65 @@ export function decodeTelemetryPacket(data: Uint8Array): TelemetryPacket | null 
       }
     }
 
+    case TELEMETRY_PACKET.FORCE_SENSOR_STATE: {
+      if (data.length < 5) {
+        return null
+      }
+      const flags = view.getUint8(4)
+      return {
+        type: "force_sensor_state",
+        port: view.getUint8(1),
+        forceN: Number((Math.min(100, view.getUint8(2)) / 10).toFixed(1)),
+        distanceMm: Number((Math.min(80, view.getUint8(3)) / 10).toFixed(1)),
+        touched: (flags & FORCE_SENSOR_FLAG.TOUCHED) !== 0,
+        pressed: (flags & FORCE_SENSOR_FLAG.PRESSED) !== 0,
+      }
+    }
+
+    case TELEMETRY_PACKET.COLOR_SENSOR_STATE: {
+      if (data.length < 8) {
+        return null
+      }
+      return {
+        type: "color_sensor_state",
+        port: view.getUint8(1),
+        h: Math.min(360, view.getUint16(2, true)),
+        s: Math.min(100, view.getUint8(4)),
+        v: Math.min(100, view.getUint8(5)),
+        reflection: Math.min(100, view.getUint8(6)),
+        colorCode: view.getUint8(7) as SensorColorCode,
+      }
+    }
+
+    case TELEMETRY_PACKET.ULTRASONIC_SENSOR_STATE: {
+      if (data.length < 5) {
+        return null
+      }
+      const flags = view.getUint8(4)
+      return {
+        type: "ultrasonic_sensor_state",
+        port: view.getUint8(1),
+        distanceMm: Math.min(2000, view.getUint16(2, true)),
+        presence: (flags & ULTRASONIC_SENSOR_FLAG.PRESENCE) !== 0,
+      }
+    }
+
+    case TELEMETRY_PACKET.COLOR_DISTANCE_SENSOR_STATE: {
+      if (data.length < 9) {
+        return null
+      }
+      return {
+        type: "color_distance_sensor_state",
+        port: view.getUint8(1),
+        h: Math.min(360, view.getUint16(2, true)),
+        s: Math.min(100, view.getUint8(4)),
+        v: Math.min(100, view.getUint8(5)),
+        reflection: Math.min(100, view.getUint8(6)),
+        distancePct: Math.min(100, view.getUint8(7)),
+        colorCode: view.getUint8(8) as SensorColorCode,
+      }
+    }
+
     default:
       return null
   }
@@ -418,6 +521,59 @@ export function encodeTelemetryPacket(packet: TelemetryPacket): Uint8Array {
       view.setInt16(6, clampInt16(packet.speed), true)
       view.setInt16(8, clampInt16(packet.load), true)
       view.setUint8(10, packet.flags & 0xff)
+      return new Uint8Array(buf)
+    }
+
+    case "force_sensor_state": {
+      const buf = new Uint8Array(5)
+      buf[0] = TELEMETRY_PACKET.FORCE_SENSOR_STATE
+      buf[1] = packet.port & 0xff
+      buf[2] = Math.max(0, Math.min(100, Math.round(packet.forceN * 10)))
+      buf[3] = Math.max(0, Math.min(80, Math.round(packet.distanceMm * 10)))
+      buf[4] =
+        (packet.touched ? FORCE_SENSOR_FLAG.TOUCHED : 0) |
+        (packet.pressed ? FORCE_SENSOR_FLAG.PRESSED : 0)
+      return buf
+    }
+
+    case "color_sensor_state": {
+      const buf = new ArrayBuffer(8)
+      const view = new DataView(buf)
+      view.setUint8(0, TELEMETRY_PACKET.COLOR_SENSOR_STATE)
+      view.setUint8(1, packet.port & 0xff)
+      view.setUint16(2, Math.max(0, Math.min(360, Math.round(packet.h))), true)
+      view.setUint8(4, Math.max(0, Math.min(100, Math.round(packet.s))))
+      view.setUint8(5, Math.max(0, Math.min(100, Math.round(packet.v))))
+      view.setUint8(6, Math.max(0, Math.min(100, Math.round(packet.reflection))))
+      view.setUint8(7, packet.colorCode & 0xff)
+      return new Uint8Array(buf)
+    }
+
+    case "ultrasonic_sensor_state": {
+      const buf = new ArrayBuffer(5)
+      const view = new DataView(buf)
+      view.setUint8(0, TELEMETRY_PACKET.ULTRASONIC_SENSOR_STATE)
+      view.setUint8(1, packet.port & 0xff)
+      view.setUint16(
+        2,
+        Math.max(0, Math.min(2000, Math.round(packet.distanceMm))),
+        true
+      )
+      view.setUint8(4, packet.presence ? ULTRASONIC_SENSOR_FLAG.PRESENCE : 0)
+      return new Uint8Array(buf)
+    }
+
+    case "color_distance_sensor_state": {
+      const buf = new ArrayBuffer(9)
+      const view = new DataView(buf)
+      view.setUint8(0, TELEMETRY_PACKET.COLOR_DISTANCE_SENSOR_STATE)
+      view.setUint8(1, packet.port & 0xff)
+      view.setUint16(2, Math.max(0, Math.min(360, Math.round(packet.h))), true)
+      view.setUint8(4, Math.max(0, Math.min(100, Math.round(packet.s))))
+      view.setUint8(5, Math.max(0, Math.min(100, Math.round(packet.v))))
+      view.setUint8(6, Math.max(0, Math.min(100, Math.round(packet.reflection))))
+      view.setUint8(7, Math.max(0, Math.min(100, Math.round(packet.distancePct))))
+      view.setUint8(8, packet.colorCode & 0xff)
       return new Uint8Array(buf)
     }
   }

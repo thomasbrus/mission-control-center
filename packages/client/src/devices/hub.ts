@@ -33,6 +33,8 @@ import {
   DEVICE_TYPE,
   HOST_OPCODE,
   PORT_NAMES,
+  SENSOR_COLOR,
+  getSensorColorName,
   portIndexToName,
   type PortName,
 } from "../protocol/constants"
@@ -206,6 +208,26 @@ export class Hub {
     })
   }
 
+  resetUltrasonicMin(port: PortName): void {
+    this.store.update((prev) => {
+      const existing = prev.ultrasonicSensors[port]
+      if (!existing) {
+        return prev
+      }
+      return {
+        ...prev,
+        ultrasonicSensors: {
+          ...prev.ultrasonicSensors,
+          [port]: {
+            ...existing,
+            minDistanceMm: existing.distanceMm,
+          },
+        },
+        lastUpdatedAt: Date.now(),
+      }
+    })
+  }
+
   /**
    * Stops the running control runtime on the hub while keeping the BLE connection open.
    */
@@ -267,6 +289,19 @@ export class Hub {
       const nextMotors: Partial<Record<PortName, (typeof prev.motors)[PortName]>> = {
         ...prev.motors,
       }
+      const nextForceSensors: Partial<
+        Record<PortName, (typeof prev.forceSensors)[PortName]>
+      > = { ...prev.forceSensors }
+      const nextColorSensors: Partial<
+        Record<PortName, (typeof prev.colorSensors)[PortName]>
+      > = { ...prev.colorSensors }
+      const nextUltrasonicSensors: Partial<
+        Record<PortName, (typeof prev.ultrasonicSensors)[PortName]>
+      > = { ...prev.ultrasonicSensors }
+      const nextColorDistanceSensors: Partial<
+        Record<PortName, (typeof prev.colorDistanceSensors)[PortName]>
+      > = { ...prev.colorDistanceSensors }
+
       for (let i = 0; i < decoded.devices.length && i < PORT_NAMES.length; i++) {
         const port = PORT_NAMES[i]!
         const deviceType = decoded.devices[i]!
@@ -281,6 +316,63 @@ export class Hub {
             busy: false,
             limits: null,
           }
+        } else if (
+          deviceType === DEVICE_TYPE.FORCE_SENSOR &&
+          !nextForceSensors[port]
+        ) {
+          nextForceSensors[port] = {
+            port,
+            forceN: 0,
+            distanceMm: 0,
+            pressed: false,
+            touched: false,
+            peakForceN: 0,
+            deviceId: LEGO_DEVICE_TYPE_ID.SPIKE_FORCE_SENSOR,
+            deviceName: "Force Sensor",
+          }
+        } else if (
+          deviceType === DEVICE_TYPE.COLOR_SENSOR &&
+          !nextColorSensors[port]
+        ) {
+          nextColorSensors[port] = {
+            port,
+            h: 0,
+            s: 0,
+            v: 0,
+            reflection: 0,
+            colorCode: SENSOR_COLOR.NONE,
+            colorName: "None",
+            deviceId: LEGO_DEVICE_TYPE_ID.SPIKE_COLOR_SENSOR,
+            deviceName: "Color Sensor",
+          }
+        } else if (
+          deviceType === DEVICE_TYPE.ULTRASONIC_SENSOR &&
+          !nextUltrasonicSensors[port]
+        ) {
+          nextUltrasonicSensors[port] = {
+            port,
+            distanceMm: 2000,
+            minDistanceMm: 2000,
+            presence: false,
+            deviceId: LEGO_DEVICE_TYPE_ID.SPIKE_ULTRASONIC_SENSOR,
+            deviceName: "Ultrasonic Sensor",
+          }
+        } else if (
+          deviceType === DEVICE_TYPE.COLOR_DISTANCE_SENSOR &&
+          !nextColorDistanceSensors[port]
+        ) {
+          nextColorDistanceSensors[port] = {
+            port,
+            h: 0,
+            s: 0,
+            v: 0,
+            reflection: 0,
+            distancePct: 100,
+            colorCode: SENSOR_COLOR.NONE,
+            colorName: "None",
+            deviceId: LEGO_DEVICE_TYPE_ID.COLOR_DIST_SENSOR,
+            deviceName: "Color & Distance Sensor",
+          }
         }
       }
       return {
@@ -293,6 +385,10 @@ export class Hub {
         flashedOnConnect: prev.flashedOnConnect || flashed,
         ports: nextPorts,
         motors: nextMotors,
+        forceSensors: nextForceSensors,
+        colorSensors: nextColorSensors,
+        ultrasonicSensors: nextUltrasonicSensors,
+        colorDistanceSensors: nextColorDistanceSensors,
         lastUpdatedAt: Date.now(),
       }
     })
@@ -613,6 +709,130 @@ export class Hub {
                 load: packet.load,
                 stalled: packet.stalled,
                 busy: packet.busy,
+              },
+            },
+            lastUpdatedAt: Date.now(),
+          }
+        })
+        break
+      }
+
+      case "force_sensor_state": {
+        const port = portIndexToName(packet.port)
+        this.store.update((prev) => {
+          const existing = prev.forceSensors[port]
+          return {
+            ...prev,
+            ports:
+              prev.ports[port] === DEVICE_TYPE.FORCE_SENSOR
+                ? prev.ports
+                : { ...prev.ports, [port]: DEVICE_TYPE.FORCE_SENSOR },
+            forceSensors: {
+              ...prev.forceSensors,
+              [port]: {
+                port,
+                forceN: packet.forceN,
+                distanceMm: packet.distanceMm,
+                touched: packet.touched,
+                pressed: packet.pressed,
+                peakForceN: Math.max(existing?.peakForceN ?? 0, packet.forceN),
+                deviceId:
+                  existing?.deviceId ?? LEGO_DEVICE_TYPE_ID.SPIKE_FORCE_SENSOR,
+                deviceName: existing?.deviceName ?? "Force Sensor",
+              },
+            },
+            lastUpdatedAt: Date.now(),
+          }
+        })
+        break
+      }
+
+      case "color_sensor_state": {
+        const port = portIndexToName(packet.port)
+        this.store.update((prev) => {
+          const existing = prev.colorSensors[port]
+          return {
+            ...prev,
+            ports:
+              prev.ports[port] === DEVICE_TYPE.COLOR_SENSOR
+                ? prev.ports
+                : { ...prev.ports, [port]: DEVICE_TYPE.COLOR_SENSOR },
+            colorSensors: {
+              ...prev.colorSensors,
+              [port]: {
+                port,
+                h: packet.h,
+                s: packet.s,
+                v: packet.v,
+                reflection: packet.reflection,
+                colorCode: packet.colorCode,
+                colorName: getSensorColorName(packet.colorCode),
+                deviceId:
+                  existing?.deviceId ?? LEGO_DEVICE_TYPE_ID.SPIKE_COLOR_SENSOR,
+                deviceName: existing?.deviceName ?? "Color Sensor",
+              },
+            },
+            lastUpdatedAt: Date.now(),
+          }
+        })
+        break
+      }
+
+      case "ultrasonic_sensor_state": {
+        const port = portIndexToName(packet.port)
+        this.store.update((prev) => {
+          const existing = prev.ultrasonicSensors[port]
+          const prevMin = existing?.minDistanceMm ?? 2000
+          return {
+            ...prev,
+            ports:
+              prev.ports[port] === DEVICE_TYPE.ULTRASONIC_SENSOR
+                ? prev.ports
+                : { ...prev.ports, [port]: DEVICE_TYPE.ULTRASONIC_SENSOR },
+            ultrasonicSensors: {
+              ...prev.ultrasonicSensors,
+              [port]: {
+                port,
+                distanceMm: packet.distanceMm,
+                minDistanceMm:
+                  packet.distanceMm < prevMin ? packet.distanceMm : prevMin,
+                presence: packet.presence,
+                deviceId:
+                  existing?.deviceId ??
+                  LEGO_DEVICE_TYPE_ID.SPIKE_ULTRASONIC_SENSOR,
+                deviceName: existing?.deviceName ?? "Ultrasonic Sensor",
+              },
+            },
+            lastUpdatedAt: Date.now(),
+          }
+        })
+        break
+      }
+
+      case "color_distance_sensor_state": {
+        const port = portIndexToName(packet.port)
+        this.store.update((prev) => {
+          const existing = prev.colorDistanceSensors[port]
+          return {
+            ...prev,
+            ports:
+              prev.ports[port] === DEVICE_TYPE.COLOR_DISTANCE_SENSOR
+                ? prev.ports
+                : { ...prev.ports, [port]: DEVICE_TYPE.COLOR_DISTANCE_SENSOR },
+            colorDistanceSensors: {
+              ...prev.colorDistanceSensors,
+              [port]: {
+                port,
+                h: packet.h,
+                s: packet.s,
+                v: packet.v,
+                reflection: packet.reflection,
+                distancePct: packet.distancePct,
+                colorCode: packet.colorCode,
+                colorName: getSensorColorName(packet.colorCode),
+                deviceId:
+                  existing?.deviceId ?? LEGO_DEVICE_TYPE_ID.COLOR_DIST_SENSOR,
+                deviceName: existing?.deviceName ?? "Color & Distance Sensor",
               },
             },
             lastUpdatedAt: Date.now(),

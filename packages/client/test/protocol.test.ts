@@ -6,6 +6,7 @@ import {
   HOST_OPCODE,
   HUB_TYPE,
   MOTOR_STATE_FLAG,
+  SENSOR_COLOR,
   decodeTelemetryPacket,
   encodeFrame,
   encodeLightOnPayload,
@@ -119,5 +120,77 @@ describe("Telemetry codecs", () => {
     expect(view.getInt16(1, true)).toBe(500)
     expect(view.getInt32(3, true)).toBe(90_000)
     expect(view.getUint8(7)).toBe(2)
+  })
+
+  it("round-trips Force, Color, Ultrasonic, and Color & Distance sensor packets", () => {
+    const force = encodeTelemetryPacket({
+      type: "force_sensor_state",
+      port: 2,
+      forceN: 6.4,
+      distanceMm: 5.1,
+      touched: true,
+      pressed: true,
+    })
+    expect(decodeTelemetryPacket(force)).toEqual({
+      type: "force_sensor_state",
+      port: 2,
+      forceN: 6.4,
+      distanceMm: 5.1,
+      touched: true,
+      pressed: true,
+    })
+
+    const color = encodeTelemetryPacket({
+      type: "color_sensor_state",
+      port: 3,
+      h: 214,
+      s: 90,
+      v: 82,
+      reflection: 44,
+      colorCode: SENSOR_COLOR.BLUE,
+    })
+    expect(decodeTelemetryPacket(color)).toEqual({
+      type: "color_sensor_state",
+      port: 3,
+      h: 214,
+      s: 90,
+      v: 82,
+      reflection: 44,
+      colorCode: SENSOR_COLOR.BLUE,
+    })
+
+    const ultra = encodeTelemetryPacket({
+      type: "ultrasonic_sensor_state",
+      port: 4,
+      distanceMm: 1234,
+      presence: true,
+    })
+    expect(decodeTelemetryPacket(ultra)).toEqual({
+      type: "ultrasonic_sensor_state",
+      port: 4,
+      distanceMm: 1234,
+      presence: true,
+    })
+
+    const colorDist = encodeTelemetryPacket({
+      type: "color_distance_sensor_state",
+      port: 5,
+      h: 135,
+      s: 82,
+      v: 74,
+      reflection: 51,
+      distancePct: 37,
+      colorCode: SENSOR_COLOR.GREEN,
+    })
+    expect(decodeTelemetryPacket(colorDist)).toEqual({
+      type: "color_distance_sensor_state",
+      port: 5,
+      h: 135,
+      s: 82,
+      v: 74,
+      reflection: 51,
+      distancePct: 37,
+      colorCode: SENSOR_COLOR.GREEN,
+    })
   })
 })

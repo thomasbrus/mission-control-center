@@ -3,8 +3,14 @@ import ustruct
 import uselect
 from usys import stdin, stdout
 from pybricks.parameters import Color, Port, Stop
+import pybricks.pupdevices as _pup
 from pybricks.pupdevices import DCMotor, Motor
 from pybricks.tools import StopWatch, wait
+
+ForceSensor = getattr(_pup, "ForceSensor", None)
+ColorSensor = getattr(_pup, "ColorSensor", None)
+UltrasonicSensor = getattr(_pup, "UltrasonicSensor", None)
+ColorDistanceSensor = getattr(_pup, "ColorDistanceSensor", None)
 
 PROTOCOL_VERSION = 1
 RUNTIME_HASH = 0x00000000
@@ -29,6 +35,10 @@ PKT_BATTERY = 0x10
 PKT_IMU = 0x11
 PKT_MOTOR_LIMITS = 0x20
 PKT_MOTOR_STATE = 0x21
+PKT_FORCE_SENSOR_STATE = 0x30
+PKT_COLOR_SENSOR_STATE = 0x31
+PKT_ULTRASONIC_SENSOR_STATE = 0x32
+PKT_COLOR_DISTANCE_SENSOR_STATE = 0x33
 
 STATUS_ACK = 0
 STATUS_DONE = 1
@@ -38,9 +48,31 @@ STATUS_CANCELLED = 3
 DEV_NONE = 0
 DEV_MOTOR = 1
 DEV_DCMOTOR = 2
+DEV_FORCE_SENSOR = 3
+DEV_COLOR_SENSOR = 4
+DEV_ULTRASONIC_SENSOR = 5
+DEV_COLOR_DISTANCE_SENSOR = 6
 
 FLAG_STALLED = 1
 FLAG_BUSY = 2
+
+FLAG_FORCE_TOUCHED = 1
+FLAG_FORCE_PRESSED = 2
+
+COLOR_TABLE = (
+    (getattr(Color, "NONE", None), 0),
+    (getattr(Color, "BLACK", None), 1),
+    (getattr(Color, "WHITE", None), 2),
+    (getattr(Color, "RED", None), 3),
+    (getattr(Color, "ORANGE", None), 4),
+    (getattr(Color, "YELLOW", None), 5),
+    (getattr(Color, "GREEN", None), 6),
+    (getattr(Color, "CYAN", None), 7),
+    (getattr(Color, "BLUE", None), 8),
+    (getattr(Color, "VIOLET", None), 9),
+    (getattr(Color, "MAGENTA", None), 10),
+    (getattr(Color, "GRAY", None), 11),
+)
 
 STOP_MODES = (Stop.COAST, Stop.BRAKE, Stop.HOLD)
 
@@ -107,25 +139,73 @@ def _init_hub():
     raise RuntimeError("No supported Pybricks hub class found")
 
 
+def _probe_port(p):
+    try:
+        return Motor(p), DEV_MOTOR
+    except Exception:
+        pass
+    if ForceSensor is not None:
+        try:
+            return ForceSensor(p), DEV_FORCE_SENSOR
+        except Exception:
+            pass
+    if ColorSensor is not None:
+        try:
+            return ColorSensor(p), DEV_COLOR_SENSOR
+        except Exception:
+            pass
+    if UltrasonicSensor is not None:
+        try:
+            return UltrasonicSensor(p), DEV_ULTRASONIC_SENSOR
+        except Exception:
+            pass
+    if ColorDistanceSensor is not None:
+        try:
+            return ColorDistanceSensor(p), DEV_COLOR_DISTANCE_SENSOR
+        except Exception:
+            pass
+    try:
+        return DCMotor(p), DEV_DCMOTOR
+    except Exception:
+        pass
+    return None, DEV_NONE
+
+
 def _probe_ports(ports):
     devices = []
     device_types = []
     for p in ports:
-        dev = None
-        dtype = DEV_NONE
-        try:
-            dev = Motor(p)
-            dtype = DEV_MOTOR
-        except Exception:
-            try:
-                dev = DCMotor(p)
-                dtype = DEV_DCMOTOR
-            except Exception:
-                dev = None
-                dtype = DEV_NONE
+        dev, dtype = _probe_port(p)
         devices.append(dev)
         device_types.append(dtype)
     return devices, device_types
+
+
+def _clamp_u8(val, lo=0, hi=255):
+    v = int(round(val))
+    if v < lo:
+        return lo
+    if v > hi:
+        return hi
+    return v
+
+
+def _clamp_u16(val, lo=0, hi=65535):
+    v = int(round(val))
+    if v < lo:
+        return lo
+    if v > hi:
+        return hi
+    return v
+
+
+def _color_to_code(c):
+    if c is None:
+        return 0
+    for ref, code in COLOR_TABLE:
+        if ref is not None and c == ref:
+            return code
+    return 0
 
 
 def _clamp_i16(val):
@@ -235,6 +315,95 @@ def send_motor_state(port_idx, motor, is_busy):
         pass
 
 
+def send_force_sensor_state(port_idx, sensor):
+    try:
+        force_tenths = _clamp_u8(sensor.force() * 10, 0, 100)
+        dist_tenths = _clamp_u8(sensor.distance() * 10, 0, 80)
+        flags = 0
+        if sensor.touched():
+            flags |= FLAG_FORCE_TOUCHED
+        if sensor.pressed():
+            flags |= FLAG_FORCE_PRESSED
+        send_app_data(
+            ustruct.pack(
+                "<BBBBB",
+                PKT_FORCE_SENSOR_STATE,
+                port_idx,
+                force_tenths,
+                dist_tenths,
+                flags,
+            )
+        )
+    except Exception:
+        pass
+
+
+def send_color_sensor_state(port_idx, sensor):
+    try:
+        hsv = sensor.hsv()
+        h = _clamp_u16(hsv.h, 0, 360)
+        s = _clamp_u8(hsv.s, 0, 100)
+        v = _clamp_u8(hsv.v, 0, 100)
+        color_code = _color_to_code(sensor.color())
+        refl = _clamp_u8(sensor.reflection(), 0, 100)
+        send_app_data(
+            ustruct.pack(
+                "<BBHBBBB",
+                PKT_COLOR_SENSOR_STATE,
+                port_idx,
+                h,
+                s,
+                v,
+                refl,
+                color_code,
+            )
+        )
+    except Exception:
+        pass
+
+
+def send_ultrasonic_sensor_state(port_idx, sensor):
+    try:
+        dist_mm = _clamp_u16(sensor.distance(), 0, 2000)
+        send_app_data(
+            ustruct.pack(
+                "<BBHB",
+                PKT_ULTRASONIC_SENSOR_STATE,
+                port_idx,
+                dist_mm,
+                0,
+            )
+        )
+    except Exception:
+        pass
+
+
+def send_color_distance_sensor_state(port_idx, sensor):
+    try:
+        hsv = sensor.hsv()
+        h = _clamp_u16(hsv.h, 0, 360)
+        s = _clamp_u8(hsv.s, 0, 100)
+        v = _clamp_u8(hsv.v, 0, 100)
+        color_code = _color_to_code(sensor.color())
+        refl = _clamp_u8(sensor.reflection(), 0, 100)
+        dist_pct = _clamp_u8(sensor.distance(), 0, 100)
+        send_app_data(
+            ustruct.pack(
+                "<BBHBBBBB",
+                PKT_COLOR_DISTANCE_SENSOR_STATE,
+                port_idx,
+                h,
+                s,
+                v,
+                refl,
+                dist_pct,
+                color_code,
+            )
+        )
+    except Exception:
+        pass
+
+
 def main():
     hub, hub_type, ports = _init_hub()
     devices, device_types = _probe_ports(ports)
@@ -254,6 +423,7 @@ def main():
     watch = StopWatch()
     last_rx_ms = watch.time()
     last_hot_ms = 0
+    last_sensor_ms = 0
     last_battery_ms = 0
     watchdog_tripped = False
 
@@ -475,7 +645,9 @@ def main():
         if not watchdog_tripped and (now - last_rx_ms) > WATCHDOG_TIMEOUT_MS:
             watchdog_tripped = True
             for idx, dev in enumerate(devices):
-                if dev is not None:
+                if dev is not None and (
+                    device_types[idx] == DEV_MOTOR or device_types[idx] == DEV_DCMOTOR
+                ):
                     preempt_port(idx)
                     try:
                         dev.brake()
@@ -488,8 +660,27 @@ def main():
             last_hot_ms = now
             send_imu(hub)
             for idx, dev in enumerate(devices):
-                if device_types[idx] == DEV_MOTOR and dev is not None:
+                if dev is None:
+                    continue
+                dtype = device_types[idx]
+                if dtype == DEV_MOTOR:
                     send_motor_state(idx, dev, active_seq[idx] != 0)
+                elif dtype == DEV_FORCE_SENSOR:
+                    send_force_sensor_state(idx, dev)
+                elif dtype == DEV_ULTRASONIC_SENSOR:
+                    send_ultrasonic_sensor_state(idx, dev)
+
+        # 5b. Optical sensor telemetry (10 Hz / 100 ms to avoid mode-switch overhead)
+        if (now - last_sensor_ms) >= 100:
+            last_sensor_ms = now
+            for idx, dev in enumerate(devices):
+                if dev is None:
+                    continue
+                dtype = device_types[idx]
+                if dtype == DEV_COLOR_SENSOR:
+                    send_color_sensor_state(idx, dev)
+                elif dtype == DEV_COLOR_DISTANCE_SENSOR:
+                    send_color_distance_sensor_state(idx, dev)
 
         # 6. Slow telemetry (20 s)
         if (now - last_battery_ms) >= 20000:
