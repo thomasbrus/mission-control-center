@@ -289,7 +289,7 @@ export function HubOnboarding({
           className={cn(
             "relative justify-between overflow-hidden",
             webBluetoothSupported &&
-              "border-primary/50 bg-gradient-to-b from-primary/[0.07] via-card to-card ring-1 ring-primary/20"
+              "border-primary/50 bg-linear-to-b from-primary/[0.07] via-transparent to-transparent ring-1 ring-primary/20 dark:from-primary/15"
           )}
         >
           {webBluetoothSupported && (

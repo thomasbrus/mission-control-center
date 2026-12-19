@@ -11,6 +11,9 @@
 ## Card Styling
 
 - Do not add a colored left border to cards; it looks like AI slop.
+- For tinted surface gradients (e.g. `from-primary/[0.07]`), fade into `transparent` (`via-transparent to-transparent`) over the element's `bg-*` rather than into an opaque surface stop (`via-card`, `to-card`) — in Tailwind v4's premultiplied OKLab gradients, an opaque stop overwhelms a low-opacity stop almost immediately and washes out the tint.
+- Pair subtle light-mode gradient tint opacities with a stronger `dark:from-*` stop (e.g. `from-primary/[0.07] dark:from-primary/15`) so the tint stays visible on dark surfaces.
+- Place reusable surface classes with `.dark` overrides (like `.chassis-panel`) in `@layer components`, not `@layer utilities`, so higher-specificity `.dark` selectors do not clobber Tailwind utilities (`ring-*`, `bg-card/*`, `shadow-*`).
 
 ## Typography & Contrast
 
