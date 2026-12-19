@@ -41,6 +41,7 @@ import {
 import { cn } from "@workspace/ui/lib/utils"
 import {
   AlertTriangleIcon,
+  ChevronDownIcon,
   CopyIcon,
   DownloadIcon,
   EllipsisVerticalIcon,
@@ -507,7 +508,8 @@ function GamepadWorkspace({
       type,
       nextOrder,
       t1,
-      t2
+      t2,
+      activeBindings.map((b) => b.name)
     )
     db.bindings.insert(created)
     db.profiles.update(activeProfile.id, (draft) => {
@@ -737,7 +739,7 @@ function GamepadWorkspace({
                       </TooltipTrigger>
                       <TooltipContent>More</TooltipContent>
                     </Tooltip>
-                    <MenuContent>
+                    <MenuContent side="bottom" align="start">
                       <MenuItem
                         disabled={!activeProfile}
                         onClick={handleDuplicateProfile}
@@ -844,13 +846,24 @@ function GamepadWorkspace({
       {/* Main Two-Column Cockpit */}
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(360px,480px)_1fr]">
         {/* Left Column: Live Controller Stage */}
-        <Card
-          className={cn(
-            "xl:sticky xl:top-6",
-            mode === "drive" &&
-              "bg-gradient-to-br from-primary/[0.07] via-transparent to-transparent ring-1 ring-primary/40 dark:from-primary/15"
-          )}
-        >
+        <div className="flex min-w-0 flex-col gap-3 xl:sticky xl:top-6">
+          <div className="flex min-h-7 flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <h2 className="text-base font-semibold text-foreground">
+                Devices
+              </h2>
+              <Badge variant="outline" className="font-mono text-foreground">
+                {gamepads.length}
+              </Badge>
+            </div>
+          </div>
+
+          <Card
+            className={cn(
+              mode === "drive" &&
+                "bg-gradient-to-br from-primary/[0.07] via-transparent to-transparent ring-1 ring-primary/40 dark:from-primary/15"
+            )}
+          >
           <CardHeader className="pb-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <CardTitle className="flex min-w-0 items-center gap-2">
@@ -937,7 +950,8 @@ function GamepadWorkspace({
               </p>
             )}
           </CardContent>
-        </Card>
+          </Card>
+        </div>
 
         {/* Right Column: Controls List */}
         <div className="flex min-w-0 flex-col gap-3">
@@ -956,25 +970,24 @@ function GamepadWorkspace({
                 <MenuTrigger render={<Button type="button" size="sm" />}>
                   <PlusIcon className="size-4" />
                   Add control
+                  <ChevronDownIcon className="size-3.5 opacity-80" />
                 </MenuTrigger>
-                <MenuContent className="w-80">
+                <MenuContent side="bottom" align="end" className="min-w-64">
                   {BINDING_TYPES.map((type) => (
                     <MenuItem
                       key={type}
                       onClick={() => handleAddBinding(type)}
-                      className="items-start py-2"
+                      className="items-center py-2"
                     >
-                      <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-sm border border-border bg-secondary text-foreground">
+                      <span className="flex size-7 shrink-0 items-center justify-center rounded-sm border border-border bg-secondary text-foreground">
                         <BindingTypeIcon type={type} className="size-4" />
                       </span>
-                      <div className="flex flex-col gap-0.5">
-                        <span className="font-medium text-foreground">
-                          {BINDING_TYPE_META[type].label}
+                      <span className="text-sm font-medium text-foreground">
+                        {BINDING_TYPE_META[type].label}{" "}
+                        <span className="font-normal text-muted-foreground">
+                          (e.g. {BINDING_TYPE_META[type].example})
                         </span>
-                        <span className="text-sm text-muted-foreground">
-                          {BINDING_TYPE_META[type].description}
-                        </span>
-                      </div>
+                      </span>
                     </MenuItem>
                   ))}
                 </MenuContent>
@@ -1039,7 +1052,10 @@ function GamepadWorkspace({
                       </span>
                       <div className="min-w-0">
                         <div className="text-sm font-semibold text-foreground">
-                          {BINDING_TYPE_META[type].label}
+                          {BINDING_TYPE_META[type].label}{" "}
+                          <span className="font-normal text-muted-foreground">
+                            (e.g. {BINDING_TYPE_META[type].example})
+                          </span>
                         </div>
                         <p className="text-sm text-muted-foreground">
                           {BINDING_TYPE_META[type].description}
@@ -1061,6 +1077,7 @@ function GamepadWorkspace({
                   hubs={hubs}
                   feedback={liveFeedback.get(binding.id)}
                   onConfigure={() => setEditingBindingId(binding.id)}
+                  onDelete={() => handleDeleteBinding(binding.id)}
                   onToggleEnabled={(enabled) =>
                     handleUpdateBinding({ ...binding, enabled })
                   }
@@ -1096,7 +1113,6 @@ function GamepadWorkspace({
           captureBaselineRef.current = null
         }}
         onUpdate={handleUpdateBinding}
-        onDelete={handleDeleteBinding}
       />
     </div>
   )

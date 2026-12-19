@@ -1,7 +1,13 @@
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import { Card, CardContent } from "@workspace/ui/components/card"
-import { Switch } from "@workspace/ui/components/switch"
+import {
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuSeparator,
+  MenuTrigger,
+} from "@workspace/ui/components/menu"
 import {
   Tooltip,
   TooltipContent,
@@ -13,10 +19,14 @@ import {
   ArrowRightIcon,
   CogIcon,
   CompassIcon,
+  EllipsisVerticalIcon,
   GaugeIcon,
   GitForkIcon,
+  PauseIcon,
+  PlayIcon,
   SlidersHorizontalIcon,
   ToggleLeftIcon,
+  Trash2Icon,
 } from "lucide-react"
 
 import type { BindingLiveFeedback } from "../lib/gamepad/engine"
@@ -44,6 +54,7 @@ export interface GamepadBindingCardProps {
   hubs: readonly HubEntry[]
   feedback?: BindingLiveFeedback
   onConfigure: () => void
+  onDelete: () => void
   onToggleEnabled: (enabled: boolean) => void
   onHoverChange?: (hovered: boolean) => void
 }
@@ -204,7 +215,7 @@ function summarizeBehavior(binding: GamepadBinding): string {
       const cap =
         binding.controlMode === "dc"
           ? `${binding.maxSpeed}% power`
-          : `${binding.maxSpeed}°/s`
+          : `${binding.maxSpeed}% speed`
       const stop =
         binding.stopMode === "coast"
           ? "Coast"
@@ -220,13 +231,13 @@ function summarizeBehavior(binding: GamepadBinding): string {
           : ""
       }`
     case "differential":
-      return `${binding.driveStyle === "arcade" ? "Arcade" : "Tank"} · Up to ${binding.maxSpeed}°/s`
+      return `${binding.driveStyle === "arcade" ? "Arcade" : "Tank"} · Up to ${binding.maxSpeed}%`
     case "toggle":
       return binding.mode === "stall"
-        ? `Stops at physical limits · ${binding.speed}°/s`
-        : `${binding.collapsedAngle}° ↔ ${binding.extendedAngle}° · ${binding.speed}°/s`
+        ? `Stops at physical limits · ${binding.speed}%`
+        : `${binding.collapsedAngle}° ↔ ${binding.extendedAngle}° · ${binding.speed}%`
     case "stepper":
-      return `${binding.stepAngle}° per press · ${binding.speed}°/s`
+      return `${binding.stepAngle}° per press · ${binding.speed}%`
   }
 }
 
@@ -269,19 +280,32 @@ export function GamepadBindingCard({
   hubs,
   feedback,
   onConfigure,
+  onDelete,
   onToggleEnabled,
   onHoverChange,
 }: GamepadBindingCardProps) {
   const hubsById = new Map(hubs.map((h) => [h.id, h]))
   const meta = BINDING_TYPE_META[binding.type]
+  const displayName = binding.name || meta.label
   const isActiveOutput = Boolean(feedback?.active && binding.enabled)
+
+  function handleMenuAction(value: string) {
+    if (value === "configure") {
+      onConfigure()
+    } else if (value === "toggle-enabled") {
+      onToggleEnabled(!binding.enabled)
+    } else if (value === "delete") {
+      onDelete()
+    }
+  }
 
   return (
     <Card
       onMouseEnter={() => onHoverChange?.(true)}
       onMouseLeave={() => onHoverChange?.(false)}
       className={cn(
-        "transition-all",
+        "relative transition-all",
+        !driving && "cursor-pointer hover:border-primary/40",
         !binding.enabled && "opacity-60",
         selected && "ring-2 ring-primary/50",
         driving &&
@@ -291,7 +315,7 @@ export function GamepadBindingCard({
     >
       <CardContent className="flex flex-col gap-3 py-0">
         {/* Header row */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2.5">
             <span
               className={cn(
@@ -304,12 +328,21 @@ export function GamepadBindingCard({
               <BindingTypeIcon type={binding.type} className="size-4" />
             </span>
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
+              {driving ? (
                 <h3 className="truncate text-sm font-semibold text-foreground">
-                  {binding.name || meta.label}
+                  {displayName}
                 </h3>
-                <Badge variant="secondary">{meta.label}</Badge>
-              </div>
+              ) : (
+                <h3 className="truncate text-sm font-semibold text-foreground">
+                  <button
+                    type="button"
+                    onClick={onConfigure}
+                    className="text-left outline-none after:absolute after:inset-0 after:rounded-[inherit] focus-visible:after:ring-2 focus-visible:after:ring-ring"
+                  >
+                    {displayName}
+                  </button>
+                </h3>
+              )}
               <p className="text-sm text-muted-foreground">
                 {summarizeBehavior(binding)}
               </p>
@@ -319,67 +352,79 @@ export function GamepadBindingCard({
           {driving ? (
             <Badge
               variant={isActiveOutput ? "default" : "outline"}
-              className="font-mono text-xs tabular-nums"
+              className="shrink-0 font-mono text-xs tabular-nums"
             >
               {binding.enabled ? (feedback?.label ?? "Idle") : "Paused"}
             </Badge>
           ) : (
-            <div className="flex items-center gap-2">
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <div className="flex items-center">
-                      <Switch
-                        aria-label={`Enable ${binding.name}`}
-                        checked={binding.enabled}
-                        onCheckedChange={(checked) =>
-                          onToggleEnabled(Boolean(checked))
+            <div className="relative z-10 flex shrink-0 items-center gap-2">
+              {!binding.enabled && <Badge variant="outline">Paused</Badge>}
+              <Menu onAction={handleMenuAction}>
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <MenuTrigger
+                        render={
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="icon-sm"
+                          />
                         }
                       />
-                    </div>
-                  }
-                />
-                <TooltipContent>
-                  {binding.enabled ? "Disable" : "Enable"}
-                </TooltipContent>
-              </Tooltip>
-
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={onConfigure}
-              >
-                <SlidersHorizontalIcon className="size-3.5" />
-                Configure
-              </Button>
+                    }
+                    aria-label={`More actions for ${displayName}`}
+                  >
+                    <EllipsisVerticalIcon />
+                  </TooltipTrigger>
+                  <TooltipContent>More</TooltipContent>
+                </Tooltip>
+                <MenuContent side="bottom" align="end">
+                  <MenuItem value="configure">
+                    <SlidersHorizontalIcon />
+                    Configure
+                  </MenuItem>
+                  <MenuItem value="toggle-enabled">
+                    {binding.enabled ? <PauseIcon /> : <PlayIcon />}
+                    {binding.enabled ? "Pause" : "Resume"}
+                  </MenuItem>
+                  <MenuSeparator />
+                  <MenuItem value="delete" className="text-destructive">
+                    <Trash2Icon />
+                    Delete
+                  </MenuItem>
+                </MenuContent>
+              </Menu>
             </div>
           )}
         </div>
 
-        {/* Visual wiring strip: Controller Input -> Motor Target(s) */}
-        <div className="recessed-well flex flex-wrap items-center gap-2 rounded-md px-3 py-2">
-          <InputChips binding={binding} />
-          <ArrowRightIcon
-            className="size-3.5 shrink-0 text-foreground"
-            aria-hidden="true"
-          />
-          {binding.type === "differential" ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <MotorChips
-                targets={binding.leftTargets}
-                hubsById={hubsById}
-                prefix="L"
-              />
-              <MotorChips
-                targets={binding.rightTargets}
-                hubsById={hubsById}
-                prefix="R"
-              />
-            </div>
-          ) : (
-            <MotorChips targets={binding.targets} hubsById={hubsById} />
-          )}
+        {/* Visual wiring strip: Type and Controller Input -> Motor Target(s) */}
+        <div className="recessed-well flex flex-wrap items-center justify-between gap-2 rounded-md px-3 py-2">
+          <Badge variant="outline">{meta.label}</Badge>
+          <div className="flex flex-wrap items-center gap-2">
+            <InputChips binding={binding} />
+            <ArrowRightIcon
+              className="size-3.5 shrink-0 text-foreground"
+              aria-hidden="true"
+            />
+            {binding.type === "differential" ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <MotorChips
+                  targets={binding.leftTargets}
+                  hubsById={hubsById}
+                  prefix="L"
+                />
+                <MotorChips
+                  targets={binding.rightTargets}
+                  hubsById={hubsById}
+                  prefix="R"
+                />
+              </div>
+            ) : (
+              <MotorChips targets={binding.targets} hubsById={hubsById} />
+            )}
+          </div>
         </div>
 
         {/* Live output meter in Drive mode */}

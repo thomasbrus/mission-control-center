@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import type { PortName, StopModeName } from "@workspace/client"
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
@@ -42,12 +42,14 @@ import {
   CheckIcon,
   ChevronDownIcon,
   CompassIcon,
-  Trash2Icon,
   XIcon,
 } from "lucide-react"
 
 import { createMotorTarget } from "../lib/gamepad/db"
-import { calibrateServoCenter } from "../lib/gamepad/engine"
+import {
+  calibrateServoCenter,
+  resolveMotorSpeedDegPerSec,
+} from "../lib/gamepad/engine"
 import {
   BINDING_TYPE_META,
   type GamepadBinding,
@@ -71,7 +73,6 @@ export interface GamepadBindingDrawerProps {
   onRequestCapture: (req: CaptureRequest) => void
   onCancelCapture: () => void
   onUpdate: (next: GamepadBinding) => void
-  onDelete: (id: string) => void
 }
 
 function MotorSelector({
@@ -266,6 +267,53 @@ function MotorSelector({
   )
 }
 
+function formatResolvedSpeedHint(
+  percent: number,
+  targets: readonly MotorTarget[],
+  hubs: readonly HubEntry[]
+): string | undefined {
+  const hubsById = new Map(hubs.map((h) => [h.id, h]))
+  const resolved: {
+    hubId: string
+    hubName: string
+    port: PortName
+    degPerSec: number
+  }[] = []
+  const seen = new Set<string>()
+
+  for (const target of targets) {
+    const key = `${target.hubId}:${target.port}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    const hub = hubsById.get(target.hubId)
+    if (!hub || hub.snapshot.connectionState !== "connected") continue
+    const limits = hub.snapshot.motors[target.port]?.limits
+    if (!limits?.speed) continue
+    resolved.push({
+      hubId: target.hubId,
+      hubName: hub.displayName,
+      port: target.port,
+      degPerSec: resolveMotorSpeedDegPerSec(percent, limits.speed),
+    })
+  }
+
+  if (resolved.length === 0) return undefined
+
+  const uniqueSpeeds = new Set(resolved.map((r) => r.degPerSec))
+  if (uniqueSpeeds.size === 1) {
+    return `${resolved[0]!.degPerSec}°/s`
+  }
+
+  const multiHub = new Set(resolved.map((r) => r.hubId)).size > 1
+  return resolved
+    .map((r) =>
+      multiHub
+        ? `${r.hubName} ${r.port}: ${r.degPerSec}°/s`
+        : `Port ${r.port}: ${r.degPerSec}°/s`
+    )
+    .join(" · ")
+}
+
 function SliderField({
   label,
   value,
@@ -273,6 +321,7 @@ function SliderField({
   max,
   step = 1,
   formatValue,
+  description,
   onChange,
 }: {
   label: string
@@ -281,6 +330,7 @@ function SliderField({
   max: number
   step?: number
   formatValue: (v: number) => string
+  description?: string
   onChange: (v: number) => void
 }) {
   return (
@@ -304,6 +354,11 @@ function SliderField({
           }
         }}
       />
+      {description && (
+        <p className="text-sm text-muted-foreground tabular-nums">
+          {description}
+        </p>
+      )}
     </div>
   )
 }
@@ -388,22 +443,68 @@ export function GamepadBindingDrawer({
   onRequestCapture,
   onCancelCapture,
   onUpdate,
-  onDelete,
 }: GamepadBindingDrawerProps) {
   const [fineTuningOpen, setFineTuningOpen] = useState(false)
   const [calibrating, setCalibrating] = useState(false)
   const [calibrationNote, setCalibrationNote] = useState<string | null>(null)
+  const [draft, setDraft] = useState<GamepadBinding | null>(null)
+  const snapshotKeyRef = useRef<string | null>(null)
+
+  useEffect(() => {
+    if (!open || !binding) {
+      setDraft(null)
+      snapshotKeyRef.current = null
+      return
+    }
+    if (snapshotKeyRef.current !== binding.id) {
+      setDraft(structuredClone(binding))
+      snapshotKeyRef.current = binding.id
+    }
+  }, [open, binding])
+
+  const activeDraft =
+    draft && binding && draft.id === binding.id ? draft : binding
+
+  function updateDraft(updater: (prev: GamepadBinding) => GamepadBinding) {
+    setDraft((prev) => {
+      const base = prev ?? (binding ? structuredClone(binding) : null)
+      return base ? updater(base) : null
+    })
+  }
+
+  function handleCancel() {
+    onCancelCapture()
+    setCalibrationNote(null)
+    setDraft(null)
+    snapshotKeyRef.current = null
+    onOpenChange(false)
+  }
+
+  function handleSave() {
+    if (activeDraft) {
+      onUpdate(activeDraft)
+    }
+    onCancelCapture()
+    setCalibrationNote(null)
+    setDraft(null)
+    snapshotKeyRef.current = null
+    onOpenChange(false)
+  }
 
   const isCapturingSlot = (slot: string) =>
-    binding !== null &&
-    activeCapture?.bindingId === binding.id &&
+    activeDraft !== null &&
+    activeCapture?.bindingId === activeDraft.id &&
     activeCapture.slot === slot
 
   async function handleCalibrateServo() {
-    if (!binding || binding.type !== "servo" || binding.targets.length === 0) {
+    if (
+      !activeDraft ||
+      activeDraft.type !== "servo" ||
+      activeDraft.targets.length === 0
+    ) {
       return
     }
-    const first = binding.targets[0]!
+    const first = activeDraft.targets[0]!
     const hubEntry = hubs.find(
       (h) => h.id === first.hubId && h.snapshot.connectionState === "connected"
     )
@@ -418,11 +519,15 @@ export function GamepadBindingDrawer({
         hubEntry.hub.motor(first.port as PortName)
       )
       const suggested = Math.max(15, Math.min(180, halfRange - 5))
-      onUpdate({
-        ...binding,
-        maxAngle: suggested,
-        centerOffset: 0,
-      })
+      updateDraft((prev) =>
+        prev.type === "servo"
+          ? {
+              ...prev,
+              maxAngle: suggested,
+              centerOffset: 0,
+            }
+          : prev
+      )
       setCalibrationNote(
         `Centered at 0° (found ±${halfRange}° travel, set steering limit to ±${suggested}°).`
       )
@@ -436,18 +541,18 @@ export function GamepadBindingDrawer({
   return (
     <Drawer
       side="right"
-      open={open && binding !== null}
+      open={open && activeDraft !== null}
       onOpenChange={(next) => {
         if (!next) {
-          onCancelCapture()
-          setCalibrationNote(null)
+          handleCancel()
+        } else {
+          onOpenChange(true)
         }
-        onOpenChange(next)
       }}
     >
       <DrawerBackdrop />
       <DrawerContent>
-        {binding && (
+        {activeDraft && (
           <>
             <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
               <div className="flex min-w-0 flex-col gap-1">
@@ -456,11 +561,11 @@ export function GamepadBindingDrawer({
                     Configure control
                   </DrawerTitle>
                   <Badge variant="secondary">
-                    {BINDING_TYPE_META[binding.type].label}
+                    {BINDING_TYPE_META[activeDraft.type].label}
                   </Badge>
                 </div>
                 <DrawerDescription>
-                  {BINDING_TYPE_META[binding.type].description}
+                  {BINDING_TYPE_META[activeDraft.type].description}
                 </DrawerDescription>
               </div>
               <DrawerClose
@@ -486,17 +591,17 @@ export function GamepadBindingDrawer({
                   </span>
                   <Input
                     aria-label="Control name"
-                    value={binding.name}
+                    value={activeDraft.name}
                     onChange={(e) =>
-                      onUpdate({ ...binding, name: e.target.value })
+                      setDraft({ ...activeDraft, name: e.target.value })
                     }
                   />
                 </div>
                 <label className="flex h-9 shrink-0 items-center gap-2 text-sm text-foreground">
                   <Switch
-                    checked={binding.enabled}
+                    checked={activeDraft.enabled}
                     onCheckedChange={(checked) =>
-                      onUpdate({ ...binding, enabled: Boolean(checked) })
+                      setDraft({ ...activeDraft, enabled: Boolean(checked) })
                     }
                   />
                   Active
@@ -506,7 +611,7 @@ export function GamepadBindingDrawer({
               <Separator />
 
               {/* SPEED */}
-              {binding.type === "speed" && (
+              {activeDraft.type === "speed" && (
                 <>
                   <div className="flex flex-col gap-3">
                     <div className="flex flex-col gap-1.5">
@@ -515,14 +620,14 @@ export function GamepadBindingDrawer({
                       </span>
                       <SegmentedControl
                         aria-label="Control with"
-                        value={binding.inputMode}
+                        value={activeDraft.inputMode}
                         onValueChange={(val) => {
                           if (
                             val === "axis" ||
                             val === "triggers" ||
                             val === "buttons"
                           ) {
-                            onUpdate({ ...binding, inputMode: val })
+                            setDraft({ ...activeDraft, inputMode: val })
                           }
                         }}
                       >
@@ -539,67 +644,79 @@ export function GamepadBindingDrawer({
                       </SegmentedControl>
                     </div>
 
-                    {binding.inputMode === "axis" ? (
+                    {activeDraft.inputMode === "axis" ? (
                       <GamepadInputPicker
                         label="Stick axis"
-                        value={binding.axisInput}
+                        value={activeDraft.axisInput}
                         allowedKinds={["axis"]}
                         capturing={isCapturingSlot("axisInput")}
                         canCapture={canCapture}
                         onStartCapture={() =>
                           onRequestCapture({
-                            bindingId: binding.id,
+                            bindingId: activeDraft.id,
                             slot: "axisInput",
                             allowedKinds: ["axis"],
                             onCaptured: (input) =>
-                              onUpdate({ ...binding, axisInput: input }),
+                              updateDraft((prev) =>
+                                prev.type === "speed"
+                                  ? { ...prev, axisInput: input }
+                                  : prev
+                              ),
                           })
                         }
                         onCancelCapture={onCancelCapture}
                         onChange={(axisInput) =>
-                          onUpdate({ ...binding, axisInput })
+                          setDraft({ ...activeDraft, axisInput })
                         }
                       />
                     ) : (
                       <div className="flex flex-col gap-3">
                         <GamepadInputPicker
                           label="Forward"
-                          value={binding.positiveInput}
+                          value={activeDraft.positiveInput}
                           allowedKinds={["button"]}
                           capturing={isCapturingSlot("positiveInput")}
                           canCapture={canCapture}
                           onStartCapture={() =>
                             onRequestCapture({
-                              bindingId: binding.id,
+                              bindingId: activeDraft.id,
                               slot: "positiveInput",
                               allowedKinds: ["button"],
                               onCaptured: (input) =>
-                                onUpdate({ ...binding, positiveInput: input }),
+                                updateDraft((prev) =>
+                                  prev.type === "speed"
+                                    ? { ...prev, positiveInput: input }
+                                    : prev
+                                ),
                             })
                           }
                           onCancelCapture={onCancelCapture}
                           onChange={(positiveInput) =>
-                            onUpdate({ ...binding, positiveInput })
+                            setDraft({ ...activeDraft, positiveInput })
                           }
                         />
                         <GamepadInputPicker
                           label="Reverse"
-                          value={binding.negativeInput}
+                          value={activeDraft.negativeInput}
                           allowedKinds={["button"]}
                           capturing={isCapturingSlot("negativeInput")}
                           canCapture={canCapture}
                           onStartCapture={() =>
                             onRequestCapture({
-                              bindingId: binding.id,
+                              bindingId: activeDraft.id,
                               slot: "negativeInput",
                               allowedKinds: ["button"],
                               onCaptured: (input) =>
-                                onUpdate({ ...binding, negativeInput: input }),
+                                updateDraft((prev) =>
+                                  prev.type === "speed"
+                                    ? { ...prev, negativeInput: input }
+                                    : prev
+                                ),
                             })
                           }
                           onCancelCapture={onCancelCapture}
                           onChange={(negativeInput) =>
-                            onUpdate({ ...binding, negativeInput })
+                            setDraft({ ...activeDraft, negativeInput })
                           }
                         />
                       </div>
@@ -610,26 +727,39 @@ export function GamepadBindingDrawer({
 
                   <MotorSelector
                     label="Motors"
-                    targets={binding.targets}
+                    targets={activeDraft.targets}
                     hubs={hubs}
                     devices={devices}
-                    onChange={(targets) => onUpdate({ ...binding, targets })}
+                    onChange={(targets) =>
+                      setDraft({ ...activeDraft, targets })
+                    }
                   />
 
                   <Separator />
 
                   <SliderField
                     label={
-                      binding.controlMode === "dc" ? "Max power" : "Max speed"
+                      activeDraft.controlMode === "dc"
+                        ? "Max power"
+                        : "Max speed"
                     }
-                    value={binding.maxSpeed}
-                    min={binding.controlMode === "dc" ? 10 : 100}
-                    max={binding.controlMode === "dc" ? 100 : 1100}
-                    step={binding.controlMode === "dc" ? 5 : 50}
-                    formatValue={(v) =>
-                      binding.controlMode === "dc" ? `${v}%` : `${v}°/s`
+                    value={activeDraft.maxSpeed}
+                    min={10}
+                    max={100}
+                    step={5}
+                    formatValue={(v) => `${v}%`}
+                    description={
+                      activeDraft.controlMode === "speed"
+                        ? formatResolvedSpeedHint(
+                            activeDraft.maxSpeed,
+                            activeDraft.targets,
+                            hubs
+                          )
+                        : undefined
                     }
-                    onChange={(maxSpeed) => onUpdate({ ...binding, maxSpeed })}
+                    onChange={(maxSpeed) =>
+                      setDraft({ ...activeDraft, maxSpeed })
+                    }
                   />
 
                   <Collapsible
@@ -648,13 +778,13 @@ export function GamepadBindingDrawer({
                     <CollapsiblePanel className="mt-3 flex flex-col gap-4 rounded-md border border-border p-3">
                       <SliderField
                         label="Deadzone"
-                        value={Math.round(binding.deadzone * 100)}
+                        value={Math.round(activeDraft.deadzone * 100)}
                         min={0}
                         max={35}
                         step={1}
                         formatValue={(v) => `${v}%`}
                         onChange={(pct) =>
-                          onUpdate({ ...binding, deadzone: pct / 100 })
+                          setDraft({ ...activeDraft, deadzone: pct / 100 })
                         }
                       />
 
@@ -664,10 +794,10 @@ export function GamepadBindingDrawer({
                         </span>
                         <SegmentedControl
                           aria-label="Response feel"
-                          value={binding.curve}
+                          value={activeDraft.curve}
                           onValueChange={(val) => {
                             if (val === "linear" || val === "exponential") {
-                              onUpdate({ ...binding, curve: val })
+                              setDraft({ ...activeDraft, curve: val })
                             }
                           }}
                         >
@@ -682,9 +812,9 @@ export function GamepadBindingDrawer({
                       </div>
 
                       <StopModeControl
-                        value={binding.stopMode}
+                        value={activeDraft.stopMode}
                         onChange={(stopMode) =>
-                          onUpdate({ ...binding, stopMode })
+                          setDraft({ ...activeDraft, stopMode })
                         }
                       />
 
@@ -694,16 +824,12 @@ export function GamepadBindingDrawer({
                         </span>
                         <SegmentedControl
                           aria-label="Motor control"
-                          value={binding.controlMode}
+                          value={activeDraft.controlMode}
                           onValueChange={(val) => {
                             if (val === "speed" || val === "dc") {
-                              onUpdate({
-                                ...binding,
+                              setDraft({
+                                ...activeDraft,
                                 controlMode: val,
-                                maxSpeed:
-                                  val === "dc"
-                                    ? Math.min(100, Math.max(10, binding.maxSpeed))
-                                    : Math.max(100, binding.maxSpeed),
                               })
                             }
                           }}
@@ -727,26 +853,30 @@ export function GamepadBindingDrawer({
               )}
 
               {/* SERVO / STEERING */}
-              {binding.type === "servo" && (
+              {activeDraft.type === "servo" && (
                 <>
                   <GamepadInputPicker
                     label="Steering stick"
-                    value={binding.axisInput}
+                    value={activeDraft.axisInput}
                     allowedKinds={["axis"]}
                     capturing={isCapturingSlot("axisInput")}
                     canCapture={canCapture}
                     onStartCapture={() =>
                       onRequestCapture({
-                        bindingId: binding.id,
+                        bindingId: activeDraft.id,
                         slot: "axisInput",
                         allowedKinds: ["axis"],
                         onCaptured: (input) =>
-                          onUpdate({ ...binding, axisInput: input }),
+                          updateDraft((prev) =>
+                            prev.type === "servo"
+                              ? { ...prev, axisInput: input }
+                              : prev
+                          ),
                       })
                     }
                     onCancelCapture={onCancelCapture}
                     onChange={(axisInput) =>
-                      onUpdate({ ...binding, axisInput })
+                      setDraft({ ...activeDraft, axisInput })
                     }
                   />
 
@@ -754,29 +884,33 @@ export function GamepadBindingDrawer({
 
                   <MotorSelector
                     label="Motors with rotation sensors"
-                    targets={binding.targets}
+                    targets={activeDraft.targets}
                     hubs={hubs}
                     devices={devices}
-                    onChange={(targets) => onUpdate({ ...binding, targets })}
+                    onChange={(targets) =>
+                      setDraft({ ...activeDraft, targets })
+                    }
                   />
 
                   <Separator />
 
                   <SliderField
                     label="Steering range"
-                    value={binding.maxAngle}
+                    value={activeDraft.maxAngle}
                     min={15}
                     max={180}
                     step={5}
                     formatValue={(v) => `±${v}°`}
-                    onChange={(maxAngle) => onUpdate({ ...binding, maxAngle })}
+                    onChange={(maxAngle) =>
+                      setDraft({ ...activeDraft, maxAngle })
+                    }
                   />
 
                   <div className="flex flex-col gap-2">
                     <Button
                       type="button"
                       variant="outline"
-                      disabled={calibrating || binding.targets.length === 0}
+                      disabled={calibrating || activeDraft.targets.length === 0}
                       onClick={() => void handleCalibrateServo()}
                     >
                       <CompassIcon className="size-4" />
@@ -807,24 +941,24 @@ export function GamepadBindingDrawer({
                     <CollapsiblePanel className="mt-3 flex flex-col gap-4 rounded-md border border-border p-3">
                       <SliderField
                         label="Center trim"
-                        value={binding.centerOffset}
+                        value={activeDraft.centerOffset}
                         min={-45}
                         max={45}
                         step={1}
                         formatValue={(v) => `${v > 0 ? "+" : ""}${v}°`}
                         onChange={(centerOffset) =>
-                          onUpdate({ ...binding, centerOffset })
+                          setDraft({ ...activeDraft, centerOffset })
                         }
                       />
                       <SliderField
                         label="Deadzone"
-                        value={Math.round(binding.deadzone * 100)}
+                        value={Math.round(activeDraft.deadzone * 100)}
                         min={0}
                         max={35}
                         step={1}
                         formatValue={(v) => `${v}%`}
                         onChange={(pct) =>
-                          onUpdate({ ...binding, deadzone: pct / 100 })
+                          setDraft({ ...activeDraft, deadzone: pct / 100 })
                         }
                       />
                     </CollapsiblePanel>
@@ -833,7 +967,7 @@ export function GamepadBindingDrawer({
               )}
 
               {/* DIFFERENTIAL / TANK */}
-              {binding.type === "differential" && (
+              {activeDraft.type === "differential" && (
                 <>
                   <div className="flex flex-col gap-3">
                     <div className="flex flex-col gap-1.5">
@@ -842,10 +976,10 @@ export function GamepadBindingDrawer({
                       </span>
                       <SegmentedControl
                         aria-label="Steering style"
-                        value={binding.driveStyle}
+                        value={activeDraft.driveStyle}
                         onValueChange={(val) => {
                           if (val === "arcade" || val === "tank") {
-                            onUpdate({ ...binding, driveStyle: val })
+                            setDraft({ ...activeDraft, driveStyle: val })
                           }
                         }}
                       >
@@ -859,46 +993,54 @@ export function GamepadBindingDrawer({
                       </SegmentedControl>
                     </div>
 
-                    {binding.driveStyle === "arcade" ? (
+                    {activeDraft.driveStyle === "arcade" ? (
                       <>
                         <GamepadInputPicker
                           label="Forward / reverse"
-                          value={binding.throttleInput}
+                          value={activeDraft.throttleInput}
                           allowedKinds={["axis", "button"]}
                           capturing={isCapturingSlot("throttleInput")}
                           canCapture={canCapture}
                           onStartCapture={() =>
                             onRequestCapture({
-                              bindingId: binding.id,
+                              bindingId: activeDraft.id,
                               slot: "throttleInput",
                               allowedKinds: ["axis", "button"],
                               onCaptured: (input) =>
-                                onUpdate({ ...binding, throttleInput: input }),
+                                updateDraft((prev) =>
+                                  prev.type === "differential"
+                                    ? { ...prev, throttleInput: input }
+                                    : prev
+                                ),
                             })
                           }
                           onCancelCapture={onCancelCapture}
                           onChange={(throttleInput) =>
-                            onUpdate({ ...binding, throttleInput })
+                            setDraft({ ...activeDraft, throttleInput })
                           }
                         />
                         <GamepadInputPicker
                           label="Turn left / right"
-                          value={binding.turnInput}
+                          value={activeDraft.turnInput}
                           allowedKinds={["axis"]}
                           capturing={isCapturingSlot("turnInput")}
                           canCapture={canCapture}
                           onStartCapture={() =>
                             onRequestCapture({
-                              bindingId: binding.id,
+                              bindingId: activeDraft.id,
                               slot: "turnInput",
                               allowedKinds: ["axis"],
                               onCaptured: (input) =>
-                                onUpdate({ ...binding, turnInput: input }),
+                                updateDraft((prev) =>
+                                  prev.type === "differential"
+                                    ? { ...prev, turnInput: input }
+                                    : prev
+                                ),
                             })
                           }
                           onCancelCapture={onCancelCapture}
                           onChange={(turnInput) =>
-                            onUpdate({ ...binding, turnInput })
+                            setDraft({ ...activeDraft, turnInput })
                           }
                         />
                       </>
@@ -906,42 +1048,50 @@ export function GamepadBindingDrawer({
                       <>
                         <GamepadInputPicker
                           label="Left side input"
-                          value={binding.leftInput}
+                          value={activeDraft.leftInput}
                           allowedKinds={["axis", "button"]}
                           capturing={isCapturingSlot("leftInput")}
                           canCapture={canCapture}
                           onStartCapture={() =>
                             onRequestCapture({
-                              bindingId: binding.id,
+                              bindingId: activeDraft.id,
                               slot: "leftInput",
                               allowedKinds: ["axis", "button"],
                               onCaptured: (input) =>
-                                onUpdate({ ...binding, leftInput: input }),
+                                updateDraft((prev) =>
+                                  prev.type === "differential"
+                                    ? { ...prev, leftInput: input }
+                                    : prev
+                                ),
                             })
                           }
                           onCancelCapture={onCancelCapture}
                           onChange={(leftInput) =>
-                            onUpdate({ ...binding, leftInput })
+                            setDraft({ ...activeDraft, leftInput })
                           }
                         />
                         <GamepadInputPicker
                           label="Right side input"
-                          value={binding.rightInput}
+                          value={activeDraft.rightInput}
                           allowedKinds={["axis", "button"]}
                           capturing={isCapturingSlot("rightInput")}
                           canCapture={canCapture}
                           onStartCapture={() =>
                             onRequestCapture({
-                              bindingId: binding.id,
+                              bindingId: activeDraft.id,
                               slot: "rightInput",
                               allowedKinds: ["axis", "button"],
                               onCaptured: (input) =>
-                                onUpdate({ ...binding, rightInput: input }),
+                                updateDraft((prev) =>
+                                  prev.type === "differential"
+                                    ? { ...prev, rightInput: input }
+                                    : prev
+                                ),
                             })
                           }
                           onCancelCapture={onCancelCapture}
                           onChange={(rightInput) =>
-                            onUpdate({ ...binding, rightInput })
+                            setDraft({ ...activeDraft, rightInput })
                           }
                         />
                       </>
@@ -952,21 +1102,21 @@ export function GamepadBindingDrawer({
 
                   <MotorSelector
                     label="Left motors"
-                    targets={binding.leftTargets}
+                    targets={activeDraft.leftTargets}
                     hubs={hubs}
                     devices={devices}
                     onChange={(leftTargets) =>
-                      onUpdate({ ...binding, leftTargets })
+                      setDraft({ ...activeDraft, leftTargets })
                     }
                   />
 
                   <MotorSelector
                     label="Right motors"
-                    targets={binding.rightTargets}
+                    targets={activeDraft.rightTargets}
                     hubs={hubs}
                     devices={devices}
                     onChange={(rightTargets) =>
-                      onUpdate({ ...binding, rightTargets })
+                      setDraft({ ...activeDraft, rightTargets })
                     }
                   />
 
@@ -974,12 +1124,19 @@ export function GamepadBindingDrawer({
 
                   <SliderField
                     label="Max speed"
-                    value={binding.maxSpeed}
-                    min={100}
-                    max={1100}
-                    step={50}
-                    formatValue={(v) => `${v}°/s`}
-                    onChange={(maxSpeed) => onUpdate({ ...binding, maxSpeed })}
+                    value={activeDraft.maxSpeed}
+                    min={10}
+                    max={100}
+                    step={5}
+                    formatValue={(v) => `${v}%`}
+                    description={formatResolvedSpeedHint(
+                      activeDraft.maxSpeed,
+                      [...activeDraft.leftTargets, ...activeDraft.rightTargets],
+                      hubs
+                    )}
+                    onChange={(maxSpeed) =>
+                      setDraft({ ...activeDraft, maxSpeed })
+                    }
                   />
 
                   <Collapsible
@@ -996,34 +1153,34 @@ export function GamepadBindingDrawer({
                       />
                     </CollapsibleTrigger>
                     <CollapsiblePanel className="mt-3 flex flex-col gap-4 rounded-md border border-border p-3">
-                      {binding.driveStyle === "arcade" && (
+                      {activeDraft.driveStyle === "arcade" && (
                         <SliderField
                           label="Turn sensitivity"
-                          value={Math.round(binding.turnRate * 100)}
+                          value={Math.round(activeDraft.turnRate * 100)}
                           min={20}
                           max={150}
                           step={5}
                           formatValue={(v) => `${v}%`}
                           onChange={(pct) =>
-                            onUpdate({ ...binding, turnRate: pct / 100 })
+                            setDraft({ ...activeDraft, turnRate: pct / 100 })
                           }
                         />
                       )}
                       <SliderField
                         label="Deadzone"
-                        value={Math.round(binding.deadzone * 100)}
+                        value={Math.round(activeDraft.deadzone * 100)}
                         min={0}
                         max={35}
                         step={1}
                         formatValue={(v) => `${v}%`}
                         onChange={(pct) =>
-                          onUpdate({ ...binding, deadzone: pct / 100 })
+                          setDraft({ ...activeDraft, deadzone: pct / 100 })
                         }
                       />
                       <StopModeControl
-                        value={binding.stopMode}
+                        value={activeDraft.stopMode}
                         onChange={(stopMode) =>
-                          onUpdate({ ...binding, stopMode })
+                          setDraft({ ...activeDraft, stopMode })
                         }
                       />
                     </CollapsiblePanel>
@@ -1032,7 +1189,7 @@ export function GamepadBindingDrawer({
               )}
 
               {/* TOGGLE / TWO-POSITION */}
-              {binding.type === "toggle" && (
+              {activeDraft.type === "toggle" && (
                 <>
                   <div className="flex flex-col gap-3">
                     <div className="flex flex-col gap-1.5">
@@ -1041,14 +1198,14 @@ export function GamepadBindingDrawer({
                       </span>
                       <SegmentedControl
                         aria-label="Trigger with"
-                        value={binding.inputMode}
+                        value={activeDraft.inputMode}
                         onValueChange={(val) => {
                           if (
                             val === "single-button" ||
                             val === "two-buttons" ||
                             val === "axis"
                           ) {
-                            onUpdate({ ...binding, inputMode: val })
+                            setDraft({ ...activeDraft, inputMode: val })
                           }
                         }}
                       >
@@ -1065,93 +1222,109 @@ export function GamepadBindingDrawer({
                       </SegmentedControl>
                     </div>
 
-                    {binding.inputMode === "single-button" && (
+                    {activeDraft.inputMode === "single-button" && (
                       <GamepadInputPicker
                         label="Toggle button"
-                        value={binding.toggleInput}
+                        value={activeDraft.toggleInput}
                         allowedKinds={["button"]}
                         capturing={isCapturingSlot("toggleInput")}
                         canCapture={canCapture}
                         onStartCapture={() =>
                           onRequestCapture({
-                            bindingId: binding.id,
+                            bindingId: activeDraft.id,
                             slot: "toggleInput",
                             allowedKinds: ["button"],
                             onCaptured: (input) =>
-                              onUpdate({ ...binding, toggleInput: input }),
+                              updateDraft((prev) =>
+                                prev.type === "toggle"
+                                  ? { ...prev, toggleInput: input }
+                                  : prev
+                              ),
                           })
                         }
                         onCancelCapture={onCancelCapture}
                         onChange={(toggleInput) =>
-                          onUpdate({ ...binding, toggleInput })
+                          setDraft({ ...activeDraft, toggleInput })
                         }
                       />
                     )}
 
-                    {binding.inputMode === "two-buttons" && (
+                    {activeDraft.inputMode === "two-buttons" && (
                       <>
                         <GamepadInputPicker
                           label="Extend"
-                          value={binding.extendedInput}
+                          value={activeDraft.extendedInput}
                           allowedKinds={["button"]}
                           capturing={isCapturingSlot("extendedInput")}
                           canCapture={canCapture}
                           onStartCapture={() =>
                             onRequestCapture({
-                              bindingId: binding.id,
+                              bindingId: activeDraft.id,
                               slot: "extendedInput",
                               allowedKinds: ["button"],
                               onCaptured: (input) =>
-                                onUpdate({ ...binding, extendedInput: input }),
+                                updateDraft((prev) =>
+                                  prev.type === "toggle"
+                                    ? { ...prev, extendedInput: input }
+                                    : prev
+                                ),
                             })
                           }
                           onCancelCapture={onCancelCapture}
                           onChange={(extendedInput) =>
-                            onUpdate({ ...binding, extendedInput })
+                            setDraft({ ...activeDraft, extendedInput })
                           }
                         />
                         <GamepadInputPicker
                           label="Collapse"
-                          value={binding.collapsedInput}
+                          value={activeDraft.collapsedInput}
                           allowedKinds={["button"]}
                           capturing={isCapturingSlot("collapsedInput")}
                           canCapture={canCapture}
                           onStartCapture={() =>
                             onRequestCapture({
-                              bindingId: binding.id,
+                              bindingId: activeDraft.id,
                               slot: "collapsedInput",
                               allowedKinds: ["button"],
                               onCaptured: (input) =>
-                                onUpdate({ ...binding, collapsedInput: input }),
+                                updateDraft((prev) =>
+                                  prev.type === "toggle"
+                                    ? { ...prev, collapsedInput: input }
+                                    : prev
+                                ),
                             })
                           }
                           onCancelCapture={onCancelCapture}
                           onChange={(collapsedInput) =>
-                            onUpdate({ ...binding, collapsedInput })
+                            setDraft({ ...activeDraft, collapsedInput })
                           }
                         />
                       </>
                     )}
 
-                    {binding.inputMode === "axis" && (
+                    {activeDraft.inputMode === "axis" && (
                       <GamepadInputPicker
                         label="Stick axis (up = extend, down = collapse)"
-                        value={binding.axisInput}
+                        value={activeDraft.axisInput}
                         allowedKinds={["axis"]}
                         capturing={isCapturingSlot("axisInput")}
                         canCapture={canCapture}
                         onStartCapture={() =>
                           onRequestCapture({
-                            bindingId: binding.id,
+                            bindingId: activeDraft.id,
                             slot: "axisInput",
                             allowedKinds: ["axis"],
                             onCaptured: (input) =>
-                              onUpdate({ ...binding, axisInput: input }),
+                              updateDraft((prev) =>
+                                prev.type === "toggle"
+                                  ? { ...prev, axisInput: input }
+                                  : prev
+                              ),
                           })
                         }
                         onCancelCapture={onCancelCapture}
                         onChange={(axisInput) =>
-                          onUpdate({ ...binding, axisInput })
+                          setDraft({ ...activeDraft, axisInput })
                         }
                       />
                     )}
@@ -1161,10 +1334,12 @@ export function GamepadBindingDrawer({
 
                   <MotorSelector
                     label="Motors with rotation sensors"
-                    targets={binding.targets}
+                    targets={activeDraft.targets}
                     hubs={hubs}
                     devices={devices}
-                    onChange={(targets) => onUpdate({ ...binding, targets })}
+                    onChange={(targets) =>
+                      setDraft({ ...activeDraft, targets })
+                    }
                   />
 
                   <Separator />
@@ -1176,10 +1351,10 @@ export function GamepadBindingDrawer({
                       </span>
                       <SegmentedControl
                         aria-label="Stop positions"
-                        value={binding.mode}
+                        value={activeDraft.mode}
                         onValueChange={(val) => {
                           if (val === "angle" || val === "stall") {
-                            onUpdate({ ...binding, mode: val })
+                            setDraft({ ...activeDraft, mode: val })
                           }
                         }}
                       >
@@ -1193,24 +1368,24 @@ export function GamepadBindingDrawer({
                       </SegmentedControl>
                     </div>
 
-                    {binding.mode === "angle" && (
+                    {activeDraft.mode === "angle" && (
                       <div className="grid grid-cols-2 gap-3">
                         <AngleNumberField
                           label="Extended (°)"
-                          value={binding.extendedAngle}
+                          value={activeDraft.extendedAngle}
                           min={-3600}
                           max={3600}
                           onChange={(extendedAngle) =>
-                            onUpdate({ ...binding, extendedAngle })
+                            setDraft({ ...activeDraft, extendedAngle })
                           }
                         />
                         <AngleNumberField
                           label="Collapsed (°)"
-                          value={binding.collapsedAngle}
+                          value={activeDraft.collapsedAngle}
                           min={-3600}
                           max={3600}
                           onChange={(collapsedAngle) =>
-                            onUpdate({ ...binding, collapsedAngle })
+                            setDraft({ ...activeDraft, collapsedAngle })
                           }
                         />
                       </div>
@@ -1218,18 +1393,23 @@ export function GamepadBindingDrawer({
 
                     <SliderField
                       label="Speed"
-                      value={binding.speed}
-                      min={100}
-                      max={1100}
-                      step={50}
-                      formatValue={(v) => `${v}°/s`}
-                      onChange={(speed) => onUpdate({ ...binding, speed })}
+                      value={activeDraft.speed}
+                      min={10}
+                      max={100}
+                      step={5}
+                      formatValue={(v) => `${v}%`}
+                      description={formatResolvedSpeedHint(
+                        activeDraft.speed,
+                        activeDraft.targets,
+                        hubs
+                      )}
+                      onChange={(speed) => setDraft({ ...activeDraft, speed })}
                     />
 
                     <StopModeControl
-                      value={binding.stopMode}
+                      value={activeDraft.stopMode}
                       onChange={(stopMode) =>
-                        onUpdate({ ...binding, stopMode })
+                        setDraft({ ...activeDraft, stopMode })
                       }
                     />
                   </div>
@@ -1237,7 +1417,7 @@ export function GamepadBindingDrawer({
               )}
 
               {/* STEPPER / GEARBOX */}
-              {binding.type === "stepper" && (
+              {activeDraft.type === "stepper" && (
                 <>
                   <div className="flex flex-col gap-3">
                     <div className="flex flex-col gap-1.5">
@@ -1246,13 +1426,13 @@ export function GamepadBindingDrawer({
                       </span>
                       <SegmentedControl
                         aria-label="Trigger with"
-                        value={binding.inputMode}
+                        value={activeDraft.inputMode}
                         onValueChange={(val) => {
                           if (
                             val === "single-button" ||
                             val === "two-buttons"
                           ) {
-                            onUpdate({ ...binding, inputMode: val })
+                            setDraft({ ...activeDraft, inputMode: val })
                           }
                         }}
                       >
@@ -1268,44 +1448,52 @@ export function GamepadBindingDrawer({
 
                     <GamepadInputPicker
                       label="Step forward"
-                      value={binding.stepUpInput}
+                      value={activeDraft.stepUpInput}
                       allowedKinds={["button"]}
                       capturing={isCapturingSlot("stepUpInput")}
                       canCapture={canCapture}
                       onStartCapture={() =>
                         onRequestCapture({
-                          bindingId: binding.id,
+                          bindingId: activeDraft.id,
                           slot: "stepUpInput",
                           allowedKinds: ["button"],
                           onCaptured: (input) =>
-                            onUpdate({ ...binding, stepUpInput: input }),
+                            updateDraft((prev) =>
+                              prev.type === "stepper"
+                                ? { ...prev, stepUpInput: input }
+                                : prev
+                            ),
                         })
                       }
                       onCancelCapture={onCancelCapture}
                       onChange={(stepUpInput) =>
-                        onUpdate({ ...binding, stepUpInput })
+                        setDraft({ ...activeDraft, stepUpInput })
                       }
                     />
 
-                    {binding.inputMode === "two-buttons" && (
+                    {activeDraft.inputMode === "two-buttons" && (
                       <GamepadInputPicker
                         label="Step backward"
-                        value={binding.stepDownInput}
+                        value={activeDraft.stepDownInput}
                         allowedKinds={["button"]}
                         capturing={isCapturingSlot("stepDownInput")}
                         canCapture={canCapture}
                         onStartCapture={() =>
                           onRequestCapture({
-                            bindingId: binding.id,
+                            bindingId: activeDraft.id,
                             slot: "stepDownInput",
                             allowedKinds: ["button"],
                             onCaptured: (input) =>
-                              onUpdate({ ...binding, stepDownInput: input }),
+                              updateDraft((prev) =>
+                                prev.type === "stepper"
+                                  ? { ...prev, stepDownInput: input }
+                                  : prev
+                              ),
                           })
                         }
                         onCancelCapture={onCancelCapture}
                         onChange={(stepDownInput) =>
-                          onUpdate({ ...binding, stepDownInput })
+                          setDraft({ ...activeDraft, stepDownInput })
                         }
                       />
                     )}
@@ -1315,10 +1503,12 @@ export function GamepadBindingDrawer({
 
                   <MotorSelector
                     label="Motors with rotation sensors"
-                    targets={binding.targets}
+                    targets={activeDraft.targets}
                     hubs={hubs}
                     devices={devices}
-                    onChange={(targets) => onUpdate({ ...binding, targets })}
+                    onChange={(targets) =>
+                      setDraft({ ...activeDraft, targets })
+                    }
                   />
 
                   <Separator />
@@ -1335,10 +1525,12 @@ export function GamepadBindingDrawer({
                             type="button"
                             size="sm"
                             variant={
-                              binding.stepAngle === deg ? "default" : "outline"
+                              activeDraft.stepAngle === deg
+                                ? "default"
+                                : "outline"
                             }
                             onClick={() =>
-                              onUpdate({ ...binding, stepAngle: deg })
+                              setDraft({ ...activeDraft, stepAngle: deg })
                             }
                           >
                             {deg}°
@@ -1347,30 +1539,35 @@ export function GamepadBindingDrawer({
                       </div>
                       <AngleNumberField
                         label="Custom angle (°)"
-                        value={binding.stepAngle}
+                        value={activeDraft.stepAngle}
                         min={5}
                         max={720}
                         step={5}
                         onChange={(stepAngle) =>
-                          onUpdate({ ...binding, stepAngle })
+                          setDraft({ ...activeDraft, stepAngle })
                         }
                       />
                     </div>
 
                     <SliderField
                       label="Speed"
-                      value={binding.speed}
-                      min={100}
-                      max={1100}
-                      step={50}
-                      formatValue={(v) => `${v}°/s`}
-                      onChange={(speed) => onUpdate({ ...binding, speed })}
+                      value={activeDraft.speed}
+                      min={10}
+                      max={100}
+                      step={5}
+                      formatValue={(v) => `${v}%`}
+                      description={formatResolvedSpeedHint(
+                        activeDraft.speed,
+                        activeDraft.targets,
+                        hubs
+                      )}
+                      onChange={(speed) => setDraft({ ...activeDraft, speed })}
                     />
 
                     <StopModeControl
-                      value={binding.stopMode}
+                      value={activeDraft.stopMode}
                       onChange={(stopMode) =>
-                        onUpdate({ ...binding, stopMode })
+                        setDraft({ ...activeDraft, stopMode })
                       }
                     />
                   </div>
@@ -1378,25 +1575,23 @@ export function GamepadBindingDrawer({
               )}
             </div>
 
-            <div className="flex items-center justify-between gap-2 border-t border-border px-5 py-3">
+            <div className="flex items-center gap-3 border-t border-border px-5 py-4">
               <Button
                 type="button"
-                variant="destructive"
-                size="sm"
-                onClick={() => {
-                  onDelete(binding.id)
-                  onOpenChange(false)
-                }}
+                variant="outline"
+                size="lg"
+                className="flex-1"
+                onClick={handleCancel}
               >
-                <Trash2Icon className="size-4" />
-                Delete
+                Cancel
               </Button>
               <Button
                 type="button"
-                size="sm"
-                onClick={() => onOpenChange(false)}
+                size="lg"
+                className="flex-1"
+                onClick={handleSave}
               >
-                Done
+                Save
               </Button>
             </div>
           </>
