@@ -68,7 +68,7 @@ export function BatteryPackGauge({
           </MeterValue>
         </div>
 
-        <div className="mt-1.5">
+        <div className="mb-1.5">
           <BatteryPackSchematic percentage={pct} hubType={hubType} />
         </div>
       </Meter>

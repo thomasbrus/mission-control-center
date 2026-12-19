@@ -1292,27 +1292,27 @@ export function DeviceSchematicIcon({
     return (
       <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
         <rect
-          x="3"
-          y="3"
-          width="18"
-          height="18"
-          rx="4"
+          x="1"
+          y="1"
+          width="22"
+          height="22"
+          rx="4.5"
           fill="none"
           stroke="currentColor"
-          strokeWidth="1.6"
+          strokeWidth="1.8"
         />
         <circle
           cx="12"
           cy="12"
-          r="5.5"
+          r="6.2"
           fill="none"
           stroke="currentColor"
-          strokeWidth="1.4"
+          strokeWidth="1.6"
         />
         <path
-          d="M12 9 V15 M9 12 H15"
+          d="M12 8.5 V15.5 M8.5 12 H15.5"
           stroke="currentColor"
-          strokeWidth="1.6"
+          strokeWidth="1.8"
           strokeLinecap="round"
         />
       </svg>
@@ -1323,33 +1323,33 @@ export function DeviceSchematicIcon({
     return (
       <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
         <rect
-          x="7"
-          y="3"
-          width="10"
-          height="4.5"
+          x="6.5"
+          y="1.5"
+          width="11"
+          height="5"
           rx="1.2"
           fill="currentColor"
         />
         <line
           x1="12"
-          y1="7.5"
+          y1="6.5"
           x2="12"
-          y2="11"
+          y2="10.5"
           stroke="currentColor"
-          strokeWidth="2.2"
+          strokeWidth="2.4"
         />
         <rect
-          x="4.5"
-          y="11"
-          width="15"
-          height="10"
-          rx="2.5"
+          x="1"
+          y="10.5"
+          width="22"
+          height="12"
+          rx="2.8"
           fill="none"
           stroke="currentColor"
-          strokeWidth="1.6"
+          strokeWidth="1.8"
         />
-        <circle cx="8.5" cy="16" r="1.4" fill="currentColor" />
-        <circle cx="15.5" cy="16" r="1.4" fill="currentColor" />
+        <circle cx="7.5" cy="16.5" r="1.6" fill="currentColor" />
+        <circle cx="16.5" cy="16.5" r="1.6" fill="currentColor" />
       </svg>
     )
   }
@@ -1358,25 +1358,25 @@ export function DeviceSchematicIcon({
     return (
       <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
         <rect
-          x="3"
-          y="4"
-          width="18"
-          height="16"
-          rx="3.5"
+          x="1"
+          y="2.5"
+          width="22"
+          height="19"
+          rx="3.8"
           fill="none"
           stroke="currentColor"
-          strokeWidth="1.6"
+          strokeWidth="1.8"
         />
         <circle
           cx="12"
           cy="12"
-          r="5"
+          r="5.6"
           fill="none"
           stroke="currentColor"
-          strokeWidth="1.4"
+          strokeWidth="1.5"
           strokeDasharray="6 3"
         />
-        <circle cx="12" cy="12" r="2.2" fill="currentColor" />
+        <circle cx="12" cy="12" r="2.4" fill="currentColor" />
       </svg>
     )
   }
@@ -1385,30 +1385,30 @@ export function DeviceSchematicIcon({
     return (
       <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
         <rect
-          x="2.5"
-          y="6.5"
-          width="19"
-          height="11"
-          rx="5.5"
+          x="1"
+          y="5.5"
+          width="22"
+          height="13"
+          rx="6.5"
           fill="none"
           stroke="currentColor"
-          strokeWidth="1.6"
+          strokeWidth="1.8"
         />
         <circle
-          cx="8.5"
+          cx="8"
           cy="12"
-          r="3"
+          r="3.2"
           fill="none"
           stroke="currentColor"
-          strokeWidth="1.4"
+          strokeWidth="1.5"
         />
         <circle
-          cx="15.5"
+          cx="16"
           cy="12"
-          r="3"
+          r="3.2"
           fill="none"
           stroke="currentColor"
-          strokeWidth="1.4"
+          strokeWidth="1.5"
         />
       </svg>
     )
@@ -1418,41 +1418,41 @@ export function DeviceSchematicIcon({
     return (
       <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
         <rect
-          x="3"
-          y="7"
-          width="18"
-          height="12"
-          rx="2.5"
+          x="1"
+          y="6.5"
+          width="22"
+          height="14"
+          rx="2.8"
           fill="none"
           stroke="currentColor"
-          strokeWidth="1.6"
+          strokeWidth="1.8"
         />
         <line
-          x1="7"
-          y1="5"
-          x2="10"
-          y2="5"
+          x1="6"
+          y1="4"
+          x2="9.5"
+          y2="4"
           stroke="currentColor"
-          strokeWidth="1.8"
+          strokeWidth="2"
           strokeLinecap="round"
         />
         <line
-          x1="14"
-          y1="5"
-          x2="17"
-          y2="5"
+          x1="14.5"
+          y1="4"
+          x2="18"
+          y2="4"
           stroke="currentColor"
-          strokeWidth="1.8"
+          strokeWidth="2"
           strokeLinecap="round"
         />
-        <circle cx="8.5" cy="13" r="2.4" fill="currentColor" />
+        <circle cx="8" cy="13.5" r="2.6" fill="currentColor" />
         <circle
-          cx="15.5"
-          cy="13"
-          r="2.4"
+          cx="16"
+          cy="13.5"
+          r="2.6"
           fill="none"
           stroke="currentColor"
-          strokeWidth="1.4"
+          strokeWidth="1.5"
         />
       </svg>
     )
@@ -1461,15 +1461,15 @@ export function DeviceSchematicIcon({
   return (
     <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
       <rect
-        x="4"
-        y="4"
-        width="16"
-        height="16"
-        rx="3"
+        x="1"
+        y="1"
+        width="22"
+        height="22"
+        rx="4"
         fill="none"
         stroke="currentColor"
-        strokeWidth="1.4"
-        strokeDasharray="3 2.5"
+        strokeWidth="1.6"
+        strokeDasharray="3.5 3"
         opacity="0.5"
       />
     </svg>
