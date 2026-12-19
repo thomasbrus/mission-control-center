@@ -1,4 +1,3 @@
-import { useSyncExternalStore } from "react"
 import {
   DEVICE_TYPE,
   connectHub,
@@ -11,21 +10,22 @@ import {
   type HubSnapshot,
   type SimulatedLifecycleTiming,
 } from "@workspace/client"
+import { useSyncExternalStore } from "react"
 
 /**
- * Proportional connection & flashing delays for demo mode (~3.5s total on first connect),
+ * Proportional connection & flashing delays for demo mode (~2s total on first connect),
  * matching the relative pacing of a real BLE hub without slowing down runtime commands.
  */
 const DEMO_LIFECYCLE_TIMING: SimulatedLifecycleTiming = {
-  connectMs: 550,
-  checkMs: 280,
-  stopMs: 160,
-  metaWriteMs: 140,
-  uploadChunkMs: 45,
-  startMs: 500,
+  connectMs: 300,
+  checkMs: 180,
+  stopMs: 110,
+  metaWriteMs: 80,
+  uploadChunkMs: 22,
+  startMs: 280,
 }
 
-const DEMO_READY_SETTLE_MS = 220
+const DEMO_READY_SETTLE_MS = 140
 
 export const HUB_ACCENT_COLORS = [
   "#3b82f6",
@@ -147,7 +147,10 @@ function saveStoredAlias(id: string, alias: string | null): void {
   }
 }
 
-function resolveDisplayName(alias: string | null, hardwareName: string): string {
+function resolveDisplayName(
+  alias: string | null,
+  hardwareName: string
+): string {
   const trimmed = alias?.trim()
   return trimmed && trimmed.length > 0 ? trimmed : hardwareName
 }
@@ -159,7 +162,7 @@ function pickHubColor(existingHubs: readonly HubEntry[]): string {
       return color
     }
   }
-  const color = HUB_ACCENT_COLORS[nextColorIndex % HUB_ACCENT_COLORS.length]!
+  const color = HUB_ACCENT_COLORS[nextColorIndex % HUB_ACCENT_COLORS.length]
   nextColorIndex += 1
   return color
 }
@@ -191,7 +194,7 @@ function updateHubEntry(
     return
   }
   const nextHubs = state.hubs.slice()
-  nextHubs[index] = updater(nextHubs[index]!)
+  nextHubs[index] = updater(nextHubs[index])
   emit({ ...state, hubs: nextHubs })
 }
 
@@ -250,9 +253,7 @@ async function connectWithTransport(
         onDeviceSelected: (deviceId) => {
           const existing = state.hubs.find((entry) => entry.id === deviceId)
           if (existing && existing.snapshot.connectionState === "connected") {
-            throw new Error(
-              `${existing.displayName} is already connected.`
-            )
+            throw new Error(`${existing.displayName} is already connected.`)
           }
         },
       })
@@ -260,7 +261,7 @@ async function connectWithTransport(
     } else {
       const existingSimCount = state.hubs.filter((e) => e.isSimulated).length
       const preset =
-        DEMO_HUB_PRESETS[existingSimCount % DEMO_HUB_PRESETS.length]!
+        DEMO_HUB_PRESETS[existingSimCount % DEMO_HUB_PRESETS.length]
       const simIndex = nextSimSequence++
       hubId = replaceEntryId ?? `sim-${simIndex}`
       const presetName =
@@ -315,7 +316,8 @@ async function connectWithTransport(
     }
 
     const existingIndex = state.hubs.findIndex(
-      (entry) => entry.id === hubId || (replaceEntryId && entry.id === replaceEntryId)
+      (entry) =>
+        entry.id === hubId || (replaceEntryId && entry.id === replaceEntryId)
     )
     const previousEntry =
       existingIndex !== -1 ? state.hubs[existingIndex] : undefined
@@ -429,10 +431,18 @@ export function renameHub(id: string, rawAlias: string): void {
 
 export async function stopHubProgram(id: string): Promise<void> {
   const entry = state.hubs.find((h) => h.id === id)
-  if (!entry || entry.programBusy || entry.snapshot.connectionState !== "connected") {
+  if (
+    !entry ||
+    entry.programBusy ||
+    entry.snapshot.connectionState !== "connected"
+  ) {
     return
   }
-  updateHubEntry(id, (current) => ({ ...current, programBusy: true, error: null }))
+  updateHubEntry(id, (current) => ({
+    ...current,
+    programBusy: true,
+    error: null,
+  }))
   try {
     await entry.hub.stopProgram()
     updateHubEntry(id, (current) => ({ ...current, programBusy: false }))
@@ -448,7 +458,11 @@ export async function stopHubProgram(id: string): Promise<void> {
 
 export async function startHubProgram(id: string): Promise<void> {
   const entry = state.hubs.find((h) => h.id === id)
-  if (!entry || entry.programBusy || entry.snapshot.connectionState !== "connected") {
+  if (
+    !entry ||
+    entry.programBusy ||
+    entry.snapshot.connectionState !== "connected"
+  ) {
     return
   }
   updateHubEntry(id, (current) => ({
@@ -460,7 +474,10 @@ export async function startHubProgram(id: string): Promise<void> {
   try {
     await entry.hub.startProgram({
       onFlashProgress: (progress) => {
-        updateHubEntry(id, (current) => ({ ...current, flashProgress: progress }))
+        updateHubEntry(id, (current) => ({
+          ...current,
+          flashProgress: progress,
+        }))
       },
     })
     updateHubEntry(id, (current) => ({
@@ -522,7 +539,8 @@ export function dismissHub(id: string): void {
 
 export async function stopAllPrograms(): Promise<void> {
   const targets = state.hubs.filter(
-    (h) => h.snapshot.connectionState === "connected" && h.snapshot.programRunning
+    (h) =>
+      h.snapshot.connectionState === "connected" && h.snapshot.programRunning
   )
   await Promise.all(targets.map((h) => stopHubProgram(h.id)))
 }
