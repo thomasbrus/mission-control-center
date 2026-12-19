@@ -112,7 +112,7 @@ export function HeaderActions({
                 </TooltipTrigger>
                 <TooltipContent>More options</TooltipContent>
               </Tooltip>
-              <MenuContent>
+              <MenuContent side="bottom" align="end">
                 <MenuItem value="demo">Add Demo Hub</MenuItem>
               </MenuContent>
             </Menu>

@@ -257,7 +257,7 @@ export function HubCard({
             </TooltipTrigger>
             <TooltipContent>More</TooltipContent>
           </Tooltip>
-          <MenuContent>
+          <MenuContent side="bottom" align="end">
             <MenuItem value="rename">
               <PencilIcon />
               Rename
@@ -329,11 +329,22 @@ export function HubCard({
               placeholder={snapshot.name}
             />
           </div>
-          <div className="flex gap-2">
-            <Button type="submit">Save name</Button>
-            <DrawerClose render={<Button type="button" variant="outline" />}>
+          <div className="flex gap-3">
+            <DrawerClose
+              render={
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="lg"
+                  className="flex-1"
+                />
+              }
+            >
               Cancel
             </DrawerClose>
+            <Button type="submit" size="lg" className="flex-1">
+              Save name
+            </Button>
           </div>
         </form>
       </DrawerContent>

@@ -37,10 +37,14 @@ function SelectTrigger({
 
 function SelectContent({
   className,
+  side = "bottom",
+  align = "start",
   ...props
 }: React.ComponentProps<typeof SelectContentPrimitive>) {
   return (
     <SelectContentPrimitive
+      side={side}
+      align={align}
       className={cn(
         "max-h-(--available-height) min-w-(--anchor-width) overflow-y-auto rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-lg outline-none",
         className

@@ -23,6 +23,12 @@
 - Give icon-only buttons a tooltip describing their action, and an accessible name.
 - Keep tooltip text short: use an action such as "Rename", not "Rename <thing name>".
 
+## Interactive Controls & Popups
+
+- Identify the underlying UI pattern before building a control and apply its standard affordances consistently rather than mixing and matching ad-hoc styles — for example, labeled buttons that open a dropdown menu must include a trailing chevron (`ChevronDownIcon`), overflow action menus use an ellipsis icon, and direct action buttons do not.
+- Make important buttons easy to click: size buttons according to their role and context — for primary, confirmation, and dismissal actions in drawers or dialogs (such as "Done", "Save", and "Cancel"), use larger targets (`size="lg"`, and `flex-1` / generous width in footers) rather than compact `size="sm"` buttons. Reserve `sm` / `icon-sm` for dense toolbars, inline controls, and card headers.
+- Always set explicit `side` and `align` placement on popovers, dropdown menus, and selects based on where the trigger is positioned instead of relying on default center alignment (for example, `side="bottom" align="end"` for triggers on the right edge of a card or toolbar, and `side="bottom" align="start"` for triggers on the left).
+
 ## Contextual Copy
 
 - Write UI copy with its surrounding context in mind. Avoid spelling out information that is already clear from a control's placement or nearby interface, such as adding "All" to actions in the all-hubs controls.
