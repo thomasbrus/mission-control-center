@@ -2,7 +2,11 @@ import { HeadContent, Scripts, createRootRoute } from "@tanstack/react-router"
 
 import appCss from "@workspace/ui/globals.css?url"
 
+import { ControlCenterPage } from "../components/control-center"
+import { THEME_INIT_SCRIPT } from "../lib/theme"
+
 export const Route = createRootRoute({
+  component: ControlCenterPage,
   head: () => ({
     meta: [
       {
@@ -39,8 +43,9 @@ export const Route = createRootRoute({
 
 function RootDocument({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className="dark">
+    <html lang="en" className="dark" suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
         <HeadContent />
       </head>
       <body>

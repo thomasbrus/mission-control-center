@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react"
 import { type FlashProgress } from "@workspace/client"
 import {
   Alert,
@@ -22,11 +21,6 @@ import {
 } from "@workspace/ui/components/progress"
 import { cn } from "@workspace/ui/lib/utils"
 import {
-  TESTED_DEVICES,
-  TESTED_FIRMWARE,
-  TESTED_HUBS,
-} from "../lib/tested-hardware"
-import {
   AlertCircleIcon,
   BluetoothIcon,
   CheckCircle2Icon,
@@ -38,6 +32,12 @@ import {
   Loader2Icon,
   PlayIcon,
 } from "lucide-react"
+import { useEffect, useState } from "react"
+import {
+  TESTED_DEVICES,
+  TESTED_FIRMWARE,
+  TESTED_HUBS,
+} from "../lib/tested-hardware"
 
 export type WebBluetoothStatus = "supported" | "unsupported" | "insecure"
 
@@ -129,9 +129,7 @@ export function getConnectionSteps(
   return [
     {
       id: "pair",
-      label: isSimulated
-        ? "Start demo hub"
-        : "Select & pair via Bluetooth",
+      label: isSimulated ? "Start demo hub" : "Select & pair via Bluetooth",
       status: pairStatus,
     },
     {
@@ -358,6 +356,10 @@ export function HubOnboarding({
           </div>
 
           <CardFooter className="flex-col items-stretch gap-2.5 border-t border-border pt-3">
+            <p className="flex items-start gap-2 text-sm leading-relaxed text-muted-foreground">
+              <InfoIcon className="mt-1 size-4 shrink-0" />
+              <span>Uploads and starts a control program on your hub.</span>
+            </p>
             <Button
               variant={webBluetoothSupported ? "default" : "outline"}
               disabled={!webBluetoothSupported}
@@ -366,12 +368,6 @@ export function HubOnboarding({
               <BluetoothIcon data-icon="inline-start" />
               Connect Hub
             </Button>
-            <p className="flex items-start gap-2 text-sm leading-relaxed text-muted-foreground">
-              <InfoIcon className="mt-1 size-4 shrink-0" />
-              <span>
-                Uploads the control program to your hub automatically if needed.
-              </span>
-            </p>
           </CardFooter>
         </Card>
 
