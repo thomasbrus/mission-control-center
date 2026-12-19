@@ -1,11 +1,17 @@
 import { describe, expect, it } from "vitest"
 import {
+  LEGO_DEVICE_TYPE_ID,
   PYBRICKS_COMMAND,
   PYBRICKS_EVENT,
+  PYBRICKS_TELEMETRY_LEVEL,
+  PYBRICKS_TELEMETRY_MANUFACTURER,
   STDOUT_TELEMETRY_SYNC_0,
   STDOUT_TELEMETRY_SYNC_1,
   StdoutTelemetryDemuxer,
+  decodeNativeMotorTelemetry,
+  encodeSetTelemetryLevel,
   ensureRuntimeRunning,
+  parsePybricksEvent,
 } from "../src/ble"
 import { PROTOCOL_VERSION, RUNTIME_HASH } from "../src/generated/runtime"
 import { DEVICE_TYPE, HUB_TYPE, encodeTelemetryPacket } from "../src/protocol"
@@ -193,5 +199,75 @@ describe("ensureRuntimeRunning", () => {
 
     expect(result.flashed).toBe(true)
     expect(Array.from(result.helloPayload)).toEqual(Array.from(helloPayload))
+  })
+})
+
+describe("Pybricks v4.1 native telemetry", () => {
+  it("parses bundled WRITE_TELEMETRY messages and decodes motor payloads", () => {
+    // Message 1: Port A (location=0), SPIKE Medium Motor (id=48), 7-byte active payload
+    const m1Payload = new Uint8Array(7)
+    const m1View = new DataView(m1Payload.buffer)
+    m1View.setInt32(0, -1450, true) // angle
+    m1View.setInt16(4, 320, true) // speed
+    m1View.setUint8(6, 0x02) // stalled=true, done=false
+
+    // Message 2: Port B (location=1), SPIKE Large Motor (id=49), 4-byte idle payload
+    const m2Payload = new Uint8Array(4)
+    new DataView(m2Payload.buffer).setInt32(0, 720, true)
+
+    const buildMsg = (
+      id: number,
+      location: number,
+      mode: number,
+      payload: Uint8Array
+    ) => {
+      const buf = new Uint8Array(2 + 6 + payload.length)
+      const v = new DataView(buf.buffer)
+      v.setUint16(0, 6 + payload.length, true)
+      v.setUint8(2, PYBRICKS_TELEMETRY_MANUFACTURER.LEGO)
+      v.setUint16(3, id, true)
+      v.setUint16(5, location, true)
+      v.setUint8(7, mode)
+      buf.set(payload, 8)
+      return buf
+    }
+
+    const msg1 = buildMsg(LEGO_DEVICE_TYPE_ID.SPIKE_M_MOTOR, 0, 0, m1Payload)
+    const msg2 = buildMsg(LEGO_DEVICE_TYPE_ID.SPIKE_L_MOTOR, 1, 0, m2Payload)
+    const packet = new Uint8Array(1 + msg1.length + msg2.length)
+    packet[0] = PYBRICKS_EVENT.WRITE_TELEMETRY
+    packet.set(msg1, 1)
+    packet.set(msg2, 1 + msg1.length)
+
+    const event = parsePybricksEvent(packet)
+    expect(event?.type).toBe("telemetry")
+    if (event?.type !== "telemetry") {
+      return
+    }
+
+    expect(event.messages).toHaveLength(2)
+    expect(event.messages[0]!.deviceId).toBe(LEGO_DEVICE_TYPE_ID.SPIKE_M_MOTOR)
+    expect(event.messages[0]!.location).toBe(0)
+    expect(decodeNativeMotorTelemetry(event.messages[0]!.payload)).toEqual({
+      angle: -1450,
+      speed: 320,
+      stalled: true,
+      done: false,
+    })
+
+    expect(event.messages[1]!.deviceId).toBe(LEGO_DEVICE_TYPE_ID.SPIKE_L_MOTOR)
+    expect(event.messages[1]!.location).toBe(1)
+    expect(decodeNativeMotorTelemetry(event.messages[1]!.payload)).toEqual({
+      angle: 720,
+      speed: null,
+      stalled: null,
+      done: null,
+    })
+
+    expect(Array.from(encodeSetTelemetryLevel(PYBRICKS_TELEMETRY_LEVEL.MINIMAL))).toEqual([
+      PYBRICKS_COMMAND.WRITE_TELEMETRY,
+      0,
+      1,
+    ])
   })
 })

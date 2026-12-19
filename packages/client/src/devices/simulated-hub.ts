@@ -1,4 +1,10 @@
-import { PYBRICKS_COMMAND, PYBRICKS_EVENT } from "../ble/constants"
+import {
+  LEGO_DEVICE_TYPE_ID,
+  PYBRICKS_COMMAND,
+  PYBRICKS_EVENT,
+  PYBRICKS_STATUS_FLAG,
+  PYBRICKS_TELEMETRY_MANUFACTURER,
+} from "../ble/constants"
 import { PROTOCOL_VERSION, RUNTIME_HASH } from "../generated/runtime"
 import {
   FrameParser,
@@ -23,6 +29,8 @@ export interface SimulatedHubOptions {
   maxWriteSize?: number
   watchdogTimeoutMs?: number
   devices?: DeviceTypeCode[]
+  /** Optional simulated Force Sensor input on Port C (0..10 N, or null for idle). */
+  forceSource?: () => number | null
 }
 
 interface SimMotor {
@@ -45,11 +53,49 @@ function wrapAppData(packet: TelemetryPacket): Uint8Array {
   return out
 }
 
+function wrapStatusReport(flags: number): Uint8Array {
+  const out = new Uint8Array(5)
+  const view = new DataView(out.buffer)
+  view.setUint8(0, PYBRICKS_EVENT.STATUS_REPORT)
+  view.setUint32(1, flags >>> 0, true)
+  return out
+}
+
 function wrapStdout(text: string): Uint8Array {
   const bytes = textEncoder.encode(text)
   const out = new Uint8Array(1 + bytes.length)
   out[0] = PYBRICKS_EVENT.WRITE_STDOUT
   out.set(bytes, 1)
+  return out
+}
+
+interface RawNativeTelemetryItem {
+  deviceId: number
+  location: number
+  mode: number
+  payload: Uint8Array
+}
+
+function wrapNativeTelemetry(items: readonly RawNativeTelemetryItem[]): Uint8Array {
+  let totalBytes = 1
+  for (const item of items) {
+    totalBytes += 2 + 6 + item.payload.length
+  }
+  const out = new Uint8Array(totalBytes)
+  const view = new DataView(out.buffer)
+  out[0] = PYBRICKS_EVENT.WRITE_TELEMETRY
+  let offset = 1
+  for (const item of items) {
+    const msgSize = 6 + item.payload.length
+    view.setUint16(offset, msgSize, true)
+    offset += 2
+    view.setUint8(offset, PYBRICKS_TELEMETRY_MANUFACTURER.LEGO)
+    view.setUint16(offset + 1, item.deviceId, true)
+    view.setUint16(offset + 3, item.location, true)
+    view.setUint8(offset + 5, item.mode)
+    out.set(item.payload, offset + 6)
+    offset += msgSize
+  }
   return out
 }
 
@@ -63,7 +109,7 @@ export function createSimulatedTransport(
   const devices: DeviceTypeCode[] = options.devices ?? [
     DEVICE_TYPE.MOTOR,
     DEVICE_TYPE.MOTOR,
-    DEVICE_TYPE.NONE,
+    DEVICE_TYPE.UNKNOWN,
     DEVICE_TYPE.NONE,
   ]
   const watchdogTimeoutMs = options.watchdogTimeoutMs ?? 500
@@ -74,6 +120,7 @@ export function createSimulatedTransport(
   let watchdogTripped = false
   let tickTimer: ReturnType<typeof setInterval> | null = null
   let simTimeSec = 0
+  let simForceN = 0
 
   const parser = new FrameParser()
   const motors: Array<SimMotor | null> = devices.map((d) =>
@@ -146,6 +193,10 @@ export function createSimulatedTransport(
     watchdogTripped = false
 
     transport.emitNotification(
+      wrapStatusReport(PYBRICKS_STATUS_FLAG.USER_PROGRAM_RUNNING)
+    )
+
+    transport.emitNotification(
       wrapStdout("[sim] Pybricks runtime v1 booted (TechnicHub)\n")
     )
 
@@ -183,12 +234,24 @@ export function createSimulatedTransport(
     })
 
     const dtSec = 0.05
+    let tickCount = 0
     tickTimer = setInterval(() => {
       if (!running || !transport.connected) {
         stopLoop()
         return
       }
       simTimeSec += dtSec
+      tickCount += 1
+
+      if (tickCount === 1 || tickCount % 20 === 0) {
+        transport.emitNotification(
+          wrapAppData({
+            type: "hub_battery",
+            voltageMv: 7820,
+            percentage: 76,
+          })
+        )
+      }
 
       if (!watchdogTripped && Date.now() - lastRxAt > watchdogTimeoutMs) {
         watchdogTripped = true
@@ -256,6 +319,52 @@ export function createSimulatedTransport(
           })
         )
       })
+
+      const targetForce = options.forceSource?.()
+      const desiredForce =
+        targetForce !== null && targetForce !== undefined
+          ? Math.min(10, Math.max(0, targetForce))
+          : 0
+      simForceN += (desiredForce - simForceN) * 0.35
+      if (Math.abs(simForceN - desiredForce) < 0.05) {
+        simForceN = desiredForce
+      }
+
+      const forceTenths = Math.round(simForceN * 10)
+      const distTenths = Math.round(simForceN * 0.8 * 10)
+      const forceFlags = (simForceN >= 0.1 ? 0x01 : 0) | (simForceN >= 0.5 ? 0x02 : 0)
+
+      const nativeItems: RawNativeTelemetryItem[] = []
+      motors.forEach((m, idx) => {
+        if (!m) {
+          return
+        }
+        const payload = new Uint8Array(7)
+        const view = new DataView(payload.buffer)
+        view.setInt32(0, Math.round(m.angle), true)
+        view.setInt16(4, Math.round(m.speed), true)
+        view.setUint8(6, (m.activeSeq === 0 ? 0x01 : 0) | (m.stalled ? 0x02 : 0))
+        nativeItems.push({
+          deviceId:
+            idx === 0
+              ? LEGO_DEVICE_TYPE_ID.TECHNIC_L_MOTOR
+              : LEGO_DEVICE_TYPE_ID.SPIKE_M_MOTOR,
+          location: idx,
+          mode: 0,
+          payload,
+        })
+      })
+      if (devices.length > 2 && devices[2] !== DEVICE_TYPE.MOTOR) {
+        nativeItems.push({
+          deviceId: LEGO_DEVICE_TYPE_ID.SPIKE_FORCE_SENSOR,
+          location: 2,
+          mode: 0,
+          payload: new Uint8Array([forceTenths, distTenths, forceFlags]),
+        })
+      }
+      if (nativeItems.length > 0) {
+        transport.emitNotification(wrapNativeTelemetry(nativeItems))
+      }
     }, 50)
   }
 
@@ -272,6 +381,7 @@ export function createSimulatedTransport(
         }
         case PYBRICKS_COMMAND.STOP_USER_PROGRAM: {
           stopLoop()
+          t.emitNotification(wrapStatusReport(0))
           break
         }
         case PYBRICKS_COMMAND.WRITE_USER_PROGRAM_META: {

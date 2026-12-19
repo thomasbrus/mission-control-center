@@ -64,6 +64,7 @@ export interface CommandSchedulerOptions {
   maxWriteSize?: number
   heartbeatIntervalMs?: number
   now?: () => number
+  onTransportDisconnected?: () => void
 }
 
 export class CommandScheduler {
@@ -71,6 +72,7 @@ export class CommandScheduler {
   private maxWriteSize: number
   private readonly heartbeatIntervalMs: number
   private readonly now: () => number
+  private readonly onTransportDisconnected?: () => void
 
   private readonly coalesceSlots = new Map<string, PendingCoalesceSlot>()
   private readonly queuedCommands: QueuedCommandItem[] = []
@@ -87,6 +89,7 @@ export class CommandScheduler {
     this.maxWriteSize = Math.max(20, options.maxWriteSize ?? 20)
     this.heartbeatIntervalMs = options.heartbeatIntervalMs ?? 150
     this.now = options.now ?? (() => Date.now())
+    this.onTransportDisconnected = options.onTransportDisconnected
   }
 
   setMaxWriteSize(maxWriteSize: number): void {
@@ -194,7 +197,11 @@ export class CommandScheduler {
     this.lastSentAt = this.now()
     const checkPeriod = Math.max(20, Math.floor(this.heartbeatIntervalMs / 3))
     this.heartbeatTimer = setInterval(() => {
-      if (this.disposed || !this.transport.connected) {
+      if (this.disposed) {
+        return
+      }
+      if (!this.transport.connected) {
+        this.onTransportDisconnected?.()
         return
       }
       if (this.now() - this.lastSentAt >= this.heartbeatIntervalMs) {

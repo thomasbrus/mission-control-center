@@ -263,6 +263,56 @@ def main():
             active_seq[port_idx] = 0
             send_ack(prev, STATUS_CANCELLED, 0)
 
+    def ensure_device(port_idx, require_motor):
+        if port_idx >= len(devices):
+            return None
+        dev = devices[port_idx]
+        dtype = device_types[port_idx]
+        if dev is not None and (not require_motor or dtype == DEV_MOTOR):
+            return dev
+        # Lazily probe port for hot-plugged (or re-plugged) motors
+        p = ports[port_idx]
+        try:
+            dev = Motor(p)
+            devices[port_idx] = dev
+            device_types[port_idx] = DEV_MOTOR
+            send_motor_limits(port_idx, dev)
+            return dev
+        except Exception:
+            if not require_motor:
+                try:
+                    dev = DCMotor(p)
+                    devices[port_idx] = dev
+                    device_types[port_idx] = DEV_DCMOTOR
+                    return dev
+                except Exception:
+                    pass
+        devices[port_idx] = None
+        device_types[port_idx] = DEV_NONE
+        return None
+
+    def invoke_device(port_idx, require_motor, fn):
+        dev = ensure_device(port_idx, require_motor)
+        if dev is None:
+            return False
+        try:
+            fn(dev)
+            return True
+        except OSError:
+            # Device may have been unplugged and re-plugged; re-probe once
+            devices[port_idx] = None
+            device_types[port_idx] = DEV_NONE
+            dev = ensure_device(port_idx, require_motor)
+            if dev is None:
+                return False
+            try:
+                fn(dev)
+                return True
+            except OSError:
+                devices[port_idx] = None
+                device_types[port_idx] = DEV_NONE
+                return False
+
     def handle_frame(seq, opcode, payload):
         nonlocal last_rx_ms, watchdog_tripped
         last_rx_ms = watch.time()
@@ -295,11 +345,13 @@ def main():
                 send_ack(seq, STATUS_ERR, 1)
                 return
             port_idx, speed = ustruct.unpack("<Bh", payload)
-            if port_idx >= len(devices) or device_types[port_idx] != DEV_MOTOR:
+            if port_idx >= len(devices):
                 send_ack(seq, STATUS_ERR, 2)
                 return
             preempt_port(port_idx)
-            devices[port_idx].run(speed)
+            if not invoke_device(port_idx, True, lambda d: d.run(speed)):
+                send_ack(seq, STATUS_ERR, 2)
+                return
             send_ack(seq, STATUS_ACK, 0)
             return
 
@@ -308,11 +360,13 @@ def main():
                 send_ack(seq, STATUS_ERR, 1)
                 return
             port_idx, duty = ustruct.unpack("<Bb", payload)
-            if port_idx >= len(devices) or devices[port_idx] is None:
+            if port_idx >= len(devices):
                 send_ack(seq, STATUS_ERR, 2)
                 return
             preempt_port(port_idx)
-            devices[port_idx].dc(duty)
+            if not invoke_device(port_idx, False, lambda d: d.dc(duty)):
+                send_ack(seq, STATUS_ERR, 2)
+                return
             send_ack(seq, STATUS_ACK, 0)
             return
 
@@ -321,17 +375,22 @@ def main():
                 send_ack(seq, STATUS_ERR, 1)
                 return
             port_idx, mode = ustruct.unpack("<BB", payload)
-            if port_idx >= len(devices) or devices[port_idx] is None:
+            if port_idx >= len(devices):
                 send_ack(seq, STATUS_ERR, 2)
                 return
             preempt_port(port_idx)
-            dev = devices[port_idx]
-            if mode == 0:
-                dev.stop()
-            elif mode == 2 and device_types[port_idx] == DEV_MOTOR:
-                dev.hold()
-            else:
-                dev.brake()
+
+            def _do_stop(dev):
+                if mode == 0:
+                    dev.stop()
+                elif mode == 2 and device_types[port_idx] == DEV_MOTOR:
+                    dev.hold()
+                else:
+                    dev.brake()
+
+            if not invoke_device(port_idx, False, _do_stop):
+                send_ack(seq, STATUS_ERR, 2)
+                return
             send_ack(seq, STATUS_ACK, 0)
             return
 
@@ -340,13 +399,19 @@ def main():
                 send_ack(seq, STATUS_ERR, 1)
                 return
             port_idx, speed, angle, then_mode = ustruct.unpack("<BhiB", payload)
-            if port_idx >= len(devices) or device_types[port_idx] != DEV_MOTOR:
+            if port_idx >= len(devices):
                 send_ack(seq, STATUS_ERR, 2)
                 return
             preempt_port(port_idx)
             then_stop = STOP_MODES[then_mode] if then_mode < 3 else Stop.HOLD
+            if not invoke_device(
+                port_idx,
+                True,
+                lambda d: d.run_angle(speed, angle, then=then_stop, wait=False),
+            ):
+                send_ack(seq, STATUS_ERR, 2)
+                return
             active_seq[port_idx] = seq
-            devices[port_idx].run_angle(speed, angle, then=then_stop, wait=False)
             send_ack(seq, STATUS_ACK, 0)
             return
 
@@ -355,10 +420,12 @@ def main():
                 send_ack(seq, STATUS_ERR, 1)
                 return
             port_idx, angle = ustruct.unpack("<Bi", payload)
-            if port_idx >= len(devices) or device_types[port_idx] != DEV_MOTOR:
+            if port_idx >= len(devices):
                 send_ack(seq, STATUS_ERR, 2)
                 return
-            devices[port_idx].reset_angle(angle)
+            if not invoke_device(port_idx, True, lambda d: d.reset_angle(angle)):
+                send_ack(seq, STATUS_ERR, 2)
+                return
             send_ack(seq, STATUS_ACK, 0)
             return
 

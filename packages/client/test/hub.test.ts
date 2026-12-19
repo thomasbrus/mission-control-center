@@ -3,9 +3,13 @@ import { resolve } from "node:path"
 import { describe, expect, it } from "vitest"
 import {
   HubCommandCancelledError,
+  PYBRICKS_COMMAND,
+  PYBRICKS_EVENT,
+  PYBRICKS_STATUS_FLAG,
   connectHub,
   createSimulatedTransport,
   type FlashProgress,
+  type HubSnapshot,
 } from "../src"
 
 describe("connectHub end-to-end", () => {
@@ -85,6 +89,148 @@ describe("connectHub end-to-end", () => {
     await expect(movePromise).rejects.toBeInstanceOf(HubCommandCancelledError)
     await hub.disconnect()
   })
+
+  it("updates motor state and hot-plugged ports from native Pybricks v4.1 WRITE_TELEMETRY", async () => {
+    const transport = createSimulatedTransport({
+      requireFlash: false,
+      writeLatencyMs: 0,
+    })
+    const hub = await connectHub({ transport })
+
+    // Emit native telemetry for Port C (location=2, previously empty): SPIKE Medium Motor (id=48)
+    const msg = new Uint8Array(1 + 2 + 6 + 7)
+    const view = new DataView(msg.buffer)
+    view.setUint8(0, 0x03) // PYBRICKS_EVENT.WRITE_TELEMETRY
+    view.setUint16(1, 6 + 7, true)
+    view.setUint8(3, 1) // LEGO
+    view.setUint16(4, 48, true) // SPIKE Medium Motor
+    view.setUint16(6, 2, true) // Port C
+    view.setUint8(8, 0) // mode 0
+    view.setInt32(9, 4321, true) // angle
+    view.setInt16(13, -250, true) // speed
+    view.setUint8(15, 0x01) // done=true, stalled=false
+
+    transport.emitNotification(msg)
+
+    expect(hub.snapshot.nativeTelemetryActive).toBe(true)
+    expect(hub.snapshot.nativePorts.C?.deviceName).toBe("SPIKE Medium Motor")
+    expect(hub.snapshot.motors.C?.angle).toBe(4321)
+    expect(hub.snapshot.motors.C?.speed).toBe(-250)
+    expect(hub.snapshot.motors.C?.busy).toBe(false)
+    expect(hub.motor("C").port).toBe("C")
+
+    await hub.disconnect()
+  })
+
+  it("transitions to disconnected and rejects pending RPCs when the hub disconnects unexpectedly", async () => {
+    const transport = createSimulatedTransport({
+      requireFlash: false,
+      writeLatencyMs: 0,
+    })
+    const hub = await connectHub({ transport })
+    const motorA = hub.motor("A")
+
+    const states: HubSnapshot["connectionState"][] = []
+    const unsub = hub.subscribe((s) => states.push(s.connectionState))
+
+    const movePromise = motorA.runAngle(200, 3600)
+    await new Promise((r) => setTimeout(r, 20))
+
+    transport.simulateDisconnect()
+
+    await expect(movePromise).rejects.toThrow(/disconnected/i)
+    expect(hub.snapshot.connectionState).toBe("disconnected")
+    expect(states.at(-1)).toBe("disconnected")
+
+    unsub()
+  })
+
+  it("transitions to disconnected when the hub reports PYBRICKS_STATUS_FLAG.SHUTDOWN", async () => {
+    const transport = createSimulatedTransport({
+      requireFlash: false,
+      writeLatencyMs: 0,
+    })
+    const hub = await connectHub({ transport })
+
+    const statusPacket = new Uint8Array(5)
+    const view = new DataView(statusPacket.buffer)
+    view.setUint8(0, PYBRICKS_EVENT.STATUS_REPORT)
+    view.setUint32(1, PYBRICKS_STATUS_FLAG.SHUTDOWN, true)
+
+    transport.emitNotification(statusPacket)
+
+    expect(hub.snapshot.connectionState).toBe("disconnected")
+    expect(transport.connected).toBe(false)
+  })
+
+  it("stops the user program on disconnect so the hub returns to idle and can reconnect", async () => {
+    const transport = createSimulatedTransport({
+      requireFlash: false,
+      writeLatencyMs: 0,
+    })
+    const hub = await connectHub({ transport })
+    expect(hub.snapshot.programRunning).toBe(true)
+
+    await hub.disconnect()
+    expect(hub.snapshot.connectionState).toBe("disconnected")
+    expect(hub.snapshot.programRunning).toBe(false)
+    expect(
+      transport.writes.some((w) => w[0] === PYBRICKS_COMMAND.STOP_USER_PROGRAM)
+    ).toBe(true)
+
+    // Reconnecting on the same hub works cleanly without needing to re-flash
+    const hub2 = await connectHub({ transport })
+    expect(hub2.snapshot.connectionState).toBe("connected")
+    expect(hub2.snapshot.programRunning).toBe(true)
+    expect(hub2.snapshot.flashedOnConnect).toBe(false)
+    await hub2.disconnect()
+  })
+
+  it("supports stopProgram and startProgram over an existing BLE connection", async () => {
+    const transport = createSimulatedTransport({
+      requireFlash: false,
+      writeLatencyMs: 0,
+    })
+    const hub = await connectHub({ transport })
+    expect(hub.snapshot.programRunning).toBe(true)
+
+    await hub.stopProgram()
+    expect(hub.snapshot.connectionState).toBe("connected")
+    expect(hub.snapshot.programRunning).toBe(false)
+    expect(transport.connected).toBe(true)
+
+    await hub.startProgram()
+    expect(hub.snapshot.connectionState).toBe("connected")
+    expect(hub.snapshot.programRunning).toBe(true)
+
+    const ack = await hub.motor("A").runAngle(900, 90)
+    expect(ack.status).toBe(1) // DONE
+
+    await hub.disconnect()
+  })
+
+  it("detects when the user program is stopped physically on the hub", async () => {
+    const transport = createSimulatedTransport({
+      requireFlash: false,
+      writeLatencyMs: 0,
+    })
+    const hub = await connectHub({ transport })
+    const movePromise = hub.motor("A").runAngle(200, 3600)
+    await new Promise((r) => setTimeout(r, 20))
+
+    // Simulate hub button press stopping the program while BLE stays connected
+    const statusPacket = new Uint8Array(5)
+    const view = new DataView(statusPacket.buffer)
+    view.setUint8(0, PYBRICKS_EVENT.STATUS_REPORT)
+    view.setUint32(1, 0, true)
+    transport.emitNotification(statusPacket)
+
+    await expect(movePromise).rejects.toThrow(/stopped/i)
+    expect(hub.snapshot.connectionState).toBe("connected")
+    expect(hub.snapshot.programRunning).toBe(false)
+
+    await hub.disconnect()
+  })
 })
 
 describe("packages/client architecture boundaries", () => {
@@ -113,5 +259,38 @@ describe("packages/client architecture boundaries", () => {
     for (const content of readLayerFiles("devices")) {
       expect(content).not.toMatch(/from\s+["']react/)
     }
+  })
+
+  it("streams simulated Force Sensor telemetry on Port C and tracks peak force", async () => {
+    let appliedForce = 6.4
+    const transport = createSimulatedTransport({
+      requireFlash: false,
+      writeLatencyMs: 1,
+      forceSource: () => appliedForce,
+    })
+
+    const hub = await connectHub({ transport, watchdogTimeoutMs: 1000 })
+
+    await new Promise((r) => setTimeout(r, 220))
+
+    const sensor = hub.snapshot.forceSensors.C
+    expect(sensor).toBeDefined()
+    expect(sensor?.deviceName).toBe("Force Sensor")
+    expect(sensor?.pressed).toBe(true)
+    expect(sensor?.forceN).toBeGreaterThan(3)
+    expect(sensor?.peakForceN).toBeGreaterThanOrEqual(sensor?.forceN ?? 0)
+
+    appliedForce = 0
+    await new Promise((r) => setTimeout(r, 300))
+    const afterRelease = hub.snapshot.forceSensors.C
+    expect(afterRelease?.forceN).toBeLessThan(1)
+    expect(afterRelease?.peakForceN).toBeGreaterThan(3)
+
+    hub.resetForcePeak("C")
+    expect(hub.snapshot.forceSensors.C?.peakForceN).toBe(
+      hub.snapshot.forceSensors.C?.forceN
+    )
+
+    await hub.disconnect()
   })
 })

@@ -174,4 +174,27 @@ describe("CommandScheduler", () => {
       vi.useRealTimers()
     }
   })
+
+  it("invokes onTransportDisconnected if transport becomes disconnected during heartbeat", async () => {
+    vi.useFakeTimers()
+    try {
+      const transport = new MockTransport({ maxWriteSize: 64 })
+      await transport.connect()
+      const onTransportDisconnected = vi.fn()
+      const scheduler = new CommandScheduler(transport, {
+        maxWriteSize: 64,
+        heartbeatIntervalMs: 150,
+        onTransportDisconnected,
+      })
+
+      scheduler.startHeartbeat()
+      await transport.disconnect()
+      await vi.advanceTimersByTimeAsync(100)
+
+      expect(onTransportDisconnected).toHaveBeenCalled()
+      scheduler.dispose()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

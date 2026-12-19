@@ -45,21 +45,51 @@ export interface MotorSnapshot {
   readonly stalled: boolean
   readonly busy: boolean
   readonly limits: MotorLimitsSnapshot | null
+  readonly deviceId?: number
+  readonly deviceName?: string
+}
+
+export interface ForceSensorSnapshot {
+  readonly port: PortName
+  readonly forceN: number
+  readonly distanceMm: number
+  readonly pressed: boolean
+  readonly touched: boolean
+  readonly peakForceN: number
+  readonly deviceId: number
+  readonly deviceName: string
+}
+
+export interface NativePortTelemetrySnapshot {
+  readonly port: PortName
+  readonly manufacturer: number
+  readonly deviceId: number
+  readonly deviceName: string
+  readonly mode: number
+  readonly payload: Uint8Array
 }
 
 export interface HubSnapshot {
   readonly name: string
   readonly connectionState: HubConnectionState
+  readonly programRunning: boolean
   readonly hubType: HubTypeCode
   readonly protocolVersion: number
   readonly runtimeHash: number
   readonly flashedOnConnect: boolean
+  readonly nativeTelemetryActive: boolean
   readonly watchdogTripped: boolean
   readonly battery: HubBatterySnapshot
   readonly imu: HubImuSnapshot
   readonly light: HubLightSnapshot
   readonly ports: Readonly<Partial<Record<PortName, DeviceTypeCode>>>
+  readonly nativePorts: Readonly<
+    Partial<Record<PortName, NativePortTelemetrySnapshot>>
+  >
   readonly motors: Readonly<Partial<Record<PortName, MotorSnapshot>>>
+  readonly forceSensors: Readonly<
+    Partial<Record<PortName, ForceSensorSnapshot>>
+  >
   readonly stdout: readonly string[]
   readonly lastUpdatedAt: number
 }
@@ -97,16 +127,20 @@ export function createInitialSnapshot(
   return {
     name,
     connectionState: "connected",
+    programRunning: true,
     hubType,
     protocolVersion,
     runtimeHash,
     flashedOnConnect,
+    nativeTelemetryActive: false,
     watchdogTripped: false,
     battery: { voltageMv: 0, percentage: 0 },
     imu: { pitch: 0, roll: 0, heading: 0 },
     light: { on: false, h: 200, s: 100, v: 100 },
     ports,
+    nativePorts: {},
     motors,
+    forceSensors: {},
     stdout: [],
     lastUpdatedAt: Date.now(),
   }

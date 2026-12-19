@@ -56,8 +56,19 @@ export class WebBluetoothTransport implements BleTransport {
   }
 
   private readonly handleGattDisconnected = (): void => {
+    const wasActive = this.server !== null || this.controlChar !== null
+    const device = this.device
     this.cleanupHandles()
+    if (device) {
+      device.removeEventListener(
+        "gattserverdisconnected",
+        this.handleGattDisconnected
+      )
+    }
     this.writeQueue.clear(new Error("BLE device disconnected"))
+    if (!wasActive) {
+      return
+    }
     for (const listener of this.disconnectListeners) {
       listener()
     }
@@ -171,9 +182,19 @@ export class WebBluetoothTransport implements BleTransport {
     const copy = new Uint8Array(data)
     return this.writeQueue.enqueue(async () => {
       if (!this.controlChar || !this.connected) {
+        if (this.server !== null || this.controlChar !== null) {
+          this.handleGattDisconnected()
+        }
         throw new Error("Cannot write: BLE transport is not connected.")
       }
-      await this.controlChar.writeValueWithResponse(copy)
+      try {
+        await this.controlChar.writeValueWithResponse(copy)
+      } catch (error) {
+        if (!this.server?.connected) {
+          this.handleGattDisconnected()
+        }
+        throw error
+      }
     })
   }
 

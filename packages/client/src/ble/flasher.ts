@@ -177,6 +177,22 @@ function waitForProgramStopped(
   })
 }
 
+/**
+ * Sends `STOP_USER_PROGRAM` and waits briefly for the hub to report that the
+ * user program has stopped (so it returns to idle and can resume BLE advertising).
+ */
+export async function stopUserProgram(
+  transport: BleTransport,
+  timeoutMs = 300
+): Promise<void> {
+  if (!transport.connected) {
+    return
+  }
+  const stopPromise = waitForProgramStopped(transport, timeoutMs)
+  await transport.writeControl(encodeStopUserProgram())
+  await stopPromise
+}
+
 export async function ensureRuntimeRunning(
   transport: BleTransport,
   capabilities: HubCapabilities,
@@ -203,19 +219,41 @@ export async function ensureRuntimeRunning(
   }
 
   // Fast path: start slot 0 and await matching HELLO.
+  // Track whether the hub reports a user program already running; if so, stop it
+  // and retry the fast path once so we don't needlessly re-flash a matching slot 0.
   // On freshly flashed firmware (empty slot 0), START_USER_PROGRAM returns an ATT error
   // (surfaced by Web Bluetooth as "GATT operation failed for unknown reason") — fall through to auto-flash.
   emitProgress("checking", 0)
-  let fastHello: Uint8Array | null = null
-  const fastHelloWait = waitForHello(transport, helloTimeoutMs)
-  try {
-    await transport.writeControl(encodeStartUserProgram(0))
-    const res = await fastHelloWait.promise
-    fastHello = res.payload
-  } catch {
-    fastHelloWait.cancel()
-    fastHello = null
+  let observedProgramRunning = false
+  const unsubRunningCheck = transport.onNotification((data) => {
+    const event = parsePybricksEvent(data)
+    if (event?.type === "status_report") {
+      observedProgramRunning = event.isUserProgramRunning
+    }
+  })
+
+  const tryFastStart = async (): Promise<Uint8Array | null> => {
+    const fastHelloWait = waitForHello(transport, helloTimeoutMs)
+    try {
+      await transport.writeControl(encodeStartUserProgram(0))
+      const res = await fastHelloWait.promise
+      return res.payload
+    } catch {
+      fastHelloWait.cancel()
+      return null
+    }
   }
+
+  let fastHello = await tryFastStart()
+  if (!fastHello && observedProgramRunning) {
+    try {
+      await stopUserProgram(transport, 300)
+      fastHello = await tryFastStart()
+    } catch {
+      fastHello = null
+    }
+  }
+  unsubRunningCheck()
 
   if (fastHello) {
     const header = parseHelloHeader(fastHello)
