@@ -393,9 +393,9 @@ describe("packages/client architecture boundaries", () => {
     expect(hub.snapshot.colorDistanceSensors.F?.deviceName).toBe(
       "Color and Distance Sensor"
     )
-    expect(hub.snapshot.colorDistanceSensors.F?.distancePct).toBeGreaterThanOrEqual(
-      0
-    )
+    expect(
+      hub.snapshot.colorDistanceSensors.F?.distancePct
+    ).toBeGreaterThanOrEqual(0)
 
     await hub.disconnect()
   })

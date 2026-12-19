@@ -46,9 +46,8 @@ async function main(): Promise<void> {
   )
 
   const require = createRequire(import.meta.url)
-  const wasmFilePath = require.resolve(
-    "@pybricks/mpy-cross-v6/build/mpy-cross-v6.wasm"
-  )
+  const wasmFilePath =
+    require.resolve("@pybricks/mpy-cross-v6/build/mpy-cross-v6.wasm")
   const wasmDataUrl = `data:application/wasm;base64,${readFileSync(wasmFilePath).toString("base64")}`
 
   const result = await compile("__main__.py", stampedSource, [], wasmDataUrl)

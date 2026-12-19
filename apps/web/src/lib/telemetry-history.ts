@@ -69,7 +69,10 @@ export const EMPTY_TELEMETRY_HISTORY: TelemetryHistory = {
   imu: [],
 }
 
-function appendCapped<T>(prev: readonly T[] | undefined, item: T): readonly T[] {
+function appendCapped<T>(
+  prev: readonly T[] | undefined,
+  item: T
+): readonly T[] {
   if (!prev || prev.length === 0) {
     return [item]
   }
@@ -126,9 +129,10 @@ function sampleHubSnapshot(
     }
   }
 
-  const nextUltrasonic: Partial<Record<PortName, readonly UltrasonicSample[]>> = {
-    ...prev.ultrasonicSensors,
-  }
+  const nextUltrasonic: Partial<Record<PortName, readonly UltrasonicSample[]>> =
+    {
+      ...prev.ultrasonicSensors,
+    }
   for (const port of PORT_NAMES) {
     const sensor = current.ultrasonicSensors[port]
     if (sensor) {

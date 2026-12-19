@@ -11,10 +11,7 @@ import {
 } from "../protocol/constants"
 
 export type HubConnectionState =
-  | "connecting"
-  | "flashing"
-  | "connected"
-  | "disconnected"
+  "connecting" | "flashing" | "connected" | "disconnected"
 
 export interface HubBatterySnapshot {
   readonly voltageMv: number

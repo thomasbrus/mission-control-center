@@ -116,7 +116,9 @@ interface RawNativeTelemetryItem {
   payload: Uint8Array
 }
 
-function wrapNativeTelemetry(items: readonly RawNativeTelemetryItem[]): Uint8Array {
+function wrapNativeTelemetry(
+  items: readonly RawNativeTelemetryItem[]
+): Uint8Array {
   let totalBytes = 1
   for (const item of items) {
     totalBytes += 2 + 6 + item.payload.length
@@ -157,7 +159,9 @@ export function createSimulatedTransport(
   const watchdogTimeoutMs = options.watchdogTimeoutMs ?? 500
   const lifecycleTiming = options.lifecycleTiming ?? {}
   const sleep = (ms: number): Promise<void> =>
-    ms > 0 ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve()
+    ms > 0
+      ? new Promise((resolve) => setTimeout(resolve, ms))
+      : Promise.resolve()
   let hasFlashed = !(options.requireFlash ?? false)
   let justFlashed = false
   let uploadedSize = 0
@@ -328,7 +332,9 @@ export function createSimulatedTransport(
             m.speed = 0
           }
         })
-        transport.emitNotification(wrapStdout("[sim] Watchdog tripped — braking motors\n"))
+        transport.emitNotification(
+          wrapStdout("[sim] Watchdog tripped — braking motors\n")
+        )
         transport.emitNotification(wrapAppData({ type: "watchdog_tripped" }))
       }
 
@@ -345,7 +351,8 @@ export function createSimulatedTransport(
           return
         }
         if (m.activeSeq !== 0) {
-          const step = Math.sign(m.remainingAngle) * Math.abs(m.targetSpeed) * dtSec
+          const step =
+            Math.sign(m.remainingAngle) * Math.abs(m.targetSpeed) * dtSec
           if (Math.abs(step) >= Math.abs(m.remainingAngle)) {
             m.angle += m.remainingAngle
             m.remainingAngle = 0
@@ -418,9 +425,7 @@ export function createSimulatedTransport(
       const defaultColor = SIM_COLOR_CYCLE[colorIdx]!
       const simColor = options.colorSource?.() ?? defaultColor
 
-      const defaultUltraMm = Math.round(
-        420 + Math.sin(simTimeSec * 0.9) * 340
-      )
+      const defaultUltraMm = Math.round(420 + Math.sin(simTimeSec * 0.9) * 340)
       const simUltraMm = options.ultrasonicSource?.() ?? defaultUltraMm
 
       const defaultCdPct = Math.round(50 + Math.sin(simTimeSec * 1.15) * 40)
@@ -490,7 +495,10 @@ export function createSimulatedTransport(
         const view = new DataView(payload.buffer)
         view.setInt32(0, Math.round(m.angle), true)
         view.setInt16(4, Math.round(m.speed), true)
-        view.setUint8(6, (m.activeSeq === 0 ? 0x01 : 0) | (m.stalled ? 0x02 : 0))
+        view.setUint8(
+          6,
+          (m.activeSeq === 0 ? 0x01 : 0) | (m.stalled ? 0x02 : 0)
+        )
         nativeItems.push({
           deviceId:
             idx === 0
@@ -542,7 +550,11 @@ export function createSimulatedTransport(
             return
           }
           if (data.length >= 5) {
-            const view = new DataView(data.buffer, data.byteOffset, data.byteLength)
+            const view = new DataView(
+              data.buffer,
+              data.byteOffset,
+              data.byteLength
+            )
             const size = view.getUint32(1, true)
             if (size === 0) {
               uploadedSize = 0

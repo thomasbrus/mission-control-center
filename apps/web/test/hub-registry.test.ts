@@ -40,7 +40,9 @@ describe("multi-hub registry", () => {
     expect(getHubRegistrySnapshot().hubs[0]!.alias).toBe("Chassis")
 
     renameHub(id, "   ")
-    expect(getHubRegistrySnapshot().hubs[0]!.displayName).toBe("Demo Technic Hub")
+    expect(getHubRegistrySnapshot().hubs[0]!.displayName).toBe(
+      "Demo Technic Hub"
+    )
     expect(getHubRegistrySnapshot().hubs[0]!.alias).toBeNull()
   })
 
@@ -50,12 +52,18 @@ describe("multi-hub registry", () => {
 
     const [first, second] = getHubRegistrySnapshot().hubs
     await stopHubProgram(first!.id)
-    expect(getHubRegistrySnapshot().hubs[0]!.snapshot.programRunning).toBe(false)
+    expect(getHubRegistrySnapshot().hubs[0]!.snapshot.programRunning).toBe(
+      false
+    )
     expect(getHubRegistrySnapshot().hubs[1]!.snapshot.programRunning).toBe(true)
 
     await stopAllPrograms()
-    expect(getHubRegistrySnapshot().hubs[0]!.snapshot.programRunning).toBe(false)
-    expect(getHubRegistrySnapshot().hubs[1]!.snapshot.programRunning).toBe(false)
+    expect(getHubRegistrySnapshot().hubs[0]!.snapshot.programRunning).toBe(
+      false
+    )
+    expect(getHubRegistrySnapshot().hubs[1]!.snapshot.programRunning).toBe(
+      false
+    )
 
     await startAllPrograms()
     expect(getHubRegistrySnapshot().hubs[0]!.snapshot.programRunning).toBe(true)

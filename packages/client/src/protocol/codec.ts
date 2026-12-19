@@ -328,7 +328,9 @@ export class FrameParser {
   }
 }
 
-export function decodeTelemetryPacket(data: Uint8Array): TelemetryPacket | null {
+export function decodeTelemetryPacket(
+  data: Uint8Array
+): TelemetryPacket | null {
   if (data.length === 0) {
     return null
   }
@@ -585,7 +587,10 @@ export function encodeTelemetryPacket(packet: TelemetryPacket): Uint8Array {
       view.setUint16(2, Math.max(0, Math.min(360, Math.round(packet.h))), true)
       view.setUint8(4, Math.max(0, Math.min(100, Math.round(packet.s))))
       view.setUint8(5, Math.max(0, Math.min(100, Math.round(packet.v))))
-      view.setUint8(6, Math.max(0, Math.min(100, Math.round(packet.reflection))))
+      view.setUint8(
+        6,
+        Math.max(0, Math.min(100, Math.round(packet.reflection)))
+      )
       view.setUint8(7, packet.colorCode & 0xff)
       return new Uint8Array(buf)
     }
@@ -612,8 +617,14 @@ export function encodeTelemetryPacket(packet: TelemetryPacket): Uint8Array {
       view.setUint16(2, Math.max(0, Math.min(360, Math.round(packet.h))), true)
       view.setUint8(4, Math.max(0, Math.min(100, Math.round(packet.s))))
       view.setUint8(5, Math.max(0, Math.min(100, Math.round(packet.v))))
-      view.setUint8(6, Math.max(0, Math.min(100, Math.round(packet.reflection))))
-      view.setUint8(7, Math.max(0, Math.min(100, Math.round(packet.distancePct))))
+      view.setUint8(
+        6,
+        Math.max(0, Math.min(100, Math.round(packet.reflection)))
+      )
+      view.setUint8(
+        7,
+        Math.max(0, Math.min(100, Math.round(packet.distancePct)))
+      )
       view.setUint8(8, packet.colorCode & 0xff)
       return new Uint8Array(buf)
     }

@@ -283,10 +283,14 @@ export class Hub {
     }
 
     this.store.update((prev) => {
-      const nextPorts: Partial<Record<PortName, (typeof prev.ports)[PortName]>> = {
+      const nextPorts: Partial<
+        Record<PortName, (typeof prev.ports)[PortName]>
+      > = {
         ...prev.ports,
       }
-      const nextMotors: Partial<Record<PortName, (typeof prev.motors)[PortName]>> = {
+      const nextMotors: Partial<
+        Record<PortName, (typeof prev.motors)[PortName]>
+      > = {
         ...prev.motors,
       }
       const nextForceSensors: Partial<
@@ -302,7 +306,11 @@ export class Hub {
         Record<PortName, (typeof prev.colorDistanceSensors)[PortName]>
       > = { ...prev.colorDistanceSensors }
 
-      for (let i = 0; i < decoded.devices.length && i < PORT_NAMES.length; i++) {
+      for (
+        let i = 0;
+        i < decoded.devices.length && i < PORT_NAMES.length;
+        i++
+      ) {
         const port = PORT_NAMES[i]!
         const deviceType = decoded.devices[i]!
         nextPorts[port] = deviceType
@@ -508,10 +516,18 @@ export class Hub {
     }
 
     this.store.update((prev) => {
-      let nextPorts: Partial<Record<PortName, (typeof prev.ports)[PortName]>> | null = null
-      let nextNativePorts: Partial<Record<PortName, (typeof prev.nativePorts)[PortName]>> | null = null
-      let nextMotors: Partial<Record<PortName, (typeof prev.motors)[PortName]>> | null = null
-      let nextForceSensors: Partial<Record<PortName, (typeof prev.forceSensors)[PortName]>> | null = null
+      let nextPorts: Partial<
+        Record<PortName, (typeof prev.ports)[PortName]>
+      > | null = null
+      let nextNativePorts: Partial<
+        Record<PortName, (typeof prev.nativePorts)[PortName]>
+      > | null = null
+      let nextMotors: Partial<
+        Record<PortName, (typeof prev.motors)[PortName]>
+      > | null = null
+      let nextForceSensors: Partial<
+        Record<PortName, (typeof prev.forceSensors)[PortName]>
+      > | null = null
       let changed = !prev.nativeTelemetryActive
 
       for (const msg of messages) {
@@ -592,9 +608,7 @@ export class Hub {
             load: existing?.load ?? 0,
             stalled: decoded.stalled ?? existing?.stalled ?? false,
             busy:
-              decoded.done !== null
-                ? !decoded.done
-                : (existing?.busy ?? false),
+              decoded.done !== null ? !decoded.done : (existing?.busy ?? false),
             limits: existing?.limits ?? null,
             deviceId: msg.deviceId,
             deviceName,

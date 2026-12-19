@@ -58,10 +58,7 @@ export interface TelemetryEvent {
 }
 
 export type PybricksEvent =
-  | StatusReportEvent
-  | StdoutEvent
-  | AppDataEvent
-  | TelemetryEvent
+  StatusReportEvent | StdoutEvent | AppDataEvent | TelemetryEvent
 
 export interface DecodedNativeMotorTelemetry {
   angle: number

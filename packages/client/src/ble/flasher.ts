@@ -12,11 +12,7 @@ import {
 } from "./notifications"
 
 export type FlashPhase =
-  | "checking"
-  | "stopping"
-  | "uploading"
-  | "starting"
-  | "ready"
+  "checking" | "stopping" | "uploading" | "starting" | "ready"
 
 export interface FlashProgress {
   phase: FlashPhase
@@ -288,7 +284,10 @@ export async function ensureRuntimeRunning(
   await writeStep("stopping", encodeStopUserProgram())
   await stopPromise
   // Invalidate metadata before writing RAM chunks
-  await writeStep("invalidating program metadata", encodeWriteUserProgramMeta(0))
+  await writeStep(
+    "invalidating program metadata",
+    encodeWriteUserProgramMeta(0)
+  )
 
   const chunkSize = Math.max(1, capabilities.maxWriteSize - 5)
   let offset = 0
@@ -303,7 +302,10 @@ export async function ensureRuntimeRunning(
     emitProgress("uploading", offset)
   }
 
-  await writeStep("writing program metadata", encodeWriteUserProgramMeta(totalBytes))
+  await writeStep(
+    "writing program metadata",
+    encodeWriteUserProgramMeta(totalBytes)
+  )
 
   emitProgress("starting", totalBytes)
   const postHelloWait = waitForHello(transport, postFlashHelloTimeoutMs)

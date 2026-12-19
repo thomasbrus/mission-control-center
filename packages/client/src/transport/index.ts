@@ -5,9 +5,6 @@ export type {
   DisconnectListener,
   NotificationListener,
 } from "./types"
-export {
-  WebBluetoothTransport,
-  webBluetoothTransport,
-} from "./web-bluetooth"
+export { WebBluetoothTransport, webBluetoothTransport } from "./web-bluetooth"
 export type { WebBluetoothTransportOptions } from "./web-bluetooth"
 export { WriteQueue } from "./write-queue"

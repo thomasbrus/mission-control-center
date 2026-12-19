@@ -219,10 +219,7 @@ export class Motor {
     targetAngle: number,
     options: { delivery: "queued" }
   ): Promise<AckPacket>
-  trackTarget(
-    targetAngle: number,
-    options?: { delivery?: "coalesce" }
-  ): void
+  trackTarget(targetAngle: number, options?: { delivery?: "coalesce" }): void
   trackTarget(
     targetAngle: number,
     options?: DeliveryOptions

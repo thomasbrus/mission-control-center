@@ -24,16 +24,35 @@ function extractFrames(writes: Uint8Array[]) {
 
 describe("CommandScheduler", () => {
   it("coalesces rapid updates for the same resource while a BLE write is in flight", async () => {
-    const transport = new MockTransport({ writeLatencyMs: 15, maxWriteSize: 64 })
+    const transport = new MockTransport({
+      writeLatencyMs: 15,
+      maxWriteSize: 64,
+    })
     await transport.connect()
     const scheduler = new CommandScheduler(transport, { maxWriteSize: 64 })
 
     // First write starts immediately
-    scheduler.coalesce("motor:A", HOST_OPCODE.MOTOR_RUN, encodeMotorRunPayload(0, 100))
+    scheduler.coalesce(
+      "motor:A",
+      HOST_OPCODE.MOTOR_RUN,
+      encodeMotorRunPayload(0, 100)
+    )
     // Rapid updates while first write is in flight — intermediates should be dropped
-    scheduler.coalesce("motor:A", HOST_OPCODE.MOTOR_RUN, encodeMotorRunPayload(0, 200))
-    scheduler.coalesce("motor:A", HOST_OPCODE.MOTOR_RUN, encodeMotorRunPayload(0, 300))
-    scheduler.coalesce("motor:A", HOST_OPCODE.MOTOR_RUN, encodeMotorRunPayload(0, 500))
+    scheduler.coalesce(
+      "motor:A",
+      HOST_OPCODE.MOTOR_RUN,
+      encodeMotorRunPayload(0, 200)
+    )
+    scheduler.coalesce(
+      "motor:A",
+      HOST_OPCODE.MOTOR_RUN,
+      encodeMotorRunPayload(0, 300)
+    )
+    scheduler.coalesce(
+      "motor:A",
+      HOST_OPCODE.MOTOR_RUN,
+      encodeMotorRunPayload(0, 500)
+    )
 
     await new Promise((r) => setTimeout(r, 60))
 
@@ -68,9 +87,17 @@ describe("CommandScheduler", () => {
     const scheduler = new CommandScheduler(transport, { maxWriteSize: 64 })
 
     // Occupy the link with motor:B
-    scheduler.coalesce("motor:B", HOST_OPCODE.MOTOR_RUN, encodeMotorRunPayload(1, 200))
+    scheduler.coalesce(
+      "motor:B",
+      HOST_OPCODE.MOTOR_RUN,
+      encodeMotorRunPayload(1, 200)
+    )
     // Queue a coalesced setpoint on motor:A while link is busy
-    scheduler.coalesce("motor:A", HOST_OPCODE.MOTOR_RUN, encodeMotorRunPayload(0, 999))
+    scheduler.coalesce(
+      "motor:A",
+      HOST_OPCODE.MOTOR_RUN,
+      encodeMotorRunPayload(0, 999)
+    )
     // Now enqueue a strict STOP on motor:A — must drop the unsent 999 setpoint!
     await scheduler.enqueue(
       "motor:A",

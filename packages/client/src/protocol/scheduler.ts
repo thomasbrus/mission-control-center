@@ -21,7 +21,9 @@ export class HubCommandError extends Error {
   readonly errorCode: number
 
   constructor(seq: number, errorCode: number, message?: string) {
-    super(message ?? `Hub command seq=${seq} failed with error code ${errorCode}`)
+    super(
+      message ?? `Hub command seq=${seq} failed with error code ${errorCode}`
+    )
     this.name = "HubCommandError"
     this.seq = seq
     this.errorCode = errorCode
@@ -286,7 +288,10 @@ export class CommandScheduler {
         while (this.queuedCommands.length > 0) {
           const next = this.queuedCommands[0]!
           const frame = encodeFrame(next.seq, next.opcode, next.payload)
-          if (batchFrames.length > 0 && batchByteLen + frame.length > maxStdinBytes) {
+          if (
+            batchFrames.length > 0 &&
+            batchByteLen + frame.length > maxStdinBytes
+          ) {
             break
           }
           this.queuedCommands.shift()

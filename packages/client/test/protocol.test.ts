@@ -19,8 +19,16 @@ import {
 describe("FrameParser", () => {
   it("parses chunked frames and recovers from sync drift", () => {
     const parser = new FrameParser()
-    const f1 = encodeFrame(1, HOST_OPCODE.LIGHT_ON, encodeLightOnPayload(200, 100, 80))
-    const f2 = encodeFrame(2, HOST_OPCODE.MOTOR_RUN, encodeMotorRunPayload(0, -450))
+    const f1 = encodeFrame(
+      1,
+      HOST_OPCODE.LIGHT_ON,
+      encodeLightOnPayload(200, 100, 80)
+    )
+    const f2 = encodeFrame(
+      2,
+      HOST_OPCODE.MOTOR_RUN,
+      encodeMotorRunPayload(0, -450)
+    )
     // Prefix garbage bytes before f1 and between f1 & f2
     const stream = new Uint8Array([0x00, 0x13, 0xff, ...f1, 0x99, ...f2])
 

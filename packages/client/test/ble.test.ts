@@ -264,10 +264,8 @@ describe("Pybricks v4.1 native telemetry", () => {
       done: null,
     })
 
-    expect(Array.from(encodeSetTelemetryLevel(PYBRICKS_TELEMETRY_LEVEL.MINIMAL))).toEqual([
-      PYBRICKS_COMMAND.WRITE_TELEMETRY,
-      0,
-      1,
-    ])
+    expect(
+      Array.from(encodeSetTelemetryLevel(PYBRICKS_TELEMETRY_LEVEL.MINIMAL))
+    ).toEqual([PYBRICKS_COMMAND.WRITE_TELEMETRY, 0, 1])
   })
 })
