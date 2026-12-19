@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router"
-import { PORT_NAMES } from "@workspace/client"
+import { PORT_NAMES, RUNTIME_HASH } from "@workspace/client"
 import { Alert, AlertDescription, AlertTitle } from "@workspace/ui/components/alert"
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
@@ -52,7 +52,9 @@ function ControlCenterPage() {
             <h1 className="text-xl font-semibold tracking-tight">
               Pybricks Control Center
             </h1>
-            <Badge variant="outline">v0.1</Badge>
+            <Badge variant="outline" className="font-mono">
+              0x{RUNTIME_HASH.toString(16).padStart(8, "0")}
+            </Badge>
           </div>
           <p className="text-sm text-muted-foreground">
             Two-way Web Bluetooth ↔ Pybricks MicroPython runtime dashboard
