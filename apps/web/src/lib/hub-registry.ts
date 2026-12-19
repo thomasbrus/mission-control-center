@@ -96,6 +96,18 @@ async function connectWithTransport(
             name: "Demo Technic Hub",
             requireFlash,
             writeLatencyMs: 6,
+            // Approximate real BLE timings so the onboarding steps are visible,
+            // while keeping the full connect + flash flow under ~3s.
+            // stopMs must stay under the 300ms stop timeout and checkMs under
+            // the 400ms fast-path HELLO timeout used by ensureRuntimeRunning.
+            lifecycleTiming: {
+              connectMs: 700,
+              checkMs: 300,
+              stopMs: 150,
+              metaWriteMs: 100,
+              uploadChunkMs: 20,
+              startMs: 500,
+            },
             forceSource: () => simulatedForceN,
             ultrasonicSource: () => simulatedUltrasonicMm,
           })
