@@ -445,7 +445,7 @@ export function ProximityTelemetryChart({
         definition={definition}
         height={108}
         initialWidth={320}
-        ariaLabel={`Color & Distance sensor port ${port} live proximity telemetry chart`}
+        ariaLabel={`Color and Distance Sensor port ${port} live proximity telemetry chart`}
       />
     </div>
   )

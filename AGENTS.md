@@ -13,3 +13,8 @@
 - Never combine very small text (`text-xs`, `text-[11px]`, `text-[10px]`) with muted colors (`text-muted-foreground` or low opacity) — the combined size and low contrast makes text hard to read.
 - Use at least `text-sm` for body copy, checklists, descriptions, and any `text-muted-foreground` text.
 - When compact `text-xs` labels or metadata are needed, pair them with full-contrast `text-foreground`.
+
+## Pybricks Terminology
+
+- Stay true to official [Pybricks documentation](https://docs.pybricks.com/en/stable/) terminology across UI copy, docs, comments, and code identifiers.
+- For example, use [Motors with rotation sensors](https://docs.pybricks.com/en/stable/pupdevices/motor.html#motors-with-rotation-sensors) (not "Encoded Motors"), `DCMotor` / "Motors without rotation sensors" for simple DC motors, and official device names such as "Color and Distance Sensor", "Color Sensor", "Force Sensor", and "Ultrasonic Sensor".

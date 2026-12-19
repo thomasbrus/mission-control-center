@@ -6,8 +6,8 @@ export interface HardwareEntry {
 export const TESTED_FIRMWARE = "Pybricks v4.1 (beta)"
 
 export const TRACKED_HUBS: readonly HardwareEntry[] = [
-  { name: "SPIKE Prime", tested: true },
-  { name: "Robot Inventor", tested: true },
+  { name: "SPIKE Prime Hub", tested: true },
+  { name: "Robot Inventor Hub", tested: true },
   { name: "Technic Hub", tested: true },
   { name: "City Hub", tested: false },
   { name: "Move Hub", tested: false },
@@ -15,9 +15,9 @@ export const TRACKED_HUBS: readonly HardwareEntry[] = [
 ] as const
 
 export const TRACKED_DEVICES: readonly HardwareEntry[] = [
-  { name: "Encoded Motors", tested: true },
+  { name: "Motors with rotation sensors", tested: true },
   { name: "Force Sensor", tested: true },
-  { name: "Color & Distance Sensor", tested: true },
+  { name: "Color and Distance Sensor", tested: true },
   { name: "Color Sensor", tested: false },
   { name: "Ultrasonic Sensor", tested: false },
 ] as const

@@ -217,7 +217,7 @@ export function createInitialSnapshot(
         colorCode: SENSOR_COLOR.NONE,
         colorName: "None",
         deviceId: LEGO_DEVICE_TYPE_ID.COLOR_DIST_SENSOR,
-        deviceName: "Color & Distance Sensor",
+        deviceName: "Color and Distance Sensor",
       }
     }
   }

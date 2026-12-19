@@ -231,6 +231,57 @@ describe("connectHub end-to-end", () => {
 
     await hub.disconnect()
   })
+
+  it("applies configured lifecycleTiming delays across connect, flash, and boot phases", async () => {
+    const transport = createSimulatedTransport({
+      requireFlash: true,
+      writeLatencyMs: 0,
+      lifecycleTiming: {
+        connectMs: 40,
+        checkMs: 30,
+        stopMs: 25,
+        metaWriteMs: 20,
+        uploadChunkMs: 2,
+        startMs: 50,
+      },
+    })
+
+    const phaseTimestamps = new Map<string, number>()
+    const startedAt = Date.now()
+
+    const hub = await connectHub({
+      transport,
+      watchdogTimeoutMs: 1000,
+      onFlashProgress: (progress) => {
+        if (!phaseTimestamps.has(progress.phase)) {
+          phaseTimestamps.set(progress.phase, Date.now() - startedAt)
+        }
+      },
+    })
+
+    expect(hub.snapshot.flashedOnConnect).toBe(true)
+    expect([...phaseTimestamps.keys()]).toEqual([
+      "checking",
+      "stopping",
+      "uploading",
+      "starting",
+      "ready",
+    ])
+    expect(phaseTimestamps.get("checking")!).toBeGreaterThanOrEqual(30)
+    expect(
+      phaseTimestamps.get("ready")! - phaseTimestamps.get("starting")!
+    ).toBeGreaterThanOrEqual(40)
+
+    // Subsequent stop + start should use the fast path without re-flashing
+    await hub.stopProgram()
+    const restartPhases: string[] = []
+    await hub.startProgram({
+      onFlashProgress: (progress) => restartPhases.push(progress.phase),
+    })
+    expect(restartPhases).toEqual(["checking", "ready"])
+
+    await hub.disconnect()
+  })
 })
 
 describe("packages/client architecture boundaries", () => {
@@ -294,7 +345,7 @@ describe("packages/client architecture boundaries", () => {
     await hub.disconnect()
   })
 
-  it("streams Color, Ultrasonic, and Color & Distance sensor telemetry over the runtime protocol", async () => {
+  it("streams Color, Ultrasonic, and Color and Distance Sensor telemetry over the runtime protocol", async () => {
     const transport = createSimulatedTransport({
       requireFlash: false,
       writeLatencyMs: 1,
@@ -315,7 +366,7 @@ describe("packages/client architecture boundaries", () => {
     expect(hub.snapshot.ultrasonicSensors.E?.minDistanceMm).toBe(285)
 
     expect(hub.snapshot.colorDistanceSensors.F?.deviceName).toBe(
-      "Color & Distance Sensor"
+      "Color and Distance Sensor"
     )
     expect(hub.snapshot.colorDistanceSensors.F?.distancePct).toBeGreaterThanOrEqual(
       0

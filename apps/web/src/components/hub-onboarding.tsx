@@ -207,7 +207,9 @@ export function HubOnboarding({
     const steps = getConnectionSteps(isSimulated, flashProgress)
     const percent = getConnectionProgressPercent(flashProgress)
     const activeStep = steps.find((step) => step.status === "active")
-    const progressLabel = activeStep?.label ?? "Connecting…"
+    const progressLabel =
+      activeStep?.label ??
+      (flashProgress?.phase === "ready" ? "Ready" : "Connecting…")
 
     return (
       <section

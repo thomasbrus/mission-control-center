@@ -122,7 +122,7 @@ describe("Telemetry codecs", () => {
     expect(view.getUint8(7)).toBe(2)
   })
 
-  it("round-trips Force, Color, Ultrasonic, and Color & Distance sensor packets", () => {
+  it("round-trips Force, Color, Ultrasonic, and Color and Distance Sensor packets", () => {
     const force = encodeTelemetryPacket({
       type: "force_sensor_state",
       port: 2,

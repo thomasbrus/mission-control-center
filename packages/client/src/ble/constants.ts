@@ -87,7 +87,7 @@ export const LEGO_DEVICE_TYPE_ID = {
   TECHNIC_L_ANGULAR_MOTOR: 76,
 } as const
 
-const ENCODED_MOTOR_DEVICE_IDS = new Set<number>([
+const ROTATION_SENSOR_MOTOR_DEVICE_IDS = new Set<number>([
   LEGO_DEVICE_TYPE_ID.INTERACTIVE_MOTOR,
   LEGO_DEVICE_TYPE_ID.MOVE_HUB_MOTOR,
   LEGO_DEVICE_TYPE_ID.TECHNIC_L_MOTOR,
@@ -110,7 +110,7 @@ const LEGO_DEVICE_NAMES: Record<number, string> = {
   [LEGO_DEVICE_TYPE_ID.EV3_IR_SENSOR]: "EV3 Infrared Sensor",
   [LEGO_DEVICE_TYPE_ID.WEDO2_TILT_SENSOR]: "WeDo 2.0 Tilt Sensor",
   [LEGO_DEVICE_TYPE_ID.WEDO2_MOTION_SENSOR]: "WeDo 2.0 Motion Sensor",
-  [LEGO_DEVICE_TYPE_ID.COLOR_DIST_SENSOR]: "Color & Distance Sensor",
+  [LEGO_DEVICE_TYPE_ID.COLOR_DIST_SENSOR]: "Color and Distance Sensor",
   [LEGO_DEVICE_TYPE_ID.INTERACTIVE_MOTOR]: "BOOST Interactive Motor",
   [LEGO_DEVICE_TYPE_ID.MOVE_HUB_MOTOR]: "Move Hub Motor",
   [LEGO_DEVICE_TYPE_ID.TECHNIC_L_MOTOR]: "Technic Large Motor",
@@ -126,8 +126,8 @@ const LEGO_DEVICE_NAMES: Record<number, string> = {
   [LEGO_DEVICE_TYPE_ID.TECHNIC_L_ANGULAR_MOTOR]: "Technic Large Angular Motor",
 }
 
-export function isEncodedMotorDeviceId(deviceId: number): boolean {
-  return ENCODED_MOTOR_DEVICE_IDS.has(deviceId)
+export function isMotorWithRotationSensorDeviceId(deviceId: number): boolean {
+  return ROTATION_SENSOR_MOTOR_DEVICE_IDS.has(deviceId)
 }
 
 export function getLegoDeviceName(deviceId: number): string {

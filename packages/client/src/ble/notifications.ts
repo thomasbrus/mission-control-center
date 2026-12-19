@@ -121,8 +121,8 @@ export function parseNativeTelemetryMessages(
 }
 
 /**
- * Decodes the payload of a LEGO encoded motor native telemetry message
- * (`pbio_port_get_telemetry` in `lib/pbio/src/port.c`).
+ * Decodes the payload of a native telemetry message for a LEGO motor with a
+ * rotation sensor (`pbio_port_get_telemetry` in `lib/pbio/src/port.c`).
  * - 4 bytes (idle/unconfigured): `[int32_le angle]`
  * - 7 bytes (active servo): `[int32_le angle, int16_le speed, uint8 status]`
  *   where `status & 0x01` is `done` and `status & 0x02` is `stalled`.

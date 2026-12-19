@@ -1,8 +1,9 @@
 export const MOTOR_SPEED_DEADBAND_DEG_S = 5
 
 /**
- * Snaps small motor speed readings near zero (encoder quantization / gear backlash
- * jitter at rest) to 0 for dashboard display while preserving raw client telemetry.
+ * Snaps small motor speed readings near zero (rotation sensor quantization /
+ * gear backlash jitter at rest) to 0 for dashboard display while preserving
+ * raw client telemetry.
  */
 export function normalizeDisplaySpeed(
   speed: number,

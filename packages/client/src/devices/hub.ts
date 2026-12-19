@@ -3,7 +3,7 @@ import {
   PYBRICKS_STATUS_FLAG,
   PYBRICKS_TELEMETRY_MANUFACTURER,
   getLegoDeviceName,
-  isEncodedMotorDeviceId,
+  isMotorWithRotationSensorDeviceId,
   type PybricksTelemetryLevel,
 } from "../ble/constants"
 import {
@@ -371,7 +371,7 @@ export class Hub {
             colorCode: SENSOR_COLOR.NONE,
             colorName: "None",
             deviceId: LEGO_DEVICE_TYPE_ID.COLOR_DIST_SENSOR,
-            deviceName: "Color & Distance Sensor",
+            deviceName: "Color and Distance Sensor",
           }
         }
       }
@@ -568,7 +568,7 @@ export class Hub {
           continue
         }
 
-        if (isEncodedMotorDeviceId(msg.deviceId) && msg.mode === 0) {
+        if (isMotorWithRotationSensorDeviceId(msg.deviceId) && msg.mode === 0) {
           const decoded = decodeNativeMotorTelemetry(msg.payload)
           if (!decoded) {
             continue
@@ -832,7 +832,7 @@ export class Hub {
                 colorName: getSensorColorName(packet.colorCode),
                 deviceId:
                   existing?.deviceId ?? LEGO_DEVICE_TYPE_ID.COLOR_DIST_SENSOR,
-                deviceName: existing?.deviceName ?? "Color & Distance Sensor",
+                deviceName: existing?.deviceName ?? "Color and Distance Sensor",
               },
             },
             lastUpdatedAt: Date.now(),

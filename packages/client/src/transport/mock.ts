@@ -7,6 +7,7 @@ import { WriteQueue } from "./write-queue"
 
 export interface MockTransportOptions {
   name?: string
+  connectLatencyMs?: number
   writeLatencyMs?: number
   maxWriteSize?: number
   capabilityFlags?: number
@@ -52,6 +53,7 @@ export class MockTransport implements BleTransport {
   private readonly disconnectListeners = new Set<DisconnectListener>()
   private readonly capabilitiesBytes: Uint8Array
   private readonly pnpIdBytes: Uint8Array
+  private readonly connectLatencyMs: number
   private writeLatencyMs: number
   private onWriteHandler?: (
     data: Uint8Array,
@@ -60,6 +62,7 @@ export class MockTransport implements BleTransport {
 
   constructor(options: MockTransportOptions = {}) {
     this.name = options.name ?? "Mock Pybricks Hub"
+    this.connectLatencyMs = options.connectLatencyMs ?? 0
     this.writeLatencyMs = options.writeLatencyMs ?? 0
     this.capabilitiesBytes = encodeCapabilities(
       options.maxWriteSize ?? 512,
@@ -96,6 +99,9 @@ export class MockTransport implements BleTransport {
   }
 
   async connect(): Promise<void> {
+    if (this.connectLatencyMs > 0) {
+      await new Promise((resolve) => setTimeout(resolve, this.connectLatencyMs))
+    }
     this.isConnected = true
   }
 

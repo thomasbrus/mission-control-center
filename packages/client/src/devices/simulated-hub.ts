@@ -23,11 +23,28 @@ import {
 } from "../protocol/constants"
 import { MockTransport } from "../transport/mock"
 
+export interface SimulatedLifecycleTiming {
+  /** Delay for BLE connect/pairing before runtime check begins (ms). */
+  connectMs?: number
+  /** Delay for fast-path runtime check before responding to START_USER_PROGRAM (ms). */
+  checkMs?: number
+  /** Delay for stopping a running program (ms). */
+  stopMs?: number
+  /** Delay for program metadata erase/commit writes (ms). */
+  metaWriteMs?: number
+  /** Extra delay per RAM upload chunk during auto-flash (ms). */
+  uploadChunkMs?: number
+  /** Delay for booting the freshly flashed runtime and emitting HELLO (ms). */
+  startMs?: number
+}
+
 export interface SimulatedHubOptions {
   name?: string
   /** If true, first StartUserProgram times out or mismatches hash to exercise auto-flash. */
   requireFlash?: boolean
   writeLatencyMs?: number
+  /** Optional simulated latencies for connection and flashing lifecycle steps (defaults to 0ms). */
+  lifecycleTiming?: SimulatedLifecycleTiming
   maxWriteSize?: number
   watchdogTimeoutMs?: number
   devices?: DeviceTypeCode[]
@@ -43,7 +60,7 @@ export interface SimulatedHubOptions {
     reflection: number
     colorCode: SensorColorCode
   } | null
-  /** Optional simulated Color & Distance Sensor reading. */
+  /** Optional simulated Color and Distance Sensor reading. */
   colorDistanceSource?: () => {
     h: number
     s: number
@@ -136,7 +153,11 @@ export function createSimulatedTransport(
     DEVICE_TYPE.COLOR_DISTANCE_SENSOR,
   ]
   const watchdogTimeoutMs = options.watchdogTimeoutMs ?? 500
+  const lifecycleTiming = options.lifecycleTiming ?? {}
+  const sleep = (ms: number): Promise<void> =>
+    ms > 0 ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve()
   let hasFlashed = !(options.requireFlash ?? false)
+  let justFlashed = false
   let uploadedSize = 0
   let running = false
   let lastRxAt = Date.now()
@@ -464,21 +485,38 @@ export function createSimulatedTransport(
 
   const transport = new MockTransport({
     name: options.name ?? "Simulated Technic Hub",
+    connectLatencyMs: lifecycleTiming.connectMs ?? 0,
     writeLatencyMs: options.writeLatencyMs ?? 4,
     maxWriteSize: options.maxWriteSize ?? 256,
-    onWrite: (data, t) => {
+    onWrite: async (data, t) => {
       const cmd = data[0]
       switch (cmd) {
         case PYBRICKS_COMMAND.START_USER_PROGRAM: {
+          const delayMs = justFlashed
+            ? (lifecycleTiming.startMs ?? 0)
+            : (lifecycleTiming.checkMs ?? 0)
+          justFlashed = false
+          await sleep(delayMs)
+          if (!t.connected) {
+            return
+          }
           startProgram(t)
           break
         }
         case PYBRICKS_COMMAND.STOP_USER_PROGRAM: {
+          await sleep(lifecycleTiming.stopMs ?? 0)
+          if (!t.connected) {
+            return
+          }
           stopLoop()
           t.emitNotification(wrapStatusReport(0))
           break
         }
         case PYBRICKS_COMMAND.WRITE_USER_PROGRAM_META: {
+          await sleep(lifecycleTiming.metaWriteMs ?? 0)
+          if (!t.connected) {
+            return
+          }
           if (data.length >= 5) {
             const view = new DataView(data.buffer, data.byteOffset, data.byteLength)
             const size = view.getUint32(1, true)
@@ -486,6 +524,7 @@ export function createSimulatedTransport(
               uploadedSize = 0
             } else if (uploadedSize >= size) {
               hasFlashed = true
+              justFlashed = true
               t.emitNotification(
                 wrapStdout(`[sim] Flashed ${size} bytes to slot 0\n`)
               )
@@ -494,6 +533,10 @@ export function createSimulatedTransport(
           break
         }
         case PYBRICKS_COMMAND.WRITE_USER_RAM: {
+          await sleep(lifecycleTiming.uploadChunkMs ?? 0)
+          if (!t.connected) {
+            return
+          }
           if (data.length > 5) {
             uploadedSize += data.length - 5
           }
