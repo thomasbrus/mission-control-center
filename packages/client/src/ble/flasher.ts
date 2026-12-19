@@ -5,7 +5,11 @@ import {
 } from "../generated/runtime"
 import type { BleTransport } from "../transport/types"
 import { PYBRICKS_COMMAND } from "./constants"
-import { parsePybricksEvent, type HubCapabilities } from "./notifications"
+import {
+  StdoutTelemetryDemuxer,
+  parsePybricksEvent,
+  type HubCapabilities,
+} from "./notifications"
 
 export type FlashPhase =
   | "checking"
@@ -82,12 +86,26 @@ function encodeWriteUserRam(offset: number, chunk: Uint8Array): Uint8Array {
   return out
 }
 
+interface WaitForHelloResult {
+  payload: Uint8Array | null
+  stdout: string
+}
+
+interface WaitForHelloHandle {
+  promise: Promise<WaitForHelloResult>
+  cancel: () => void
+}
+
 function waitForHello(
   transport: BleTransport,
   timeoutMs: number
-): Promise<Uint8Array | null> {
-  return new Promise((resolve) => {
+): WaitForHelloHandle {
+  let cancel!: () => void
+  const promise = new Promise<WaitForHelloResult>((resolve) => {
     let settled = false
+    let stdoutLog = ""
+    const demuxer = new StdoutTelemetryDemuxer()
+
     const done = (payload: Uint8Array | null) => {
       if (settled) {
         return
@@ -96,17 +114,66 @@ function waitForHello(
       clearTimeout(timer)
       unsubNotif()
       unsubDisc()
-      resolve(payload)
+      resolve({ payload, stdout: stdoutLog.trim() })
     }
+
+    cancel = () => done(null)
 
     const timer = setTimeout(() => done(null), timeoutMs)
     const unsubNotif = transport.onNotification((data) => {
       const event = parsePybricksEvent(data)
-      if (event?.type === "app_data" && parseHelloHeader(event.payload)) {
-        done(event.payload)
+      if (!event) {
+        return
+      }
+      if (event.type === "app_data") {
+        if (parseHelloHeader(event.payload)) {
+          done(event.payload)
+        }
+        return
+      }
+      if (event.type === "stdout") {
+        const { packets, text } = demuxer.push(event.bytes)
+        if (text.length > 0) {
+          stdoutLog += text
+        }
+        for (const payload of packets) {
+          if (parseHelloHeader(payload)) {
+            done(payload)
+            return
+          }
+        }
       }
     })
     const unsubDisc = transport.onDisconnect(() => done(null))
+  })
+  return { promise, cancel }
+}
+
+function waitForProgramStopped(
+  transport: BleTransport,
+  timeoutMs = 300
+): Promise<void> {
+  return new Promise((resolve) => {
+    let settled = false
+    const done = () => {
+      if (settled) {
+        return
+      }
+      settled = true
+      clearTimeout(timer)
+      unsubNotif()
+      unsubDisc()
+      resolve()
+    }
+
+    const timer = setTimeout(done, timeoutMs)
+    const unsubNotif = transport.onNotification((data) => {
+      const event = parsePybricksEvent(data)
+      if (event?.type === "status_report" && !event.isUserProgramRunning) {
+        done()
+      }
+    })
+    const unsubDisc = transport.onDisconnect(done)
   })
 }
 
@@ -116,7 +183,7 @@ export async function ensureRuntimeRunning(
   options: AutoFlashOptions = {}
 ): Promise<AutoFlashResult> {
   const helloTimeoutMs = options.helloTimeoutMs ?? 400
-  const postFlashHelloTimeoutMs = options.postFlashHelloTimeoutMs ?? 2000
+  const postFlashHelloTimeoutMs = options.postFlashHelloTimeoutMs ?? 4000
   const runtimeMpy = options.runtimeMpy ?? RUNTIME_MPY
   const expectedHash = options.expectedHash ?? RUNTIME_HASH
   const expectedProtocolVersion =
@@ -135,11 +202,20 @@ export async function ensureRuntimeRunning(
     })
   }
 
-  // Fast path: start slot 0 and await matching HELLO
+  // Fast path: start slot 0 and await matching HELLO.
+  // On freshly flashed firmware (empty slot 0), START_USER_PROGRAM returns an ATT error
+  // (surfaced by Web Bluetooth as "GATT operation failed for unknown reason") — fall through to auto-flash.
   emitProgress("checking", 0)
-  const fastHelloPromise = waitForHello(transport, helloTimeoutMs)
-  await transport.writeControl(encodeStartUserProgram(0))
-  const fastHello = await fastHelloPromise
+  let fastHello: Uint8Array | null = null
+  const fastHelloWait = waitForHello(transport, helloTimeoutMs)
+  try {
+    await transport.writeControl(encodeStartUserProgram(0))
+    const res = await fastHelloWait.promise
+    fastHello = res.payload
+  } catch {
+    fastHelloWait.cancel()
+    fastHello = null
+  }
 
   if (fastHello) {
     const header = parseHelloHeader(fastHello)
@@ -160,31 +236,51 @@ export async function ensureRuntimeRunning(
     )
   }
 
+  const writeStep = async (step: string, data: Uint8Array): Promise<void> => {
+    try {
+      await transport.writeControl(data)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      throw new Error(`BLE write failed during ${step}: ${msg}`)
+    }
+  }
+
   emitProgress("stopping", 0)
-  await transport.writeControl(encodeStopUserProgram())
+  const stopPromise = waitForProgramStopped(transport, 300)
+  await writeStep("stopping", encodeStopUserProgram())
+  await stopPromise
   // Invalidate metadata before writing RAM chunks
-  await transport.writeControl(encodeWriteUserProgramMeta(0))
+  await writeStep("invalidating program metadata", encodeWriteUserProgramMeta(0))
 
   const chunkSize = Math.max(1, capabilities.maxWriteSize - 5)
   let offset = 0
   while (offset < totalBytes) {
     const end = Math.min(offset + chunkSize, totalBytes)
     const chunk = runtimeMpy.subarray(offset, end)
-    await transport.writeControl(encodeWriteUserRam(offset, chunk))
+    await writeStep(
+      `uploading (${offset}/${totalBytes} bytes)`,
+      encodeWriteUserRam(offset, chunk)
+    )
     offset = end
     emitProgress("uploading", offset)
   }
 
-  await transport.writeControl(encodeWriteUserProgramMeta(totalBytes))
+  await writeStep("writing program metadata", encodeWriteUserProgramMeta(totalBytes))
 
   emitProgress("starting", totalBytes)
-  const postHelloPromise = waitForHello(transport, postFlashHelloTimeoutMs)
-  await transport.writeControl(encodeStartUserProgram(0))
-  const postHello = await postHelloPromise
+  const postHelloWait = waitForHello(transport, postFlashHelloTimeoutMs)
+  try {
+    await writeStep("starting runtime", encodeStartUserProgram(0))
+  } catch (err) {
+    postHelloWait.cancel()
+    throw err
+  }
+  const { payload: postHello, stdout: postStdout } = await postHelloWait.promise
 
   if (!postHello) {
+    const detail = postStdout ? ` Hub stdout:\n${postStdout}` : ""
     throw new Error(
-      `Hub did not emit HELLO within ${postFlashHelloTimeoutMs}ms after flashing runtime.`
+      `Hub did not emit HELLO within ${postFlashHelloTimeoutMs}ms after flashing runtime.${detail}`
     )
   }
 

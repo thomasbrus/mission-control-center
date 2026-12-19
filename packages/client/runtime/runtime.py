@@ -1,7 +1,7 @@
 import micropython
 import ustruct
 import uselect
-from usys import stdin
+from usys import stdin, stdout
 from pybricks.parameters import Color, Port, Stop
 from pybricks.pupdevices import DCMotor, Motor
 from pybricks.tools import StopWatch, wait
@@ -48,44 +48,61 @@ STOP_MODES = (Stop.COAST, Stop.BRAKE, Stop.HOLD)
 micropython.kbd_intr(-1)
 
 
+STDOUT_TELEMETRY_HEADER = b"\xfe\xaa"
+
+
 def _init_app_data():
-    try:
-        from pybricks.tools import AppData
-        return AppData()
-    except Exception:
-        return None
+    for mod_name in ("pybricks.messaging", "pybricks.tools"):
+        try:
+            mod = __import__(mod_name, None, None, ("AppData",))
+            cls = getattr(mod, "AppData", None)
+            if cls is not None:
+                app = cls([])
+                if hasattr(app, "write_bytes"):
+                    return app
+        except Exception:
+            pass
+    return None
 
 
 _APP_DATA = _init_app_data()
 
 
 def send_app_data(payload):
+    global _APP_DATA
     if _APP_DATA is not None:
-        _APP_DATA.write_bytes(payload)
+        try:
+            _APP_DATA.write_bytes(payload)
+            return
+        except Exception:
+            _APP_DATA = None
+    stdout.buffer.write(STDOUT_TELEMETRY_HEADER + bytes((len(payload),)) + payload)
 
 
 def _init_hub():
     candidates = (
-        ("PrimeHub", 4, (Port.A, Port.B, Port.C, Port.D, Port.E, Port.F)),
-        ("InventorHub", 5, (Port.A, Port.B, Port.C, Port.D, Port.E, Port.F)),
-        ("TechnicHub", 2, (Port.A, Port.B, Port.C, Port.D)),
-        ("CityHub", 1, (Port.A, Port.B)),
-        ("MoveHub", 3, (Port.A, Port.B, Port.C, Port.D)),
-        ("EssentialHub", 6, (Port.A, Port.B)),
+        ("PrimeHub", 4, "ABCDEF"),
+        ("InventorHub", 5, "ABCDEF"),
+        ("TechnicHub", 2, "ABCD"),
+        ("CityHub", 1, "AB"),
+        ("MoveHub", 3, "ABCD"),
+        ("EssentialHub", 6, "AB"),
     )
-    import pybricks.hubs as hubs
+    hubs = __import__("pybricks.hubs", None, None, ("*",))
 
-    for name, code, ports in candidates:
+    for name, code, port_names in candidates:
         cls = getattr(hubs, name, None)
         if cls is not None:
             try:
+                ports = tuple(getattr(Port, p) for p in port_names)
                 return cls(), code, ports
             except Exception:
                 pass
 
     cls = getattr(hubs, "ThisHub", None)
     if cls is not None:
-        return cls(), 0, (Port.A, Port.B, Port.C, Port.D)
+        ports = tuple(getattr(Port, p) for p in "ABCDEF" if hasattr(Port, p))
+        return cls(), 0, ports
 
     raise RuntimeError("No supported Pybricks hub class found")
 
@@ -121,12 +138,9 @@ def _clamp_i16(val):
 
 
 def _clamp_i32(val):
-    v = int(round(val))
-    if v < -2147483648:
-        return -2147483648
-    if v > 2147483647:
-        return 2147483647
-    return v
+    # Pybricks MicroPython builds without long int support use 31-bit signed
+    # small ints (-1073741824..1073741823), which always fit in int32.
+    return int(round(val))
 
 
 def _battery_pct(voltage_mv):
@@ -188,6 +202,8 @@ def send_imu(hub):
 def send_motor_limits(port_idx, motor):
     try:
         speed, accel, torque = motor.control.limits()
+        if isinstance(accel, tuple):
+            accel = accel[0]
         send_app_data(
             ustruct.pack(
                 "<BBhhh",
@@ -361,9 +377,9 @@ def main():
             if rx_buf[0] != FRAME_SYNC:
                 idx = rx_buf.find(b"\xaa")
                 if idx == -1:
-                    rx_buf[:] = b""
+                    rx_buf = bytearray()
                     break
-                del rx_buf[:idx]
+                rx_buf = rx_buf[idx:]
 
             if len(rx_buf) < 4:
                 break
@@ -376,7 +392,7 @@ def main():
                 break
 
             payload = bytes(rx_buf[4:total])
-            del rx_buf[:total]
+            rx_buf = rx_buf[total:]
             handle_frame(seq, opcode, payload)
 
         now = watch.time()

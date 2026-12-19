@@ -111,3 +111,90 @@ export function parsePybricksEvent(data: Uint8Array): PybricksEvent | null {
       return null
   }
 }
+
+export const STDOUT_TELEMETRY_SYNC_0 = 0xfe
+export const STDOUT_TELEMETRY_SYNC_1 = 0xaa
+
+export interface StdoutDemuxResult {
+  packets: Uint8Array[]
+  text: string
+}
+
+/**
+ * Demultiplexes framed binary telemetry packets (`0xFE 0xAA <len> <payload>`)
+ * from plain text on Pybricks `WRITE_STDOUT` notifications.
+ *
+ * Used when the hub firmware does not expose `AppData.write_bytes()` (e.g. Pybricks v3.x).
+ * Bytes `0xFE` and `0xAA` cannot form a valid UTF-8 sequence, so framed packets
+ * never collide with normal `print()` output or MicroPython tracebacks.
+ */
+export class StdoutTelemetryDemuxer {
+  private pending: Uint8Array = new Uint8Array(0)
+  private readonly decoder = new TextDecoder()
+
+  push(chunk: Uint8Array): StdoutDemuxResult {
+    let buf: Uint8Array
+    if (this.pending.length > 0) {
+      buf = new Uint8Array(this.pending.length + chunk.length)
+      buf.set(this.pending, 0)
+      buf.set(chunk, this.pending.length)
+      this.pending = new Uint8Array(0)
+    } else {
+      buf = chunk
+    }
+
+    const packets: Uint8Array[] = []
+    const textSegments: Uint8Array[] = []
+    let i = 0
+
+    while (i < buf.length) {
+      if (buf[i] === STDOUT_TELEMETRY_SYNC_0) {
+        if (i + 1 >= buf.length) {
+          this.pending = buf.slice(i)
+          break
+        }
+        if (buf[i + 1] !== STDOUT_TELEMETRY_SYNC_1) {
+          textSegments.push(buf.subarray(i, i + 1))
+          i += 1
+          continue
+        }
+        if (i + 2 >= buf.length) {
+          this.pending = buf.slice(i)
+          break
+        }
+        const payloadLen = buf[i + 2]!
+        const frameEnd = i + 3 + payloadLen
+        if (frameEnd > buf.length) {
+          this.pending = buf.slice(i)
+          break
+        }
+        packets.push(buf.slice(i + 3, frameEnd))
+        i = frameEnd
+      } else {
+        const nextSync = buf.indexOf(STDOUT_TELEMETRY_SYNC_0, i + 1)
+        const end = nextSync === -1 ? buf.length : nextSync
+        textSegments.push(buf.subarray(i, end))
+        i = end
+      }
+    }
+
+    let text = ""
+    if (textSegments.length === 1) {
+      text = this.decoder.decode(textSegments[0]!, { stream: true })
+    } else if (textSegments.length > 1) {
+      let totalLen = 0
+      for (const seg of textSegments) {
+        totalLen += seg.length
+      }
+      const merged = new Uint8Array(totalLen)
+      let offset = 0
+      for (const seg of textSegments) {
+        merged.set(seg, offset)
+        offset += seg.length
+      }
+      text = this.decoder.decode(merged, { stream: true })
+    }
+
+    return { packets, text }
+  }
+}

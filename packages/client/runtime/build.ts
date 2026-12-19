@@ -10,14 +10,14 @@ const __dirname = dirname(fileURLToPath(import.meta.url))
 const runtimePyPath = resolve(__dirname, "runtime.py")
 const outputTsPath = resolve(__dirname, "../src/generated/runtime.ts")
 
-/** 32-bit unsigned FNV-1a hash */
-function fnv1a32(data: Uint8Array): number {
+/** 30-bit unsigned FNV-1a hash (fits in MicroPython 31-bit signed small int) */
+function fnv1a30(data: Uint8Array): number {
   let hash = 0x811c9dc5
   for (let i = 0; i < data.length; i++) {
     hash ^= data[i]!
     hash = Math.imul(hash, 0x01000193)
   }
-  return hash >>> 0
+  return (hash >>> 0) & 0x3fffffff
 }
 
 /**
@@ -37,7 +37,7 @@ function packageMultiMpy6(mpyBytes: Uint8Array): Uint8Array {
 
 async function main(): Promise<void> {
   const rawSource = readFileSync(runtimePyPath, "utf8")
-  const sourceHash = fnv1a32(new TextEncoder().encode(rawSource))
+  const sourceHash = fnv1a30(new TextEncoder().encode(rawSource))
   const hexHash = `0x${sourceHash.toString(16).padStart(8, "0")}`
 
   const stampedSource = rawSource.replace(

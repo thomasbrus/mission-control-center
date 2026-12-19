@@ -1,5 +1,6 @@
 import { ensureRuntimeRunning, type FlashProgress } from "../ble/flasher"
 import {
+  StdoutTelemetryDemuxer,
   parseCapabilities,
   parsePnpId,
   parsePybricksEvent,
@@ -52,6 +53,7 @@ export class Hub {
   private readonly motorMap = new Map<PortName, Motor>()
   private readonly unsubNotification: () => void
   private readonly unsubDisconnect: () => void
+  private readonly stdoutDemuxer = new StdoutTelemetryDemuxer()
   private stdoutPartial = ""
 
   constructor(
@@ -170,15 +172,23 @@ export class Hub {
     }
 
     if (event.type === "stdout") {
-      this.appendStdout(event.text)
+      const { packets, text } = this.stdoutDemuxer.push(event.bytes)
+      if (text.length > 0) {
+        this.appendStdout(text)
+      }
+      for (const payload of packets) {
+        this.handleTelemetryPayload(payload)
+      }
       return
     }
 
-    if (event.type !== "app_data") {
-      return
+    if (event.type === "app_data") {
+      this.handleTelemetryPayload(event.payload)
     }
+  }
 
-    const packet = decodeTelemetryPacket(event.payload)
+  private handleTelemetryPayload(payload: Uint8Array): void {
+    const packet = decodeTelemetryPacket(payload)
     if (!packet) {
       return
     }
@@ -311,10 +321,13 @@ export async function connectHub(options: ConnectHubOptions): Promise<Hub> {
     await transport.connect()
   }
 
-  const [pnpBytes, capBytes] = await Promise.all([
-    transport.readPnpId(),
-    transport.readCapabilities(),
-  ])
+  let pnpBytes: Uint8Array | null = null
+  try {
+    pnpBytes = await transport.readPnpId()
+  } catch {
+    pnpBytes = null
+  }
+  const capBytes = await transport.readCapabilities()
 
   const pnpId = parsePnpId(pnpBytes)
   const capabilities = parseCapabilities(capBytes)
