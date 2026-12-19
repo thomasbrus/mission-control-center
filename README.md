@@ -19,3 +19,15 @@ To use the components in your app, import them from the `ui` package.
 ```tsx
 import { Button } from "@workspace/ui/components/button";
 ```
+
+## Deploying to Cloudflare Workers
+
+The web app deploys to Cloudflare Workers via Nitro's `cloudflare_module` preset. `apps/web/wrangler.jsonc` enables `workers_dev`, so it is served from `https://pybricks-control-center.<account-subdomain>.workers.dev`.
+
+From `apps/web`:
+
+- `bun run cf:build` — Build for Cloudflare Workers
+- `bun run cf:preview` — Build and preview locally with Wrangler (`wrangler dev`)
+- `bun run cf:deploy` — Build and deploy (run `bunx wrangler login` first)
+
+For Git-connected Cloudflare Workers Builds, set the root directory to `apps/web`, the build command to `bun run cf:build`, and the deploy command to `npx wrangler deploy`.

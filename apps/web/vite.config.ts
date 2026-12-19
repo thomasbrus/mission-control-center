@@ -4,6 +4,7 @@ import tailwindcss from "@tailwindcss/vite"
 import { devtools } from "@tanstack/devtools-vite"
 import { tanstackStart } from "@tanstack/react-start/plugin/vite"
 import viteReact, { reactCompilerPreset } from "@vitejs/plugin-react"
+import { nitro } from "nitro/vite"
 import { defineConfig, type Plugin } from "vite"
 
 const DEV_HOST = "pybricks-control-center.localhost"
@@ -63,6 +64,11 @@ const config = defineConfig({
       strategy: ["cookie", "preferredLanguage", "globalVariable", "baseLocale"],
     }),
     devtools(),
+    nitro({
+      rollupConfig: {
+        onwarn: ignoreModuleLevelDirective,
+      },
+    }),
     tailwindcss(),
     tanstackStart({
       router: {
