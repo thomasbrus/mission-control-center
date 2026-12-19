@@ -39,6 +39,7 @@ import { Switch } from "@workspace/ui/components/switch"
 import { cn } from "@workspace/ui/lib/utils"
 import { PlayIcon, RotateCcwIcon, SquareIcon } from "lucide-react"
 
+import { normalizeDisplaySpeed } from "../lib/motor-display"
 import type { MotorSample } from "../lib/telemetry-history"
 import { MotorTelemetryChart } from "./telemetry-chart"
 
@@ -65,9 +66,17 @@ export function MotorCard({
   const maxSpeed = state.limits?.speed ?? 1000
   const maxTorque = state.limits?.torque ?? 350
   const normalizedAngle = ((state.angle % 360) + 360) % 360
+  const displaySpeed = normalizeDisplaySpeed(state.speed)
 
   const handleSpeedSlider = (values: number[]) => {
     const speed = values[0] ?? 0
+    if (speed === 0) {
+      if (targetSpeed !== 0) {
+        setTargetSpeed(0)
+        void motor.stop("brake").catch(() => {})
+      }
+      return
+    }
     setTargetSpeed(speed)
     motor.run(speed)
   }
@@ -76,7 +85,7 @@ export function MotorCard({
     setStickySpeed(checked)
     if (checked && targetSpeed !== 0) {
       setTargetSpeed(0)
-      motor.run(0)
+      void motor.stop("brake").catch(() => {})
     }
   }
 
@@ -216,10 +225,10 @@ export function MotorCard({
                 <span
                   className={cn(
                     "text-base font-semibold",
-                    state.speed !== 0 ? "text-sky-400" : "text-neutral-100"
+                    displaySpeed !== 0 ? "text-sky-400" : "text-neutral-100"
                   )}
                 >
-                  {state.speed > 0 ? `+${state.speed}` : state.speed}°/s
+                  {displaySpeed > 0 ? `+${displaySpeed}` : displaySpeed}°/s
                 </span>
               </div>
               <div className="flex flex-col">

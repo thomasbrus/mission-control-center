@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react"
 import { PORT_NAMES, type HubSnapshot, type PortName } from "@workspace/client"
 
+import { normalizeDisplaySpeed } from "./motor-display"
+
 export interface MotorSample {
   readonly t: number
   readonly speed: number
@@ -84,7 +86,7 @@ export function useTelemetryHistory(
           if (motor) {
             nextMotors[port] = appendCapped(prev.motors[port], {
               t,
-              speed: motor.speed,
+              speed: normalizeDisplaySpeed(motor.speed),
               load: motor.load,
               angle: motor.angle,
             })

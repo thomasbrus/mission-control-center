@@ -5,6 +5,8 @@ import {
 } from "@workspace/client"
 import { cn } from "@workspace/ui/lib/utils"
 
+import { normalizeDisplaySpeed } from "../lib/motor-display"
+
 interface PortBayStripProps {
   snapshot: HubSnapshot
 }
@@ -76,7 +78,7 @@ export function PortBayStrip({ snapshot }: PortBayStripProps) {
                   {forceInfo
                     ? `${forceInfo.forceN.toFixed(1)} N`
                     : motorInfo
-                      ? `${motorInfo.speed}°/s`
+                      ? `${normalizeDisplaySpeed(motorInfo.speed)}°/s`
                       : "—"}
                 </span>
               </div>
