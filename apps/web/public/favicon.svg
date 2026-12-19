@@ -4,17 +4,13 @@
       <stop offset="0%" stop-color="#1c1d21" />
       <stop offset="100%" stop-color="#111215" />
     </linearGradient>
-    <linearGradient id="shell" x1="14" y1="16" x2="50" y2="54" gradientUnits="userSpaceOnUse">
+    <linearGradient id="brick" x1="11" y1="19" x2="53" y2="53" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#f59e0b" />
       <stop offset="100%" stop-color="#d97706" />
     </linearGradient>
-    <linearGradient id="stud" x1="0" y1="12" x2="0" y2="21" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#fbbf24" />
+    <linearGradient id="stud" x1="0" y1="12" x2="0" y2="20" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fcd34d" />
       <stop offset="100%" stop-color="#f59e0b" />
-    </linearGradient>
-    <linearGradient id="visor" x1="16" y1="27" x2="48" y2="43" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#18191c" />
-      <stop offset="100%" stop-color="#0c0d0f" />
     </linearGradient>
   </defs>
 
@@ -23,38 +19,30 @@
     y="2"
     width="60"
     height="60"
-    rx="10"
+    rx="11"
     fill="url(#bg)"
     stroke="#f59e0b"
     stroke-opacity="0.45"
     stroke-width="2"
   />
 
-  <rect x="8" y="30" width="5" height="12" rx="1.5" fill="#d97706" />
-  <rect x="51" y="30" width="5" height="12" rx="1.5" fill="#f59e0b" />
+  <rect x="17" y="13" width="11" height="7" rx="1.8" fill="url(#stud)" />
+  <rect x="36" y="13" width="11" height="7" rx="1.8" fill="url(#stud)" />
 
-  <rect x="18" y="13" width="10" height="8" rx="1.5" fill="url(#stud)" />
-  <rect x="36" y="13" width="10" height="8" rx="1.5" fill="url(#stud)" />
+  <rect x="11" y="19" width="42" height="33" rx="5.5" fill="url(#brick)" />
 
-  <rect x="12" y="19" width="40" height="32" rx="6" fill="url(#shell)" />
-
-  <rect
-    x="16.5"
-    y="26"
-    width="31"
-    height="16"
-    rx="4"
-    fill="url(#visor)"
-    stroke="#fbbf24"
-    stroke-opacity="0.35"
-    stroke-width="1"
+  <path
+    d="M19.5 31.5 C26 25.5 38 25.5 44.5 31.5"
+    stroke="#131418"
+    stroke-width="3.6"
+    stroke-linecap="round"
   />
-
-  <rect x="23" y="30.5" width="5" height="7" rx="1.5" fill="#fbbf24" />
-  <rect x="36" y="30.5" width="5" height="7" rx="1.5" fill="#fbbf24" />
-  <rect x="24.2" y="31.5" width="1.6" height="2.4" rx="0.6" fill="#ffffff" opacity="0.85" />
-  <rect x="37.2" y="31.5" width="1.6" height="2.4" rx="0.6" fill="#ffffff" opacity="0.85" />
-
-  <rect x="26" y="45.5" width="12" height="2.2" rx="1" fill="#111215" opacity="0.7" />
-  <rect x="29.5" y="45.8" width="5" height="1.6" rx="0.6" fill="#22c55e" />
+  <path
+    d="M24.2 37.2 C28.5 33.4 35.5 33.4 39.8 37.2"
+    stroke="#131418"
+    stroke-width="3.6"
+    stroke-linecap="round"
+  />
+  <circle cx="32" cy="43.5" r="3.4" fill="#131418" />
+  <circle cx="32" cy="43.5" r="1.5" fill="#22c55e" />
 </svg>
