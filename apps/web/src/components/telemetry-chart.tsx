@@ -12,9 +12,31 @@ import type {
 } from "../lib/telemetry-history"
 import { m } from "../paraglide/messages"
 
+export type MotorChartMetric = "speed" | "angle" | "load"
+
+export function computeAngleDomain(
+  samples: readonly Pick<MotorSample, "angle">[]
+): [number, number] {
+  if (samples.length === 0) {
+    return [-45, 45]
+  }
+  let min = Infinity
+  let max = -Infinity
+  for (const sample of samples) {
+    if (sample.angle < min) min = sample.angle
+    if (sample.angle > max) max = sample.angle
+  }
+  const span = max - min
+  if (span === 0) {
+    return [min - 45, max + 45]
+  }
+  const pad = Math.max(10, Math.ceil(span * 0.15))
+  return [Math.floor(min - pad), Math.ceil(max + pad)]
+}
+
 interface MotorTelemetryChartProps {
   samples: readonly MotorSample[]
-  metric: "speed" | "load"
+  metric: MotorChartMetric
   maxSpeed: number
   maxTorque: number
   port: string
@@ -47,15 +69,34 @@ export function MotorTelemetryChart({
     if (metric === "speed") {
       return [-maxSpeed, maxSpeed]
     }
+    if (metric === "angle") {
+      return computeAngleDomain(rows)
+    }
     return [0, Math.max(100, maxTorque)]
-  }, [metric, maxSpeed, maxTorque])
+  }, [metric, maxSpeed, maxTorque, rows])
 
-  const accent = metric === "speed" ? "var(--chart-1)" : "var(--chart-2)"
+  const accent =
+    metric === "speed"
+      ? "var(--chart-1)"
+      : metric === "angle"
+        ? "var(--chart-4)"
+        : "var(--chart-2)"
+
+  const showZeroRule =
+    metric === "speed" ||
+    (metric === "angle" && yDomain[0] <= 0 && yDomain[1] >= 0)
 
   const definition = useMemo(() => {
+    const yTicks =
+      metric === "speed"
+        ? [-maxSpeed, 0, maxSpeed]
+        : metric === "angle"
+          ? [yDomain[0], Math.round((yDomain[0] + yDomain[1]) / 2), yDomain[1]]
+          : [0, Math.round(yDomain[1] / 2), yDomain[1]]
+
     return defineChart({
       marks: [
-        ...(metric === "speed"
+        ...(showZeroRule
           ? [
               ruleY([0], {
                 y: (v) => v,
@@ -90,23 +131,28 @@ export function MotorTelemetryChart({
           grid: true,
           axis: {
             ticks: {
-              values:
-                metric === "speed"
-                  ? [-maxSpeed, 0, maxSpeed]
-                  : [0, Math.round(yDomain[1] / 2), yDomain[1]],
-              format: (value) => `${Math.round(value)}`,
+              values: yTicks,
+              format: (value) =>
+                metric === "angle"
+                  ? `${Math.round(value)}°`
+                  : `${Math.round(value)}`,
             },
           },
         },
       },
-      margin: { top: 8, right: 8, bottom: 8, left: 38 },
+      margin: {
+        top: 8,
+        right: 8,
+        bottom: 8,
+        left: metric === "angle" ? 44 : 38,
+      },
       theme: {
         foreground: "var(--instrument-screen-muted)",
         grid: "var(--border)",
         axis: "var(--border)",
       },
     })
-  }, [rows, metric, accent, xDomain, yDomain])
+  }, [rows, metric, accent, showZeroRule, maxSpeed, xDomain, yDomain])
 
   return (
     <div className="instrument-screen overflow-hidden rounded-md px-2 py-1.5">

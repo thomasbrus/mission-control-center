@@ -14,6 +14,7 @@ import { HubConsolePanel } from "../src/components/hub-console-panel"
 import { MotorCard } from "../src/components/motor-card"
 import { HubPorts } from "../src/components/hub-ports"
 import { StatusLight } from "../src/components/status-light"
+import { computeAngleDomain } from "../src/components/telemetry-chart"
 import { getDeviceAnchorId } from "../src/lib/device-anchor"
 import {
   connectSimulatedHub,
@@ -231,4 +232,90 @@ it("renders links only for ports with connected motors or sensors", async () => 
     findDeviceCategoryByAnchorId(devices, getDeviceAnchorId(hubs[0]!.id, "C"))
   ).toBe("sensor")
   expect(findDeviceCategoryByAnchorId(devices, "nonexistent")).toBeNull()
+})
+
+it("displays both speed and angle on hub motor port tiles", () => {
+  const base = createInitialSnapshot("Test Hub", 0, 1, 0, [
+    DEVICE_TYPE.MOTOR,
+    DEVICE_TYPE.MOTOR,
+    DEVICE_TYPE.NONE,
+    DEVICE_TYPE.NONE,
+  ])
+  const snapshot = {
+    ...base,
+    motors: {
+      ...base.motors,
+      A: {
+        ...base.motors.A!,
+        speed: 250,
+        angle: 45,
+      },
+      B: {
+        ...base.motors.B!,
+        speed: 2,
+        angle: -120,
+      },
+    },
+  }
+
+  render(<HubPorts hubId="hub-1" snapshot={snapshot} />)
+
+  expect(screen.getByText("+250°/s · 45°")).toBeInTheDocument()
+  expect(screen.getByText("0°/s · -120°")).toBeInTheDocument()
+})
+
+it("promotes angle, consolidates load in the meter, and exposes Speed | Angle | Load chart tabs", async () => {
+  const user = userEvent.setup()
+  await connectSimulatedHub(false)
+  const { hubs } = getHubRegistrySnapshot()
+  const motor = collectHubDevices(hubs).motors[0]!
+  const state = {
+    ...motor.state,
+    speed: 250,
+    angle: 135,
+    load: 70,
+    limits: { speed: 1000, acceleration: 2000, torque: 350 },
+  }
+  const samples = [
+    { t: 0, speed: 0, load: 20, angle: 90 },
+    { t: 1, speed: 250, load: 70, angle: 135 },
+  ]
+
+  render(<MotorCard motor={motor.motor} state={state} samples={samples} />)
+
+  expect(screen.getByText("SPEED")).toBeInTheDocument()
+  expect(screen.getByText("ANGLE")).toBeInTheDocument()
+  expect(screen.queryByText("TORQUE")).not.toBeInTheDocument()
+  expect(screen.getByText("+250°/s")).toBeInTheDocument()
+  expect(screen.getAllByText("135°")).toHaveLength(1)
+  expect(screen.getByText("70 mNm · 20%")).toBeInTheDocument()
+
+  const speedTab = screen.getByRole("radio", { name: "Speed" })
+  const angleTab = screen.getByRole("radio", { name: "Angle" })
+  const loadTab = screen.getByRole("radio", { name: "Load" })
+  expect(speedTab).toHaveAttribute("aria-checked", "true")
+  expect(
+    screen.getByLabelText(`Motor port ${state.port} live speed telemetry chart`)
+  ).toBeInTheDocument()
+
+  await user.click(angleTab)
+  expect(angleTab).toHaveAttribute("aria-checked", "true")
+  expect(
+    screen.getByLabelText(`Motor port ${state.port} live angle telemetry chart`)
+  ).toBeInTheDocument()
+
+  await user.click(loadTab)
+  expect(loadTab).toHaveAttribute("aria-checked", "true")
+  expect(
+    screen.getByLabelText(`Motor port ${state.port} live load telemetry chart`)
+  ).toBeInTheDocument()
+})
+
+it("auto-scales angle telemetry domains with sensible padding", () => {
+  expect(computeAngleDomain([])).toEqual([-45, 45])
+  expect(computeAngleDomain([{ angle: 90 }, { angle: 90 }])).toEqual([45, 135])
+  expect(computeAngleDomain([{ angle: 100 }, { angle: 200 }])).toEqual([
+    85, 215,
+  ])
+  expect(computeAngleDomain([{ angle: -20 }, { angle: 20 }])).toEqual([-30, 30])
 })

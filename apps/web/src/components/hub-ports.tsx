@@ -4,7 +4,7 @@ import { cn } from "@workspace/ui/lib/utils"
 import { ChevronRightIcon } from "lucide-react"
 
 import { getDeviceAnchorId } from "../lib/device-anchor"
-import { normalizeDisplaySpeed } from "../lib/motor-display"
+import { formatDisplaySpeed } from "../lib/motor-display"
 import { m } from "../paraglide/messages"
 import {
   DeviceSchematicIcon,
@@ -78,7 +78,7 @@ export function HubPorts({ hubId, snapshot }: HubPortsProps) {
                 : colorDistanceInfo
                   ? `${colorDistanceInfo.colorName} · ${colorDistanceInfo.distancePct}%`
                   : motorInfo
-                    ? `${normalizeDisplaySpeed(motorInfo.speed)}°/s`
+                    ? `${motorInfo.angle}° (${formatDisplaySpeed(motorInfo.speed)})`
                     : "—"
 
           const schematicKind: DeviceSchematicKind = forceInfo

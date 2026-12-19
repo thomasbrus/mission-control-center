@@ -11,3 +11,11 @@ export function normalizeDisplaySpeed(
 ): number {
   return Math.abs(speed) <= deadband ? 0 : speed
 }
+
+export function formatDisplaySpeed(
+  speed: number,
+  deadband = MOTOR_SPEED_DEADBAND_DEG_S
+): string {
+  const displaySpeed = normalizeDisplaySpeed(speed, deadband)
+  return `${displaySpeed > 0 ? `+${displaySpeed}` : displaySpeed}°/s`
+}

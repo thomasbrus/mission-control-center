@@ -44,12 +44,13 @@ import {
 import { cn } from "@workspace/ui/lib/utils"
 import { PlayIcon, RotateCcwIcon, SquareIcon } from "lucide-react"
 
-import { normalizeDisplaySpeed } from "../lib/motor-display"
+import { resolveMotorSpeedDegPerSec } from "../lib/gamepad/engine"
+import { formatDisplaySpeed, normalizeDisplaySpeed } from "../lib/motor-display"
 import type { MotorSample } from "../lib/telemetry-history"
 import { m } from "../paraglide/messages"
 import { HubBadge, type HubBadgeInfo } from "./hub-badge"
 import { MotorSchematic } from "./lego-schematics"
-import { MotorTelemetryChart } from "./telemetry-chart"
+import { MotorTelemetryChart, type MotorChartMetric } from "./telemetry-chart"
 
 interface MotorCardProps {
   id?: string
@@ -70,14 +71,17 @@ export function MotorCard({
 }: MotorCardProps) {
   const [targetSpeed, setTargetSpeed] = useState(0)
   const [stickySpeed, setStickySpeed] = useState(true)
-  const [runAngleSpeed, setRunAngleSpeed] = useState<number | null>(500)
+  const [runAngleSpeed, setRunAngleSpeed] = useState<number | null>(50)
   const [runAngleDeg, setRunAngleDeg] = useState<number | null>(90)
-  const [chartMetric, setChartMetric] = useState<"speed" | "load">("speed")
+  const [chartMetric, setChartMetric] = useState<MotorChartMetric>("speed")
   const [rpcStatus, setRpcStatus] = useState<string | null>(null)
 
   const maxSpeed = state.limits?.speed ?? 1000
   const maxTorque = state.limits?.torque ?? 350
   const displaySpeed = normalizeDisplaySpeed(state.speed)
+  const loadPct = Math.round((Math.abs(state.load) / maxTorque) * 100)
+  const toDegPerSec = (percent: number) =>
+    resolveMotorSpeedDegPerSec(percent, state.limits?.speed)
 
   const handleSpeedSlider = (values: number[]) => {
     const speed = values[0] ?? 0
@@ -89,7 +93,7 @@ export function MotorCard({
       return
     }
     setTargetSpeed(speed)
-    motor.run(speed)
+    motor.run(toDegPerSec(speed))
   }
 
   const handleStickyToggle = (checked: boolean) => {
@@ -111,7 +115,7 @@ export function MotorCard({
   }
 
   const handleRunAngle = async () => {
-    const speed = runAngleSpeed ?? 500
+    const speed = toDegPerSec(runAngleSpeed ?? 50)
     const angle = runAngleDeg ?? 90
     setRpcStatus(m.motor_rpc_running_angle({ angle, speed }))
     try {
@@ -185,23 +189,19 @@ export function MotorCard({
 
       <CardContent>
         <div className="grid gap-3 sm:grid-cols-[7.5rem_1fr]">
-          <div className="instrument-screen flex flex-col items-center justify-center gap-2 rounded-md p-2.5">
+          <div className="instrument-screen flex items-center justify-center rounded-md p-2.5">
             <MotorSchematic
               angleDeg={state.angle}
               stalled={state.stalled}
               deviceId={state.deviceId}
               className="size-24"
             />
-
-            <span className="font-mono text-xs font-semibold text-foreground tabular-nums">
-              {state.angle}°
-            </span>
           </div>
 
           <div className="flex flex-col justify-between gap-3">
             <div className="instrument-screen grid grid-cols-2 gap-2 rounded-md p-3 font-mono tabular-nums">
               <div className="flex flex-col">
-                <span className="text-[10px] text-muted-foreground">
+                <span className="text-xs text-foreground">
                   {m.motor_metric_speed()}
                 </span>
                 <span
@@ -210,15 +210,15 @@ export function MotorCard({
                     displaySpeed !== 0 ? "text-primary" : "text-foreground"
                   )}
                 >
-                  {displaySpeed > 0 ? `+${displaySpeed}` : displaySpeed}°/s
+                  {formatDisplaySpeed(state.speed)}
                 </span>
               </div>
               <div className="flex flex-col">
-                <span className="text-[10px] text-muted-foreground">
-                  {m.motor_metric_torque()}
+                <span className="text-xs text-foreground">
+                  {m.motor_metric_angle()}
                 </span>
                 <span className="text-base font-semibold text-foreground">
-                  {state.load} mNm
+                  {state.angle}°
                 </span>
               </div>
             </div>
@@ -234,7 +234,7 @@ export function MotorCard({
               <div className="flex items-center justify-between">
                 <MeterLabel>{m.motor_load_label()}</MeterLabel>
                 <MeterValue>
-                  {Math.round((Math.abs(state.load) / maxTorque) * 100)}%
+                  {state.load} mNm · {loadPct}%
                 </MeterValue>
               </div>
               <MeterTrack>
@@ -259,7 +259,7 @@ export function MotorCard({
               aria-label={m.motor_chart_metric_aria({ port: state.port })}
               value={chartMetric}
               onValueChange={(next) => {
-                if (next === "speed" || next === "load") {
+                if (next === "speed" || next === "angle" || next === "load") {
                   setChartMetric(next)
                 }
               }}
@@ -267,6 +267,9 @@ export function MotorCard({
               <SegmentedControlIndicator />
               <SegmentedControlItem value="speed">
                 {m.motor_chart_tab_speed()}
+              </SegmentedControlItem>
+              <SegmentedControlItem value="angle">
+                {m.motor_chart_tab_angle()}
               </SegmentedControlItem>
               <SegmentedControlItem value="load">
                 {m.motor_chart_tab_load()}
@@ -290,7 +293,10 @@ export function MotorCard({
                 {m.motor_speed_label()}
               </span>
               <span className="font-mono font-semibold text-foreground tabular-nums">
-                {targetSpeed > 0 ? `+${targetSpeed}` : targetSpeed}°/s
+                {formatSigned(targetSpeed)}%
+              </span>
+              <span className="font-mono tabular-nums">
+                {formatSigned(toDegPerSec(targetSpeed))}°/s
               </span>
             </div>
             <label className="flex cursor-pointer items-center gap-1.5 select-none">
@@ -308,9 +314,9 @@ export function MotorCard({
           <div className="flex flex-col gap-1">
             <Slider
               variant="fader"
-              min={-maxSpeed}
-              max={maxSpeed}
-              step={25}
+              min={-100}
+              max={100}
+              step={5}
               value={[targetSpeed]}
               disabled={disabled}
               onValueChange={handleSpeedSlider}
@@ -320,11 +326,11 @@ export function MotorCard({
               thumbLabel={m.motor_speed_slider_aria({ port: state.port })}
             />
             <div className="flex items-center justify-between font-mono text-[10px] text-muted-foreground tabular-nums">
-              <span>-{maxSpeed}</span>
-              <span>-{Math.round(maxSpeed / 2)}</span>
+              <span>-100%</span>
+              <span>-50%</span>
               <span className="font-semibold text-foreground">0</span>
-              <span>+{Math.round(maxSpeed / 2)}</span>
-              <span>+{maxSpeed}</span>
+              <span>+50%</span>
+              <span>+100%</span>
             </div>
           </div>
 
@@ -382,9 +388,9 @@ export function MotorCard({
               <NumberInput
                 value={runAngleSpeed}
                 onValueChange={setRunAngleSpeed}
-                min={50}
-                max={maxSpeed}
-                step={50}
+                min={5}
+                max={100}
+                step={5}
                 disabled={disabled}
               >
                 <NumberInputGroup>
@@ -481,4 +487,8 @@ export function MotorCard({
       </CardContent>
     </Card>
   )
+}
+
+function formatSigned(value: number): string {
+  return value > 0 ? `+${value}` : String(value)
 }
