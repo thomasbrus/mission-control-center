@@ -1,45 +1,178 @@
 import { useSyncExternalStore } from "react"
 import {
+  DEVICE_TYPE,
   connectHub,
   createSimulatedTransport,
   webBluetoothTransport,
+  type BleTransport,
+  type DeviceTypeCode,
   type FlashProgress,
   type Hub,
   type HubSnapshot,
+  type SimulatedLifecycleTiming,
 } from "@workspace/client"
 
-export interface HubRegistryState {
-  readonly hub: Hub | null
-  readonly snapshot: HubSnapshot | null
-  readonly connecting: boolean
-  readonly programBusy: boolean
+/**
+ * Proportional connection & flashing delays for demo mode (~3.5s total on first connect),
+ * matching the relative pacing of a real BLE hub without slowing down runtime commands.
+ */
+const DEMO_LIFECYCLE_TIMING: SimulatedLifecycleTiming = {
+  connectMs: 550,
+  checkMs: 280,
+  stopMs: 160,
+  metaWriteMs: 140,
+  uploadChunkMs: 45,
+  startMs: 500,
+}
+
+const DEMO_READY_SETTLE_MS = 220
+
+export const HUB_ACCENT_COLORS = [
+  "#3b82f6",
+  "#f59e0b",
+  "#10b981",
+  "#ec4899",
+  "#8b5cf6",
+  "#06b6d4",
+] as const
+
+const ALIAS_STORAGE_KEY = "pybricks-control-center:hub-aliases"
+
+interface DemoHubPreset {
+  readonly name: string
+  readonly devices: DeviceTypeCode[]
+}
+
+const DEMO_HUB_PRESETS: readonly DemoHubPreset[] = [
+  {
+    name: "Demo Technic Hub",
+    devices: [
+      DEVICE_TYPE.MOTOR,
+      DEVICE_TYPE.MOTOR,
+      DEVICE_TYPE.FORCE_SENSOR,
+      DEVICE_TYPE.COLOR_SENSOR,
+    ],
+  },
+  {
+    name: "Demo Crane Hub",
+    devices: [
+      DEVICE_TYPE.MOTOR,
+      DEVICE_TYPE.MOTOR,
+      DEVICE_TYPE.ULTRASONIC_SENSOR,
+      DEVICE_TYPE.COLOR_DISTANCE_SENSOR,
+    ],
+  },
+  {
+    name: "Demo Drive Hub",
+    devices: [
+      DEVICE_TYPE.MOTOR,
+      DEVICE_TYPE.MOTOR,
+      DEVICE_TYPE.MOTOR,
+      DEVICE_TYPE.FORCE_SENSOR,
+    ],
+  },
+]
+
+export interface HubEntry {
+  readonly id: string
+  readonly hub: Hub
+  readonly snapshot: HubSnapshot
+  readonly alias: string | null
+  readonly displayName: string
+  readonly color: string
   readonly isSimulated: boolean
+  readonly programBusy: boolean
+  readonly flashProgress: FlashProgress | null
+  readonly error: string | null
+}
+
+export interface HubRegistryState {
+  readonly hubs: readonly HubEntry[]
+  readonly connecting: boolean
+  readonly connectingMode: "bluetooth" | "simulated" | null
   readonly flashProgress: FlashProgress | null
   readonly error: string | null
 }
 
 const INITIAL_STATE: HubRegistryState = {
-  hub: null,
-  snapshot: null,
+  hubs: [],
   connecting: false,
-  programBusy: false,
-  isSimulated: false,
+  connectingMode: null,
   flashProgress: null,
   error: null,
 }
 
 let state: HubRegistryState = INITIAL_STATE
-let unsubscribeHub: (() => void) | null = null
-let simulatedForceN: number | null = null
-let simulatedUltrasonicMm: number | null = null
+let nextColorIndex = 0
+let nextSimSequence = 0
+const hubUnsubscribers = new Map<string, () => void>()
+const intentionalDisconnects = new Set<string>()
+const simulatedForceByHub = new Map<string, number | null>()
+const simulatedUltrasonicByHub = new Map<string, number | null>()
 const listeners = new Set<() => void>()
 
-export function setSimulatedForce(newtons: number | null): void {
-  simulatedForceN = newtons
+function loadStoredAliases(): Record<string, string> {
+  if (typeof window === "undefined") {
+    return {}
+  }
+  try {
+    const raw = window.localStorage.getItem(ALIAS_STORAGE_KEY)
+    if (!raw) {
+      return {}
+    }
+    const parsed: unknown = JSON.parse(raw)
+    if (parsed && typeof parsed === "object") {
+      return parsed as Record<string, string>
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return {}
 }
 
-export function setSimulatedUltrasonicMm(mm: number | null): void {
-  simulatedUltrasonicMm = mm
+function saveStoredAlias(id: string, alias: string | null): void {
+  if (typeof window === "undefined") {
+    return
+  }
+  try {
+    const aliases = loadStoredAliases()
+    if (alias) {
+      aliases[id] = alias
+    } else {
+      delete aliases[id]
+    }
+    window.localStorage.setItem(ALIAS_STORAGE_KEY, JSON.stringify(aliases))
+  } catch {
+    // Ignore storage write errors
+  }
+}
+
+function resolveDisplayName(alias: string | null, hardwareName: string): string {
+  const trimmed = alias?.trim()
+  return trimmed && trimmed.length > 0 ? trimmed : hardwareName
+}
+
+function pickHubColor(existingHubs: readonly HubEntry[]): string {
+  const used = new Set(existingHubs.map((entry) => entry.color))
+  for (const color of HUB_ACCENT_COLORS) {
+    if (!used.has(color)) {
+      return color
+    }
+  }
+  const color = HUB_ACCENT_COLORS[nextColorIndex % HUB_ACCENT_COLORS.length]!
+  nextColorIndex += 1
+  return color
+}
+
+export function setSimulatedForce(hubId: string, newtons: number | null): void {
+  simulatedForceByHub.set(hubId, newtons)
+}
+
+export function setSimulatedUltrasonicMm(
+  hubId: string,
+  mm: number | null
+): void {
+  simulatedUltrasonicByHub.set(hubId, mm)
 }
 
 function emit(next: HubRegistryState): void {
@@ -47,6 +180,19 @@ function emit(next: HubRegistryState): void {
   for (const listener of listeners) {
     listener()
   }
+}
+
+function updateHubEntry(
+  id: string,
+  updater: (entry: HubEntry) => HubEntry
+): void {
+  const index = state.hubs.findIndex((entry) => entry.id === id)
+  if (index === -1) {
+    return
+  }
+  const nextHubs = state.hubs.slice()
+  nextHubs[index] = updater(nextHubs[index]!)
+  emit({ ...state, hubs: nextHubs })
 }
 
 function subscribe(listener: () => void): () => void {
@@ -64,53 +210,90 @@ function getServerSnapshot(): HubRegistryState {
   return INITIAL_STATE
 }
 
+export function getHubRegistrySnapshot(): HubRegistryState {
+  return state
+}
+
 export function useHubRegistry(): HubRegistryState {
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)
 }
 
+export function clearHubRegistryError(): void {
+  if (state.error !== null) {
+    emit({ ...state, error: null })
+  }
+}
+
 async function connectWithTransport(
   mode: "bluetooth" | "simulated",
-  requireFlash = false
+  requireFlash = false,
+  replaceEntryId?: string
 ): Promise<void> {
   if (state.connecting) {
     return
   }
 
-  await disconnectActiveHub()
-
   emit({
-    hub: null,
-    snapshot: null,
+    ...state,
     connecting: true,
-    programBusy: false,
-    isSimulated: mode === "simulated",
+    connectingMode: mode,
     flashProgress: null,
     error: null,
   })
 
   try {
-    const transport =
-      mode === "bluetooth"
-        ? webBluetoothTransport()
-        : createSimulatedTransport({
-            name: "Demo Technic Hub",
-            requireFlash,
-            writeLatencyMs: 6,
-            // Approximate real BLE timings so the onboarding steps are visible,
-            // while keeping the full connect + flash flow under ~3s.
-            // stopMs must stay under the 300ms stop timeout and checkMs under
-            // the 400ms fast-path HELLO timeout used by ensureRuntimeRunning.
-            lifecycleTiming: {
-              connectMs: 700,
-              checkMs: 300,
-              stopMs: 150,
-              metaWriteMs: 100,
-              uploadChunkMs: 20,
-              startMs: 500,
-            },
-            forceSource: () => simulatedForceN,
-            ultrasonicSource: () => simulatedUltrasonicMm,
-          })
+    let hubId: string
+    let transport: BleTransport
+
+    if (mode === "bluetooth") {
+      transport = webBluetoothTransport({
+        onDeviceSelected: (deviceId) => {
+          const existing = state.hubs.find((entry) => entry.id === deviceId)
+          if (existing && existing.snapshot.connectionState === "connected") {
+            throw new Error(
+              `${existing.displayName} is already connected.`
+            )
+          }
+        },
+      })
+      hubId = ""
+    } else {
+      const existingSimCount = state.hubs.filter((e) => e.isSimulated).length
+      const preset =
+        DEMO_HUB_PRESETS[existingSimCount % DEMO_HUB_PRESETS.length]!
+      const simIndex = nextSimSequence++
+      hubId = replaceEntryId ?? `sim-${simIndex}`
+      const presetName =
+        existingSimCount >= DEMO_HUB_PRESETS.length
+          ? `${preset.name} ${existingSimCount + 1}`
+          : preset.name
+
+      const isBrowser = typeof window !== "undefined"
+      transport = createSimulatedTransport({
+        name: presetName,
+        requireFlash,
+        writeLatencyMs: 6,
+        // Approximate real BLE timings for the onboarding demo so its steps are
+        // visible (~3s). stopMs must stay under the 300ms stop timeout and
+        // checkMs under the 400ms fast-path HELLO timeout.
+        ...(requireFlash
+          ? {
+              lifecycleTiming: {
+                connectMs: 700,
+                checkMs: 300,
+                stopMs: 150,
+                metaWriteMs: 100,
+                uploadChunkMs: 20,
+                startMs: 500,
+              },
+            }
+          : {}),
+        lifecycleTiming: isBrowser ? DEMO_LIFECYCLE_TIMING : undefined,
+        devices: preset.devices,
+        forceSource: () => simulatedForceByHub.get(hubId) ?? null,
+        ultrasonicSource: () => simulatedUltrasonicByHub.get(hubId) ?? null,
+      })
+    }
 
     const hub = await connectHub({
       transport,
@@ -123,39 +306,91 @@ async function connectWithTransport(
       },
     })
 
-    unsubscribeHub = hub.subscribe((snapshot) => {
+    if (mode === "simulated" && typeof window !== "undefined") {
+      await new Promise((resolve) => setTimeout(resolve, DEMO_READY_SETTLE_MS))
+    }
+
+    if (mode === "bluetooth") {
+      hubId = transport.deviceId || `ble-${Date.now()}-${nextSimSequence++}`
+    }
+
+    const existingIndex = state.hubs.findIndex(
+      (entry) => entry.id === hubId || (replaceEntryId && entry.id === replaceEntryId)
+    )
+    const previousEntry =
+      existingIndex !== -1 ? state.hubs[existingIndex] : undefined
+
+    const prevUnsub = hubUnsubscribers.get(hubId)
+    if (prevUnsub) {
+      prevUnsub()
+      hubUnsubscribers.delete(hubId)
+    }
+
+    const storedAliases = loadStoredAliases()
+    const alias = previousEntry?.alias ?? storedAliases[hubId] ?? null
+    const color = previousEntry?.color ?? pickHubColor(state.hubs)
+
+    const unsubscribe = hub.subscribe((snapshot) => {
       if (snapshot.connectionState === "disconnected") {
-        if (unsubscribeHub) {
-          unsubscribeHub()
-          unsubscribeHub = null
+        const unsub = hubUnsubscribers.get(hubId)
+        if (unsub) {
+          unsub()
+          hubUnsubscribers.delete(hubId)
         }
-        emit(INITIAL_STATE)
+        if (intentionalDisconnects.has(hubId)) {
+          intentionalDisconnects.delete(hubId)
+          return
+        }
+        updateHubEntry(hubId, (entry) => ({
+          ...entry,
+          snapshot,
+          programBusy: false,
+          flashProgress: null,
+        }))
         return
       }
-      emit({
-        ...state,
-        hub,
-        snapshot,
-      })
-    })
 
-    emit({
+      updateHubEntry(hubId, (entry) => ({
+        ...entry,
+        snapshot,
+        displayName: resolveDisplayName(entry.alias, snapshot.name),
+      }))
+    })
+    hubUnsubscribers.set(hubId, unsubscribe)
+
+    const newEntry: HubEntry = {
+      id: hubId,
       hub,
       snapshot: hub.snapshot,
-      connecting: false,
-      programBusy: false,
+      alias,
+      displayName: resolveDisplayName(alias, hub.snapshot.name),
+      color,
       isSimulated: mode === "simulated",
+      programBusy: false,
+      flashProgress: null,
+      error: null,
+    }
+
+    const nextHubs = state.hubs.slice()
+    if (existingIndex !== -1) {
+      nextHubs[existingIndex] = newEntry
+    } else {
+      nextHubs.push(newEntry)
+    }
+
+    emit({
+      hubs: nextHubs,
+      connecting: false,
+      connectingMode: null,
       flashProgress: null,
       error: null,
     })
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
     emit({
-      hub: null,
-      snapshot: null,
+      ...state,
       connecting: false,
-      programBusy: false,
-      isSimulated: false,
+      connectingMode: null,
       flashProgress: null,
       error: message,
     })
@@ -166,64 +401,165 @@ export function connectRealHub(): Promise<void> {
   return connectWithTransport("bluetooth")
 }
 
-export function connectSimulatedHub(requireFlash = true): Promise<void> {
+export function connectSimulatedHub(requireFlash = false): Promise<void> {
   return connectWithTransport("simulated", requireFlash)
 }
 
-export async function stopActiveProgram(): Promise<void> {
-  const currentHub = state.hub
-  if (!currentHub || state.programBusy) {
+export function reconnectHub(id: string): Promise<void> {
+  const entry = state.hubs.find((h) => h.id === id)
+  if (!entry) {
+    return Promise.resolve()
+  }
+  if (entry.isSimulated) {
+    return connectWithTransport("simulated", false, id)
+  }
+  return connectWithTransport("bluetooth", false, id)
+}
+
+export function renameHub(id: string, rawAlias: string): void {
+  const trimmed = rawAlias.trim()
+  const alias = trimmed.length > 0 ? trimmed : null
+  saveStoredAlias(id, alias)
+  updateHubEntry(id, (entry) => ({
+    ...entry,
+    alias,
+    displayName: resolveDisplayName(alias, entry.snapshot.name),
+  }))
+}
+
+export async function stopHubProgram(id: string): Promise<void> {
+  const entry = state.hubs.find((h) => h.id === id)
+  if (!entry || entry.programBusy || entry.snapshot.connectionState !== "connected") {
     return
   }
-  emit({ ...state, programBusy: true, error: null })
+  updateHubEntry(id, (current) => ({ ...current, programBusy: true, error: null }))
   try {
-    await currentHub.stopProgram()
-    emit({ ...state, programBusy: false })
+    await entry.hub.stopProgram()
+    updateHubEntry(id, (current) => ({ ...current, programBusy: false }))
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
-    emit({ ...state, programBusy: false, error: message })
+    updateHubEntry(id, (current) => ({
+      ...current,
+      programBusy: false,
+      error: message,
+    }))
   }
 }
 
-export async function startActiveProgram(): Promise<void> {
-  const currentHub = state.hub
-  if (!currentHub || state.programBusy) {
+export async function startHubProgram(id: string): Promise<void> {
+  const entry = state.hubs.find((h) => h.id === id)
+  if (!entry || entry.programBusy || entry.snapshot.connectionState !== "connected") {
     return
   }
-  emit({ ...state, programBusy: true, flashProgress: null, error: null })
+  updateHubEntry(id, (current) => ({
+    ...current,
+    programBusy: true,
+    flashProgress: null,
+    error: null,
+  }))
   try {
-    await currentHub.startProgram({
+    await entry.hub.startProgram({
       onFlashProgress: (progress) => {
-        emit({ ...state, flashProgress: progress })
+        updateHubEntry(id, (current) => ({ ...current, flashProgress: progress }))
       },
     })
-    emit({ ...state, programBusy: false, flashProgress: null })
+    updateHubEntry(id, (current) => ({
+      ...current,
+      programBusy: false,
+      flashProgress: null,
+    }))
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
-    emit({ ...state, programBusy: false, flashProgress: null, error: message })
+    updateHubEntry(id, (current) => ({
+      ...current,
+      programBusy: false,
+      flashProgress: null,
+      error: message,
+    }))
   }
 }
 
-export async function disconnectActiveHub(): Promise<void> {
-  if (unsubscribeHub) {
-    unsubscribeHub()
-    unsubscribeHub = null
+export async function disconnectHub(id: string): Promise<void> {
+  const entry = state.hubs.find((h) => h.id === id)
+  const unsub = hubUnsubscribers.get(id)
+  if (unsub) {
+    unsub()
+    hubUnsubscribers.delete(id)
   }
-  const currentHub = state.hub
-  if (currentHub) {
+  simulatedForceByHub.delete(id)
+  simulatedUltrasonicByHub.delete(id)
+
+  if (entry) {
+    intentionalDisconnects.add(id)
     try {
-      await currentHub.disconnect()
+      await entry.hub.disconnect()
     } catch {
       // Ignore disconnect errors when tearing down
+    } finally {
+      intentionalDisconnects.delete(id)
     }
   }
+
+  emit({
+    ...state,
+    hubs: state.hubs.filter((h) => h.id !== id),
+  })
+}
+
+export function dismissHub(id: string): void {
+  const unsub = hubUnsubscribers.get(id)
+  if (unsub) {
+    unsub()
+    hubUnsubscribers.delete(id)
+  }
+  simulatedForceByHub.delete(id)
+  simulatedUltrasonicByHub.delete(id)
+  emit({
+    ...state,
+    hubs: state.hubs.filter((h) => h.id !== id),
+  })
+}
+
+export async function stopAllPrograms(): Promise<void> {
+  const targets = state.hubs.filter(
+    (h) => h.snapshot.connectionState === "connected" && h.snapshot.programRunning
+  )
+  await Promise.all(targets.map((h) => stopHubProgram(h.id)))
+}
+
+export async function startAllPrograms(): Promise<void> {
+  const targets = state.hubs.filter(
+    (h) =>
+      h.snapshot.connectionState === "connected" && !h.snapshot.programRunning
+  )
+  await Promise.all(targets.map((h) => startHubProgram(h.id)))
+}
+
+export async function disconnectAllHubs(): Promise<void> {
+  const ids = state.hubs.map((h) => h.id)
+  await Promise.all(ids.map((id) => disconnectHub(id)))
+}
+
+export function resetHubRegistryForTests(): void {
+  for (const unsub of hubUnsubscribers.values()) {
+    unsub()
+  }
+  hubUnsubscribers.clear()
+  intentionalDisconnects.clear()
+  simulatedForceByHub.clear()
+  simulatedUltrasonicByHub.clear()
+  nextColorIndex = 0
+  nextSimSequence = 0
   emit(INITIAL_STATE)
 }
 
 if (typeof window !== "undefined") {
   window.addEventListener("pagehide", () => {
-    if (state.hub && state.snapshot?.connectionState === "connected") {
-      void disconnectActiveHub()
+    const connected = state.hubs.some(
+      (h) => h.snapshot.connectionState === "connected"
+    )
+    if (connected) {
+      void disconnectAllHubs()
     }
   })
 }

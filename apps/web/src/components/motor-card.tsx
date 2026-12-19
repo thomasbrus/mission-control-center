@@ -41,6 +41,7 @@ import { PlayIcon, RotateCcwIcon, SquareIcon } from "lucide-react"
 
 import { normalizeDisplaySpeed } from "../lib/motor-display"
 import type { MotorSample } from "../lib/telemetry-history"
+import { HubBadge, type HubBadgeInfo } from "./hub-badge"
 import { MotorTelemetryChart } from "./telemetry-chart"
 
 interface MotorCardProps {
@@ -48,6 +49,7 @@ interface MotorCardProps {
   state: MotorSnapshot
   samples: readonly MotorSample[]
   disabled?: boolean
+  hubBadge?: HubBadgeInfo
 }
 
 export function MotorCard({
@@ -55,6 +57,7 @@ export function MotorCard({
   state,
   samples,
   disabled = false,
+  hubBadge,
 }: MotorCardProps) {
   const [targetSpeed, setTargetSpeed] = useState(0)
   const [stickySpeed, setStickySpeed] = useState(true)
@@ -141,7 +144,8 @@ export function MotorCard({
                 : "Motor"}
             </CardDescription>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {hubBadge && <HubBadge {...hubBadge} />}
             {disabled ? (
               <Badge variant="outline">Inactive</Badge>
             ) : (

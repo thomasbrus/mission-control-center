@@ -16,6 +16,8 @@ const PNP_ID_CHAR_UUID = 0x2a50
 export interface WebBluetoothTransportOptions {
   /** Optional name prefix filter for navigator.bluetooth.requestDevice */
   namePrefix?: string
+  /** Optional hook called immediately after device selection, before GATT connect */
+  onDeviceSelected?: (deviceId: string) => void
 }
 
 export class WebBluetoothTransport implements BleTransport {
@@ -31,6 +33,10 @@ export class WebBluetoothTransport implements BleTransport {
 
   constructor(options: WebBluetoothTransportOptions = {}) {
     this.options = options
+  }
+
+  get deviceId(): string | undefined {
+    return this.device?.id
   }
 
   get name(): string {
@@ -96,6 +102,8 @@ export class WebBluetoothTransport implements BleTransport {
     if (!device.gatt) {
       throw new Error("Selected Bluetooth device does not expose GATT.")
     }
+
+    this.options.onDeviceSelected?.(device.id)
 
     device.addEventListener(
       "gattserverdisconnected",

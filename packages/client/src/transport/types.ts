@@ -2,6 +2,7 @@ export type NotificationListener = (data: Uint8Array) => void
 export type DisconnectListener = () => void
 
 export interface BleTransport {
+  readonly deviceId?: string
   readonly name: string
   readonly connected: boolean
   connect(): Promise<void>

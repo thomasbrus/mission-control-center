@@ -21,21 +21,26 @@ import { RotateCcwIcon } from "lucide-react"
 
 import { setSimulatedUltrasonicMm } from "../lib/hub-registry"
 import type { UltrasonicSample } from "../lib/telemetry-history"
+import { HubBadge, type HubBadgeInfo } from "./hub-badge"
 import { DistanceTelemetryChart } from "./telemetry-chart"
 
 interface UltrasonicSensorCardProps {
+  hubId: string
   sensor: UltrasonicSensorSnapshot
   samples: readonly UltrasonicSample[]
   isSimulated: boolean
   disabled?: boolean
+  hubBadge?: HubBadgeInfo
   onResetMin: () => void
 }
 
 export function UltrasonicSensorCard({
+  hubId,
   sensor,
   samples,
   isSimulated,
   disabled = false,
+  hubBadge,
   onResetMin,
 }: UltrasonicSensorCardProps) {
   const [simMm, setSimMm] = useState<number | null>(null)
@@ -54,7 +59,7 @@ export function UltrasonicSensorCard({
   const handleSimSlider = (values: number[]) => {
     const next = values[0] ?? 400
     setSimMm(next)
-    setSimulatedUltrasonicMm(next)
+    setSimulatedUltrasonicMm(hubId, next)
   }
 
   return (
@@ -71,7 +76,8 @@ export function UltrasonicSensorCard({
             <CardDescription>0–2000 mm</CardDescription>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {hubBadge && <HubBadge {...hubBadge} />}
             {disabled ? (
               <Badge variant="outline">Disconnected</Badge>
             ) : outOfRange ? (

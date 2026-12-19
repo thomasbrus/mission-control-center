@@ -18,18 +18,21 @@ import {
 
 import { hsvToCss } from "../lib/color-utils"
 import type { ColorSample } from "../lib/telemetry-history"
+import { HubBadge, type HubBadgeInfo } from "./hub-badge"
 import { ReflectionTelemetryChart } from "./telemetry-chart"
 
 interface ColorSensorCardProps {
   sensor: ColorSensorSnapshot
   samples: readonly ColorSample[]
   disabled?: boolean
+  hubBadge?: HubBadgeInfo
 }
 
 export function ColorSensorCard({
   sensor,
   samples,
   disabled = false,
+  hubBadge,
 }: ColorSensorCardProps) {
   const uid = useId().replace(/:/g, "")
   const hasColor = sensor.colorName !== "None"
@@ -50,7 +53,8 @@ export function ColorSensorCard({
             <CardDescription>Color &amp; reflection</CardDescription>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {hubBadge && <HubBadge {...hubBadge} />}
             {disabled ? (
               <Badge variant="outline">Disconnected</Badge>
             ) : (

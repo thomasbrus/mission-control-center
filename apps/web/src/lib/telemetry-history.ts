@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { PORT_NAMES, type HubSnapshot, type PortName } from "@workspace/client"
 
+import type { HubEntry } from "./hub-registry"
 import { normalizeDisplaySpeed } from "./motor-display"
 
 export interface MotorSample {
@@ -59,7 +60,7 @@ export interface TelemetryHistory {
 const MAX_SAMPLES = 90
 const SAMPLE_INTERVAL_MS = 100
 
-const EMPTY_HISTORY: TelemetryHistory = {
+export const EMPTY_TELEMETRY_HISTORY: TelemetryHistory = {
   motors: {},
   forceSensors: {},
   colorSensors: {},
@@ -78,133 +79,153 @@ function appendCapped<T>(prev: readonly T[] | undefined, item: T): readonly T[] 
   return [...prev, item]
 }
 
-export function useTelemetryHistory(
-  snapshot: HubSnapshot | null
+function sampleHubSnapshot(
+  prev: TelemetryHistory,
+  current: HubSnapshot,
+  t: number
 ): TelemetryHistory {
-  const [history, setHistory] = useState<TelemetryHistory>(EMPTY_HISTORY)
-  const snapshotRef = useRef<HubSnapshot | null>(snapshot)
-  const startTimeRef = useRef<number | null>(null)
-  const hubKey = snapshot?.name ?? null
+  const nextMotors: Partial<Record<PortName, readonly MotorSample[]>> = {
+    ...prev.motors,
+  }
+  for (const port of PORT_NAMES) {
+    const motor = current.motors[port]
+    if (motor) {
+      nextMotors[port] = appendCapped(prev.motors[port], {
+        t,
+        speed: normalizeDisplaySpeed(motor.speed),
+        load: motor.load,
+        angle: motor.angle,
+      })
+    }
+  }
 
-  snapshotRef.current = snapshot
+  const nextForce: Partial<Record<PortName, readonly ForceSample[]>> = {
+    ...prev.forceSensors,
+  }
+  for (const port of PORT_NAMES) {
+    const sensor = current.forceSensors[port]
+    if (sensor) {
+      nextForce[port] = appendCapped(prev.forceSensors[port], {
+        t,
+        forceN: sensor.forceN,
+      })
+    }
+  }
+
+  const nextColor: Partial<Record<PortName, readonly ColorSample[]>> = {
+    ...prev.colorSensors,
+  }
+  for (const port of PORT_NAMES) {
+    const sensor = current.colorSensors[port]
+    if (sensor) {
+      nextColor[port] = appendCapped(prev.colorSensors[port], {
+        t,
+        reflection: sensor.reflection,
+        v: sensor.v,
+      })
+    }
+  }
+
+  const nextUltrasonic: Partial<Record<PortName, readonly UltrasonicSample[]>> = {
+    ...prev.ultrasonicSensors,
+  }
+  for (const port of PORT_NAMES) {
+    const sensor = current.ultrasonicSensors[port]
+    if (sensor) {
+      nextUltrasonic[port] = appendCapped(prev.ultrasonicSensors[port], {
+        t,
+        distanceMm: sensor.distanceMm,
+      })
+    }
+  }
+
+  const nextColorDistance: Partial<
+    Record<PortName, readonly ColorDistanceSample[]>
+  > = {
+    ...prev.colorDistanceSensors,
+  }
+  for (const port of PORT_NAMES) {
+    const sensor = current.colorDistanceSensors[port]
+    if (sensor) {
+      nextColorDistance[port] = appendCapped(prev.colorDistanceSensors[port], {
+        t,
+        distancePct: sensor.distancePct,
+        reflection: sensor.reflection,
+      })
+    }
+  }
+
+  const nextImu = appendCapped(prev.imu, {
+    t,
+    pitch: current.imu.pitch,
+    roll: current.imu.roll,
+    heading: current.imu.heading,
+  })
+
+  return {
+    motors: nextMotors,
+    forceSensors: nextForce,
+    colorSensors: nextColor,
+    ultrasonicSensors: nextUltrasonic,
+    colorDistanceSensors: nextColorDistance,
+    imu: nextImu,
+  }
+}
+
+export function useMultiHubTelemetryHistory(
+  hubs: readonly HubEntry[]
+): Readonly<Record<string, TelemetryHistory>> {
+  const [histories, setHistories] = useState<Record<string, TelemetryHistory>>(
+    {}
+  )
+  const hubsRef = useRef<readonly HubEntry[]>(hubs)
+  const startTimesRef = useRef<Map<string, number>>(new Map())
+
+  hubsRef.current = hubs
+  const hasAnyHub = hubs.length > 0
 
   useEffect(() => {
-    if (!hubKey) {
-      startTimeRef.current = null
-      setHistory(EMPTY_HISTORY)
+    if (!hasAnyHub) {
+      startTimesRef.current.clear()
+      setHistories({})
       return
     }
 
-    startTimeRef.current = Date.now()
-    setHistory(EMPTY_HISTORY)
-
     const timer = setInterval(() => {
-      const current = snapshotRef.current
-      if (!current || current.connectionState !== "connected") {
-        return
+      const currentHubs = hubsRef.current
+      const activeIds = new Set(currentHubs.map((entry) => entry.id))
+      const now = Date.now()
+
+      for (const id of startTimesRef.current.keys()) {
+        if (!activeIds.has(id)) {
+          startTimesRef.current.delete(id)
+        }
       }
-      const origin = startTimeRef.current ?? Date.now()
-      const t = Number(((Date.now() - origin) / 1000).toFixed(2))
 
-      setHistory((prev) => {
-        const nextMotors: Partial<Record<PortName, readonly MotorSample[]>> = {
-          ...prev.motors,
-        }
-        for (const port of PORT_NAMES) {
-          const motor = current.motors[port]
-          if (motor) {
-            nextMotors[port] = appendCapped(prev.motors[port], {
-              t,
-              speed: normalizeDisplaySpeed(motor.speed),
-              load: motor.load,
-              angle: motor.angle,
-            })
+      setHistories((prev) => {
+        const next: Record<string, TelemetryHistory> = {}
+        for (const entry of currentHubs) {
+          const existing = prev[entry.id] ?? EMPTY_TELEMETRY_HISTORY
+          if (entry.snapshot.connectionState !== "connected") {
+            next[entry.id] = existing
+            continue
           }
-        }
-
-        const nextForce: Partial<Record<PortName, readonly ForceSample[]>> = {
-          ...prev.forceSensors,
-        }
-        for (const port of PORT_NAMES) {
-          const sensor = current.forceSensors[port]
-          if (sensor) {
-            nextForce[port] = appendCapped(prev.forceSensors[port], {
-              t,
-              forceN: sensor.forceN,
-            })
+          let origin = startTimesRef.current.get(entry.id)
+          if (origin === undefined) {
+            origin = now
+            startTimesRef.current.set(entry.id, origin)
           }
+          const t = Number(((now - origin) / 1000).toFixed(2))
+          next[entry.id] = sampleHubSnapshot(existing, entry.snapshot, t)
         }
-
-        const nextColor: Partial<Record<PortName, readonly ColorSample[]>> = {
-          ...prev.colorSensors,
-        }
-        for (const port of PORT_NAMES) {
-          const sensor = current.colorSensors[port]
-          if (sensor) {
-            nextColor[port] = appendCapped(prev.colorSensors[port], {
-              t,
-              reflection: sensor.reflection,
-              v: sensor.v,
-            })
-          }
-        }
-
-        const nextUltrasonic: Partial<
-          Record<PortName, readonly UltrasonicSample[]>
-        > = {
-          ...prev.ultrasonicSensors,
-        }
-        for (const port of PORT_NAMES) {
-          const sensor = current.ultrasonicSensors[port]
-          if (sensor) {
-            nextUltrasonic[port] = appendCapped(prev.ultrasonicSensors[port], {
-              t,
-              distanceMm: sensor.distanceMm,
-            })
-          }
-        }
-
-        const nextColorDistance: Partial<
-          Record<PortName, readonly ColorDistanceSample[]>
-        > = {
-          ...prev.colorDistanceSensors,
-        }
-        for (const port of PORT_NAMES) {
-          const sensor = current.colorDistanceSensors[port]
-          if (sensor) {
-            nextColorDistance[port] = appendCapped(
-              prev.colorDistanceSensors[port],
-              {
-                t,
-                distancePct: sensor.distancePct,
-                reflection: sensor.reflection,
-              }
-            )
-          }
-        }
-
-        const nextImu = appendCapped(prev.imu, {
-          t,
-          pitch: current.imu.pitch,
-          roll: current.imu.roll,
-          heading: current.imu.heading,
-        })
-
-        return {
-          motors: nextMotors,
-          forceSensors: nextForce,
-          colorSensors: nextColor,
-          ultrasonicSensors: nextUltrasonic,
-          colorDistanceSensors: nextColorDistance,
-          imu: nextImu,
-        }
+        return next
       })
     }, SAMPLE_INTERVAL_MS)
 
     return () => {
       clearInterval(timer)
     }
-  }, [hubKey])
+  }, [hasAnyHub])
 
-  return history
+  return histories
 }

@@ -18,18 +18,21 @@ import {
 
 import { hsvToCss } from "../lib/color-utils"
 import type { ColorDistanceSample } from "../lib/telemetry-history"
+import { HubBadge, type HubBadgeInfo } from "./hub-badge"
 import { ProximityTelemetryChart } from "./telemetry-chart"
 
 interface ColorDistanceSensorCardProps {
   sensor: ColorDistanceSensorSnapshot
   samples: readonly ColorDistanceSample[]
   disabled?: boolean
+  hubBadge?: HubBadgeInfo
 }
 
 export function ColorDistanceSensorCard({
   sensor,
   samples,
   disabled = false,
+  hubBadge,
 }: ColorDistanceSensorCardProps) {
   const uid = useId().replace(/:/g, "")
   const hasColor = sensor.colorName !== "None"
@@ -51,7 +54,8 @@ export function ColorDistanceSensorCard({
             <CardDescription>Color &amp; distance</CardDescription>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {hubBadge && <HubBadge {...hubBadge} />}
             {disabled ? (
               <Badge variant="outline">Disconnected</Badge>
             ) : (

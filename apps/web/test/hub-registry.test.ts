@@ -1,0 +1,96 @@
+import { afterEach, describe, expect, it } from "vitest"
+
+import {
+  connectSimulatedHub,
+  disconnectAllHubs,
+  disconnectHub,
+  dismissHub,
+  getHubRegistrySnapshot,
+  renameHub,
+  resetHubRegistryForTests,
+  startAllPrograms,
+  stopAllPrograms,
+  stopHubProgram,
+} from "../src/lib/hub-registry"
+
+describe("multi-hub registry", () => {
+  afterEach(async () => {
+    await disconnectAllHubs()
+    resetHubRegistryForTests()
+  })
+
+  it("connects multiple simulated hubs with distinct IDs, colors, and names", async () => {
+    await connectSimulatedHub(false)
+    await connectSimulatedHub(false)
+
+    const { hubs } = getHubRegistrySnapshot()
+    expect(hubs).toHaveLength(2)
+    expect(hubs[0]!.id).not.toBe(hubs[1]!.id)
+    expect(hubs[0]!.color).not.toBe(hubs[1]!.color)
+    expect(hubs[0]!.displayName).toBe("Demo Technic Hub")
+    expect(hubs[1]!.displayName).toBe("Demo Crane Hub")
+  })
+
+  it("supports renaming and clearing alias back to hardware name", async () => {
+    await connectSimulatedHub(false)
+    const id = getHubRegistrySnapshot().hubs[0]!.id
+
+    renameHub(id, "Chassis")
+    expect(getHubRegistrySnapshot().hubs[0]!.displayName).toBe("Chassis")
+    expect(getHubRegistrySnapshot().hubs[0]!.alias).toBe("Chassis")
+
+    renameHub(id, "   ")
+    expect(getHubRegistrySnapshot().hubs[0]!.displayName).toBe("Demo Technic Hub")
+    expect(getHubRegistrySnapshot().hubs[0]!.alias).toBeNull()
+  })
+
+  it("supports per-hub stop/start and global stopAll/startAll", async () => {
+    await connectSimulatedHub(false)
+    await connectSimulatedHub(false)
+
+    const [first, second] = getHubRegistrySnapshot().hubs
+    await stopHubProgram(first!.id)
+    expect(getHubRegistrySnapshot().hubs[0]!.snapshot.programRunning).toBe(false)
+    expect(getHubRegistrySnapshot().hubs[1]!.snapshot.programRunning).toBe(true)
+
+    await stopAllPrograms()
+    expect(getHubRegistrySnapshot().hubs[0]!.snapshot.programRunning).toBe(false)
+    expect(getHubRegistrySnapshot().hubs[1]!.snapshot.programRunning).toBe(false)
+
+    await startAllPrograms()
+    expect(getHubRegistrySnapshot().hubs[0]!.snapshot.programRunning).toBe(true)
+    expect(getHubRegistrySnapshot().hubs[1]!.snapshot.programRunning).toBe(true)
+    expect(second!.id).toBeTruthy()
+  })
+
+  it("removes only the disconnected hub on explicit disconnect", async () => {
+    await connectSimulatedHub(false)
+    await connectSimulatedHub(false)
+
+    const firstId = getHubRegistrySnapshot().hubs[0]!.id
+    const secondId = getHubRegistrySnapshot().hubs[1]!.id
+
+    await disconnectHub(firstId)
+    const remaining = getHubRegistrySnapshot().hubs
+    expect(remaining).toHaveLength(1)
+    expect(remaining[0]!.id).toBe(secondId)
+  })
+
+  it("keeps hub visible on unexpected disconnect and removes on dismiss", async () => {
+    await connectSimulatedHub(false)
+    await connectSimulatedHub(false)
+
+    const [first, second] = getHubRegistrySnapshot().hubs
+    await first!.hub.disconnect()
+
+    const afterDrop = getHubRegistrySnapshot().hubs
+    expect(afterDrop).toHaveLength(2)
+    expect(afterDrop[0]!.snapshot.connectionState).toBe("disconnected")
+    expect(afterDrop[1]!.snapshot.connectionState).toBe("connected")
+
+    dismissHub(first!.id)
+    const afterDismiss = getHubRegistrySnapshot().hubs
+    expect(afterDismiss).toHaveLength(1)
+    expect(afterDismiss[0]!.id).toBe(second!.id)
+  })
+})

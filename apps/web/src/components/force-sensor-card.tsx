@@ -22,14 +22,17 @@ import { RotateCcwIcon } from "lucide-react"
 
 import { setSimulatedForce } from "../lib/hub-registry"
 import type { ForceSample } from "../lib/telemetry-history"
+import { HubBadge, type HubBadgeInfo } from "./hub-badge"
 import { ForceTelemetryChart } from "./telemetry-chart"
 
 interface ForceSensorCardProps {
+  hubId: string
   sensor: ForceSensorSnapshot
   samples: readonly ForceSample[]
   isSimulated: boolean
   disabled?: boolean
   wide?: boolean
+  hubBadge?: HubBadgeInfo
   onResetPeak: () => void
 }
 
@@ -49,11 +52,13 @@ function buildSpringPath(topY: number, bottomY: number, coils = 6): string {
 }
 
 export function ForceSensorCard({
+  hubId,
   sensor,
   samples,
   isSimulated,
   disabled = false,
   wide = false,
+  hubBadge,
   onResetPeak,
 }: ForceSensorCardProps) {
   const [simSlider, setSimSlider] = useState(0)
@@ -69,19 +74,19 @@ export function ForceSensorCard({
   const handlePlungerPressStart = () => {
     if (!isSimulated || disabled) return
     setSimSlider(7.5)
-    setSimulatedForce(7.5)
+    setSimulatedForce(hubId, 7.5)
   }
 
   const handlePlungerPressEnd = () => {
     if (!isSimulated || disabled) return
     setSimSlider(0)
-    setSimulatedForce(0)
+    setSimulatedForce(hubId, 0)
   }
 
   const handleSimSlider = (values: number[]) => {
     const next = values[0] ?? 0
     setSimSlider(next)
-    setSimulatedForce(next)
+    setSimulatedForce(hubId, next)
   }
 
   return (
@@ -98,7 +103,8 @@ export function ForceSensorCard({
             <CardDescription>0–10 N · 8 mm travel</CardDescription>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {hubBadge && <HubBadge {...hubBadge} />}
             {disabled ? (
               <Badge variant="outline">Disconnected</Badge>
             ) : sensor.pressed ? (
