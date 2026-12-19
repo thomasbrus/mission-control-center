@@ -29,6 +29,7 @@ interface ForceSensorCardProps {
   samples: readonly ForceSample[]
   isSimulated: boolean
   disabled?: boolean
+  wide?: boolean
   onResetPeak: () => void
 }
 
@@ -52,6 +53,7 @@ export function ForceSensorCard({
   samples,
   isSimulated,
   disabled = false,
+  wide = false,
   onResetPeak,
 }: ForceSensorCardProps) {
   const [simSlider, setSimSlider] = useState(0)
@@ -88,14 +90,12 @@ export function ForceSensorCard({
         <div className="flex items-center justify-between gap-2">
           <div className="flex flex-col gap-1">
             <CardTitle className="flex items-center gap-2">
-              <span className="inline-flex size-6 items-center justify-center rounded-md border border-border bg-secondary font-mono text-xs font-bold">
+              <span className="inline-flex size-6 items-center justify-center rounded-sm border border-border bg-secondary font-mono text-xs font-bold">
                 {sensor.port}
               </span>
               {sensor.deviceName}
             </CardTitle>
-            <CardDescription>
-              0–10 N tactile plunger · 8 mm travel
-            </CardDescription>
+            <CardDescription>0–10 N · 8 mm travel</CardDescription>
           </div>
 
           <div className="flex items-center gap-1.5">
@@ -112,7 +112,7 @@ export function ForceSensorCard({
         </div>
       </CardHeader>
 
-      <CardContent>
+      <CardContent className={cn(wide && "grid gap-4 xl:grid-cols-2 xl:items-stretch")}>
         <div className="grid gap-3 sm:grid-cols-[8.5rem_1fr]">
           <button
             type="button"
@@ -124,28 +124,28 @@ export function ForceSensorCard({
             aria-label={
               isSimulated
                 ? `Simulate pressing force sensor on port ${sensor.port}`
-                : `Force sensor plunger on port ${sensor.port}`
+                : `Force sensor button on port ${sensor.port}`
             }
             className={cn(
-              "instrument-screen group relative flex flex-col items-center justify-between rounded-xl p-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "instrument-screen group relative flex flex-col items-center justify-between rounded-md p-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
               isSimulated && !disabled
                 ? "cursor-pointer"
                 : "cursor-default"
             )}
           >
             <div className="flex w-full items-center justify-between">
-              <span className="text-[10px] font-medium tracking-widest text-neutral-400 uppercase">
-                Plunger
+              <span className="text-[10px] font-medium tracking-widest text-muted-foreground uppercase">
+                Button
               </span>
               <span
                 aria-hidden="true"
                 className={cn(
-                  "size-2 rounded-full transition-all",
+                  "size-2 rounded-full transition-colors",
                   sensor.pressed
-                    ? "bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.9)]"
+                    ? "bg-rose-500"
                     : sensor.touched
-                      ? "bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.8)]"
-                      : "bg-neutral-600"
+                      ? "bg-amber-500"
+                      : "bg-muted-foreground/35"
                 )}
               />
             </div>
@@ -160,9 +160,9 @@ export function ForceSensorCard({
                 y="42"
                 width="56"
                 height="58"
-                rx="8"
-                fill="#151c2c"
-                stroke="rgba(148,163,184,0.35)"
+                rx="4"
+                fill="var(--secondary)"
+                stroke="var(--border)"
                 strokeWidth="1.5"
               />
               <rect
@@ -170,15 +170,15 @@ export function ForceSensorCard({
                 y="48"
                 width="40"
                 height="46"
-                rx="4"
-                fill="#090d16"
+                rx="2"
+                fill="var(--background)"
               />
 
               <path
                 d={springPath}
                 fill="none"
-                stroke="#94a3b8"
-                strokeWidth="2.4"
+                stroke="var(--muted-foreground)"
+                strokeWidth="2.2"
                 strokeLinecap="round"
                 strokeLinejoin="round"
               />
@@ -188,8 +188,8 @@ export function ForceSensorCard({
                 y={capTopY + 14}
                 width="12"
                 height="16"
-                rx="2"
-                fill="#64748b"
+                rx="1.5"
+                fill="var(--muted-foreground)"
               />
 
               <rect
@@ -197,44 +197,44 @@ export function ForceSensorCard({
                 y={capTopY}
                 width="52"
                 height="16"
-                rx="5"
-                fill="#f43f5e"
-                stroke="#fda4af"
-                strokeWidth="1.2"
+                rx="3"
+                fill="#e11d48"
+                stroke="#fb7185"
+                strokeWidth="1"
               />
               <line
                 x1="34"
                 y1={capTopY + 4}
                 x2="66"
                 y2={capTopY + 4}
-                stroke="rgba(255,255,255,0.45)"
-                strokeWidth="1.5"
+                stroke="rgba(255,255,255,0.4)"
+                strokeWidth="1.4"
                 strokeLinecap="round"
               />
             </svg>
 
-            <span className="font-mono text-[10px] text-neutral-400">
-              {isSimulated ? "Hold cap to press" : "Live hardware"}
+            <span className="font-mono text-[10px] text-muted-foreground">
+              {isSimulated ? "Hold to press" : "Live hardware"}
             </span>
           </button>
 
           <div className="flex flex-col justify-between gap-3">
-            <div className="instrument-screen grid grid-cols-3 gap-2 rounded-xl p-3 font-mono tabular-nums">
+            <div className="instrument-screen grid grid-cols-3 gap-2 rounded-md p-3 font-mono tabular-nums">
               <div className="flex flex-col">
-                <span className="text-[10px] text-neutral-400">FORCE</span>
-                <span className="text-base font-semibold text-rose-400">
+                <span className="text-[10px] text-muted-foreground">FORCE</span>
+                <span className="text-base font-semibold text-rose-600 dark:text-rose-400">
                   {sensor.forceN.toFixed(1)} N
                 </span>
               </div>
               <div className="flex flex-col">
-                <span className="text-[10px] text-neutral-400">TRAVEL</span>
-                <span className="text-base font-semibold text-neutral-100">
+                <span className="text-[10px] text-muted-foreground">TRAVEL</span>
+                <span className="text-base font-semibold text-foreground">
                   {sensor.distanceMm.toFixed(1)} mm
                 </span>
               </div>
               <div className="flex flex-col">
-                <span className="text-[10px] text-neutral-400">PEAK</span>
-                <span className="text-base font-semibold text-amber-400">
+                <span className="text-[10px] text-muted-foreground">PEAK</span>
+                <span className="text-base font-semibold text-primary">
                   {sensor.peakForceN.toFixed(1)} N
                 </span>
               </div>
@@ -280,7 +280,7 @@ export function ForceSensorCard({
               <div className="flex flex-col gap-1">
                 <div className="flex items-center justify-between text-xs text-muted-foreground">
                   <span className="font-medium text-foreground">
-                    Simulate Applied Force
+                    Test Applied Force
                   </span>
                   <span className="font-mono tabular-nums">
                     {simSlider.toFixed(1)} N

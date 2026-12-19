@@ -15,6 +15,23 @@ export interface ForceSample {
   readonly forceN: number
 }
 
+export interface ColorSample {
+  readonly t: number
+  readonly reflection: number
+  readonly v: number
+}
+
+export interface UltrasonicSample {
+  readonly t: number
+  readonly distanceMm: number
+}
+
+export interface ColorDistanceSample {
+  readonly t: number
+  readonly distancePct: number
+  readonly reflection: number
+}
+
 export interface ImuSample {
   readonly t: number
   readonly pitch: number
@@ -27,6 +44,15 @@ export interface TelemetryHistory {
   readonly forceSensors: Readonly<
     Partial<Record<PortName, readonly ForceSample[]>>
   >
+  readonly colorSensors: Readonly<
+    Partial<Record<PortName, readonly ColorSample[]>>
+  >
+  readonly ultrasonicSensors: Readonly<
+    Partial<Record<PortName, readonly UltrasonicSample[]>>
+  >
+  readonly colorDistanceSensors: Readonly<
+    Partial<Record<PortName, readonly ColorDistanceSample[]>>
+  >
   readonly imu: readonly ImuSample[]
 }
 
@@ -36,6 +62,9 @@ const SAMPLE_INTERVAL_MS = 100
 const EMPTY_HISTORY: TelemetryHistory = {
   motors: {},
   forceSensors: {},
+  colorSensors: {},
+  ultrasonicSensors: {},
+  colorDistanceSensors: {},
   imu: [],
 }
 
@@ -106,6 +135,54 @@ export function useTelemetryHistory(
           }
         }
 
+        const nextColor: Partial<Record<PortName, readonly ColorSample[]>> = {
+          ...prev.colorSensors,
+        }
+        for (const port of PORT_NAMES) {
+          const sensor = current.colorSensors[port]
+          if (sensor) {
+            nextColor[port] = appendCapped(prev.colorSensors[port], {
+              t,
+              reflection: sensor.reflection,
+              v: sensor.v,
+            })
+          }
+        }
+
+        const nextUltrasonic: Partial<
+          Record<PortName, readonly UltrasonicSample[]>
+        > = {
+          ...prev.ultrasonicSensors,
+        }
+        for (const port of PORT_NAMES) {
+          const sensor = current.ultrasonicSensors[port]
+          if (sensor) {
+            nextUltrasonic[port] = appendCapped(prev.ultrasonicSensors[port], {
+              t,
+              distanceMm: sensor.distanceMm,
+            })
+          }
+        }
+
+        const nextColorDistance: Partial<
+          Record<PortName, readonly ColorDistanceSample[]>
+        > = {
+          ...prev.colorDistanceSensors,
+        }
+        for (const port of PORT_NAMES) {
+          const sensor = current.colorDistanceSensors[port]
+          if (sensor) {
+            nextColorDistance[port] = appendCapped(
+              prev.colorDistanceSensors[port],
+              {
+                t,
+                distancePct: sensor.distancePct,
+                reflection: sensor.reflection,
+              }
+            )
+          }
+        }
+
         const nextImu = appendCapped(prev.imu, {
           t,
           pitch: current.imu.pitch,
@@ -116,6 +193,9 @@ export function useTelemetryHistory(
         return {
           motors: nextMotors,
           forceSensors: nextForce,
+          colorSensors: nextColor,
+          ultrasonicSensors: nextUltrasonic,
+          colorDistanceSensors: nextColorDistance,
           imu: nextImu,
         }
       })

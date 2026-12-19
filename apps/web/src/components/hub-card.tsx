@@ -29,7 +29,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@workspace/ui/components/card"
-import { Separator } from "@workspace/ui/components/separator"
 import {
   AlertTriangleIcon,
   BluetoothConnectedIcon,
@@ -88,7 +87,7 @@ export function HubCard({ hub, snapshot }: HubCardProps) {
                 className={
                   isDisconnected
                     ? "size-2 rounded-full bg-destructive"
-                    : "size-2 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.85)]"
+                    : "size-2 rounded-full bg-emerald-500"
                 }
               />
               <CardTitle>{snapshot.name}</CardTitle>
@@ -122,7 +121,7 @@ export function HubCard({ hub, snapshot }: HubCardProps) {
                 ) : (
                   <ShieldCheckIcon />
                 )}
-                {snapshot.watchdogTripped ? "Watchdog Tripped" : "Watchdog OK"}
+                {snapshot.watchdogTripped ? "Auto-Stopped" : "Program Running"}
               </Badge>
             )}
           </div>
@@ -134,37 +133,39 @@ export function HubCard({ hub, snapshot }: HubCardProps) {
           <Alert variant="destructive">
             <AlertTriangleIcon />
             <div className="flex flex-col gap-0.5">
-              <AlertTitle>Dead-man&apos;s switch tripped</AlertTitle>
+              <AlertTitle>Motors auto-stopped</AlertTitle>
               <AlertDescription>
-                Hub braked all motors after host heartbeat timeout. Send any
-                command to resume.
+                The hub stopped all motors because the connection paused. Send
+                any command to resume.
               </AlertDescription>
             </div>
           </Alert>
         )}
 
-        <div className="grid gap-3 md:grid-cols-2">
-          <BatteryPackGauge battery={snapshot.battery} />
-          <ImuHorizon imu={snapshot.imu} />
-        </div>
+        <div className="grid gap-4 xl:grid-cols-12">
+          <div className="flex flex-col gap-3 xl:col-span-7">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <BatteryPackGauge battery={snapshot.battery} />
+              <ImuHorizon imu={snapshot.imu} />
+            </div>
 
-        <PortBayStrip snapshot={snapshot} />
+            <PortBayStrip snapshot={snapshot} />
+          </div>
 
-        <Separator />
-
-        <div className="flex flex-col gap-2">
-          <span className="text-[11px] font-medium tracking-wider text-muted-foreground uppercase">
-            Status Light
-          </span>
-          <StatusLightBulb
-            hub={hub}
-            light={snapshot.light}
-            disabled={controlsDisabled}
-          />
+          <div className="flex flex-col gap-2 border-t border-border pt-4 xl:col-span-5 xl:border-t-0 xl:border-l xl:pt-0 xl:pl-4">
+            <span className="text-[11px] font-medium tracking-wider text-muted-foreground uppercase">
+              Status Light
+            </span>
+            <StatusLightBulb
+              hub={hub}
+              light={snapshot.light}
+              disabled={controlsDisabled}
+            />
+          </div>
         </div>
       </CardContent>
 
-      <CardFooter className="justify-between border-t border-border/80 pt-3">
+      <CardFooter className="justify-between border-t border-border pt-3">
         <span className="font-mono text-[11px] text-muted-foreground">
           BLE MTU write: {hub.capabilities.maxWriteSize} B
         </span>

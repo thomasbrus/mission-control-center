@@ -31,10 +31,15 @@ const INITIAL_STATE: HubRegistryState = {
 let state: HubRegistryState = INITIAL_STATE
 let unsubscribeHub: (() => void) | null = null
 let simulatedForceN: number | null = null
+let simulatedUltrasonicMm: number | null = null
 const listeners = new Set<() => void>()
 
 export function setSimulatedForce(newtons: number | null): void {
   simulatedForceN = newtons
+}
+
+export function setSimulatedUltrasonicMm(mm: number | null): void {
+  simulatedUltrasonicMm = mm
 }
 
 function emit(next: HubRegistryState): void {
@@ -88,9 +93,11 @@ async function connectWithTransport(
       mode === "bluetooth"
         ? webBluetoothTransport()
         : createSimulatedTransport({
+            name: "Demo Technic Hub",
             requireFlash,
             writeLatencyMs: 6,
             forceSource: () => simulatedForceN,
+            ultrasonicSource: () => simulatedUltrasonicMm,
           })
 
     const hub = await connectHub({

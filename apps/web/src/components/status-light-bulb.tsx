@@ -132,17 +132,17 @@ export function StatusLightBulb({
 
   return (
     <div className="grid gap-4 sm:grid-cols-[10rem_1fr]">
-      <div className="instrument-screen relative flex flex-col items-center justify-between gap-2 overflow-hidden rounded-xl p-3">
+      <div className="instrument-screen relative flex flex-col items-center justify-between gap-2 overflow-hidden rounded-md p-3">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 transition-opacity duration-200"
           style={{
-            opacity: glowIntensity * 0.55,
-            background: `radial-gradient(circle at 50% 42%, ${rgbCss} 0%, transparent 72%)`,
+            opacity: glowIntensity * 0.22,
+            background: `radial-gradient(circle at 50% 42%, ${rgbCss} 0%, transparent 64%)`,
           }}
         />
 
-        <span className="relative z-10 text-[10px] font-medium tracking-widest text-neutral-400 uppercase">
+        <span className="relative z-10 text-[10px] font-medium tracking-widest text-muted-foreground uppercase">
           Hub LED
         </span>
 
@@ -242,7 +242,7 @@ export function StatusLightBulb({
           </svg>
         </Toggle>
 
-        <div className="relative z-10 flex items-center gap-1.5 font-mono text-[11px] text-neutral-300 tabular-nums">
+        <div className="relative z-10 flex items-center gap-1.5 font-mono text-[11px] text-foreground tabular-nums">
           <PowerIcon className="size-3" />
           <span>{isLit ? `${parsed.h}° · ${parsed.v}%` : "OFF"}</span>
         </div>

@@ -53,9 +53,9 @@ export function StdoutViewer({ lines, onClear }: StdoutViewerProps) {
 
         <CollapsiblePanel>
           <CardContent className="pt-3">
-            <pre className="instrument-screen max-h-56 min-h-24 overflow-auto rounded-xl p-3 font-mono text-xs leading-relaxed text-emerald-300/95">
+            <pre className="instrument-screen max-h-56 min-h-24 overflow-auto rounded-md p-3 font-mono text-xs leading-relaxed text-foreground">
               {lines.length === 0
-                ? "// Waiting for MicroPython stdout…"
+                ? "Waiting for hub output…"
                 : lines.join("\n")}
             </pre>
           </CardContent>

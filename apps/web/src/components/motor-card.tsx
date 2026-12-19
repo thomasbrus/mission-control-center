@@ -108,7 +108,7 @@ export function MotorCard({
       setRpcStatus(`Completed ${angle}° move`)
     } catch (err) {
       if (err instanceof HubCommandCancelledError) {
-        setRpcStatus("Move preempted")
+        setRpcStatus("Move interrupted")
       } else {
         setRpcStatus(err instanceof Error ? err.message : String(err))
       }
@@ -130,7 +130,7 @@ export function MotorCard({
         <div className="flex items-center justify-between gap-2">
           <div className="flex flex-col gap-1">
             <CardTitle className="flex items-center gap-2">
-              <span className="inline-flex size-6 items-center justify-center rounded-md border border-border bg-secondary font-mono text-xs font-bold">
+              <span className="inline-flex size-6 items-center justify-center rounded-sm border border-border bg-secondary font-mono text-xs font-bold">
                 {state.port}
               </span>
               {state.deviceName ?? "Powered Up Motor"}
@@ -138,7 +138,7 @@ export function MotorCard({
             <CardDescription className="font-mono text-[11px]">
               {state.limits
                 ? `Max ${state.limits.speed}°/s · ${state.limits.acceleration}°/s² · ${state.limits.torque} mNm`
-                : "Encoded Servo Motor"}
+                : "Motor"}
             </CardDescription>
           </div>
           <div className="flex items-center gap-1.5">
@@ -159,9 +159,9 @@ export function MotorCard({
 
       <CardContent>
         <div className="grid gap-3 sm:grid-cols-[7.5rem_1fr]">
-          <div className="instrument-screen flex flex-col items-center justify-between gap-1.5 rounded-xl p-2.5">
-            <span className="text-[10px] font-medium tracking-widest text-neutral-400 uppercase">
-              Shaft
+          <div className="instrument-screen flex flex-col items-center justify-between gap-1.5 rounded-md p-2.5">
+            <span className="text-[10px] font-medium tracking-widest text-muted-foreground uppercase">
+              Position
             </span>
 
             <svg
@@ -173,9 +173,9 @@ export function MotorCard({
                 cx="50"
                 cy="50"
                 r="44"
-                fill="#090d16"
-                stroke={state.stalled ? "#fb7185" : "rgba(56,189,248,0.35)"}
-                strokeWidth="2.5"
+                fill="var(--card)"
+                stroke={state.stalled ? "var(--destructive)" : "var(--border)"}
+                strokeWidth="2"
               />
               {Array.from({ length: 12 }, (_, idx) => {
                 const deg = idx * 30
@@ -187,7 +187,8 @@ export function MotorCard({
                     y1={major ? "9" : "12"}
                     x2="50"
                     y2="16"
-                    stroke={major ? "#94a3b8" : "#475569"}
+                    stroke="var(--muted-foreground)"
+                    strokeOpacity={major ? "0.9" : "0.45"}
                     strokeWidth={major ? "2" : "1.2"}
                     transform={`rotate(${deg} 50 50)`}
                   />
@@ -199,41 +200,42 @@ export function MotorCard({
                   cx="50"
                   cy="50"
                   r="28"
-                  fill="#151c2c"
-                  stroke="rgba(148,163,184,0.35)"
+                  fill="var(--secondary)"
+                  stroke="var(--border)"
                   strokeWidth="1.5"
                 />
                 <path
                   d="M46 34 H54 V46 H66 V54 H54 V66 H46 V54 H34 V46 H46 Z"
-                  fill="#090d16"
-                  stroke="#64748b"
+                  fill="var(--background)"
+                  stroke="var(--muted-foreground)"
+                  strokeOpacity="0.6"
                   strokeWidth="1"
                 />
-                <polygon points="50,18 45.5,26 54.5,26" fill="#38bdf8" />
+                <polygon points="50,18 45.5,26 54.5,26" fill="var(--primary)" />
               </g>
             </svg>
 
-            <span className="font-mono text-xs font-semibold text-neutral-100 tabular-nums">
+            <span className="font-mono text-xs font-semibold text-foreground tabular-nums">
               {state.angle}°
             </span>
           </div>
 
           <div className="flex flex-col justify-between gap-3">
-            <div className="instrument-screen grid grid-cols-2 gap-2 rounded-xl p-3 font-mono tabular-nums">
+            <div className="instrument-screen grid grid-cols-2 gap-2 rounded-md p-3 font-mono tabular-nums">
               <div className="flex flex-col">
-                <span className="text-[10px] text-neutral-400">SPEED</span>
+                <span className="text-[10px] text-muted-foreground">SPEED</span>
                 <span
                   className={cn(
                     "text-base font-semibold",
-                    displaySpeed !== 0 ? "text-sky-400" : "text-neutral-100"
+                    displaySpeed !== 0 ? "text-primary" : "text-foreground"
                   )}
                 >
                   {displaySpeed > 0 ? `+${displaySpeed}` : displaySpeed}°/s
                 </span>
               </div>
               <div className="flex flex-col">
-                <span className="text-[10px] text-neutral-400">TORQUE</span>
-                <span className="text-base font-semibold text-amber-400">
+                <span className="text-[10px] text-muted-foreground">TORQUE</span>
+                <span className="text-base font-semibold text-foreground">
                   {state.load} mNm
                 </span>
               </div>
@@ -297,7 +299,7 @@ export function MotorCard({
           <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
             <div className="flex items-center gap-2">
               <span className="font-medium text-foreground">
-                Throttle Fader
+                Speed
               </span>
               <span className="font-mono font-semibold text-foreground tabular-nums">
                 {targetSpeed > 0 ? `+${targetSpeed}` : targetSpeed}°/s
