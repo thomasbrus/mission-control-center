@@ -3,7 +3,11 @@ import { afterEach, expect, it } from "vitest"
 
 import { collectHubDevices } from "../src/components/device-grids"
 import { GamepadPanel } from "../src/components/gamepad-panel"
+import { HeaderActions } from "../src/components/header-actions"
+import { HubCard } from "../src/components/hub-card"
 import { HubConsolePanel } from "../src/components/hub-console-panel"
+import { MotorCard } from "../src/components/motor-card"
+import { StatusLightBulb } from "../src/components/status-light-bulb"
 import {
   connectSimulatedHub,
   disconnectAllHubs,
@@ -27,6 +31,54 @@ it("renders a separate console for each hub", async () => {
   expect(markup).not.toContain("Select hub console")
 })
 
+it("keeps each hub's bulb gradients and colors independent", async () => {
+  await connectSimulatedHub(false)
+  await connectSimulatedHub(false)
+  const { hubs } = getHubRegistrySnapshot()
+  const first = hubs[0]
+  const second = hubs[1]
+  const markup = renderToStaticMarkup(
+    <>
+      <StatusLightBulb
+        hub={first.hub}
+        light={{ ...first.snapshot.light, on: true, h: 0, s: 100, v: 100 }}
+      />
+      <StatusLightBulb
+        hub={second.hub}
+        light={{ ...second.snapshot.light, on: true, h: 120, s: 100, v: 100 }}
+      />
+      <StatusLightBulb
+        hub={second.hub}
+        light={{ ...second.snapshot.light, on: false, v: 0 }}
+      />
+    </>
+  )
+  const bulbs = [
+    ...markup.matchAll(/<svg viewBox="0 0 100 112".*?<\/svg>/g),
+  ].map(([svg]) => svg)
+  expect(bulbs).toHaveLength(3)
+
+  const gradientIds = bulbs.flatMap((svg) =>
+    [...svg.matchAll(/<(?:radial|linear)Gradient id="([^"]+)"/g)].map(
+      (match) => match[1]
+    )
+  )
+  expect(gradientIds).toHaveLength(9)
+  expect(new Set(gradientIds).size).toBe(gradientIds.length)
+
+  for (const [index, svg] of bulbs.entries()) {
+    const ids = [
+      ...svg.matchAll(/<(?:radial|linear)Gradient id="([^"]+)"/g),
+    ].map((match) => match[1])
+    const fills = [...svg.matchAll(/fill="url\(#([^)]+)\)"/g)].map(
+      (match) => match[1]
+    )
+    expect(fills).toEqual([ids[index === 2 ? 1 : 0], ids[2], ids[2], ids[2]])
+  }
+  expect(bulbs[0]).toContain('stop-color="rgb(255 0 0)"')
+  expect(bulbs[1]).toContain('stop-color="rgb(0 255 0)"')
+})
+
 it("labels the gamepad mapping preview without enabling device controls", async () => {
   await connectSimulatedHub(false)
   const { hubs } = getHubRegistrySnapshot()
@@ -38,4 +90,64 @@ it("labels the gamepad mapping preview without enabling device controls", async 
   expect(markup).toContain('aria-label="Gamepad control 1"')
   expect(markup).toContain('aria-label="Motor or sensor 1"')
   expect(markup).toContain("Mappings are temporary")
+})
+
+it("connects icon buttons to descriptive tooltips", async () => {
+  await connectSimulatedHub(false)
+  const { hubs } = getHubRegistrySnapshot()
+  const entry = hubs[0]
+  const motor = collectHubDevices(hubs).motors[0]
+  const markup = renderToStaticMarkup(
+    <>
+      <HeaderActions
+        hubs={hubs}
+        connecting={false}
+        darkMode={false}
+        onDarkModeChange={() => {}}
+      />
+      <HubCard entry={entry} collapsible />
+      <MotorCard motor={motor.motor} state={motor.state} samples={[]} />
+    </>
+  )
+
+  for (const [label, tooltip] of [
+    ["More add hub options", "More options"],
+    [
+      `Toggle ${entry.displayName} details`,
+      "Collapse",
+    ],
+    [`Rename ${entry.displayName}`, "Rename"],
+    ["Toggle hub status light", "Toggle light"],
+    [`Decrease motor ${motor.port} runAngle speed`, "Decrease speed"],
+    [`Increase motor ${motor.port} runAngle speed`, "Increase speed"],
+    [`Decrease motor ${motor.port} runAngle degrees`, "Decrease angle"],
+    [`Increase motor ${motor.port} runAngle degrees`, "Increase angle"],
+  ]) {
+    const button = [...markup.matchAll(/<button\b[^>]*>.*?<\/button>/g)]
+      .map(([tag]) => tag)
+      .find((tag) => tag.includes(`aria-label="${label}"`))
+    expect(button, label).toBeDefined()
+    expect(button, label).toContain("<svg")
+    const id = button?.match(/aria-describedby="([^"]+)"/)?.[1]
+    expect(id, label).toBeTruthy()
+    const tooltipStart = markup.indexOf(`id="${id}"`)
+    expect(tooltipStart, label).toBeGreaterThanOrEqual(0)
+    const tooltipEnd = markup.indexOf("</div>", tooltipStart)
+    expect(markup.slice(tooltipStart, tooltipEnd), label).toContain(
+      `>${tooltip}<`
+    )
+  }
+})
+
+it("does not add colored left borders to hub cards", async () => {
+  await connectSimulatedHub(false)
+  const { hubs } = getHubRegistrySnapshot()
+  const markup = renderToStaticMarkup(
+    <>
+      <HubCard entry={hubs[0]} />
+      <HubCard entry={hubs[0]} collapsible />
+    </>
+  )
+
+  expect(markup).not.toContain("border-left")
 })

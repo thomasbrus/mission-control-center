@@ -36,6 +36,11 @@ import {
 import { Separator } from "@workspace/ui/components/separator"
 import { Slider } from "@workspace/ui/components/slider"
 import { Switch } from "@workspace/ui/components/switch"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@workspace/ui/components/tooltip"
 import { cn } from "@workspace/ui/lib/utils"
 import { PlayIcon, RotateCcwIcon, SquareIcon } from "lucide-react"
 
@@ -168,11 +173,7 @@ export function MotorCard({
               Position
             </span>
 
-            <svg
-              viewBox="0 0 100 100"
-              className="size-22"
-              aria-hidden="true"
-            >
+            <svg viewBox="0 0 100 100" className="size-22" aria-hidden="true">
               <circle
                 cx="50"
                 cy="50"
@@ -238,7 +239,9 @@ export function MotorCard({
                 </span>
               </div>
               <div className="flex flex-col">
-                <span className="text-[10px] text-muted-foreground">TORQUE</span>
+                <span className="text-[10px] text-muted-foreground">
+                  TORQUE
+                </span>
                 <span className="text-base font-semibold text-foreground">
                   {state.load} mNm
                 </span>
@@ -302,9 +305,7 @@ export function MotorCard({
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
             <div className="flex items-center gap-2">
-              <span className="font-medium text-foreground">
-                Speed
-              </span>
+              <span className="font-medium text-foreground">Speed</span>
               <span className="font-mono font-semibold text-foreground tabular-nums">
                 {targetSpeed > 0 ? `+${targetSpeed}` : targetSpeed}°/s
               </span>
@@ -404,15 +405,23 @@ export function MotorCard({
                 disabled={disabled}
               >
                 <NumberInputGroup>
-                  <NumberInputDecrement
-                    aria-label={`Decrease motor ${state.port} runAngle speed`}
-                  />
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={<NumberInputDecrement />}
+                      aria-label={`Decrease motor ${state.port} runAngle speed`}
+                    />
+                    <TooltipContent>Decrease speed</TooltipContent>
+                  </Tooltip>
                   <NumberInputControl
                     aria-label={`Motor ${state.port} runAngle speed`}
                   />
-                  <NumberInputIncrement
-                    aria-label={`Increase motor ${state.port} runAngle speed`}
-                  />
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={<NumberInputIncrement />}
+                      aria-label={`Increase motor ${state.port} runAngle speed`}
+                    />
+                    <TooltipContent>Increase speed</TooltipContent>
+                  </Tooltip>
                 </NumberInputGroup>
               </NumberInput>
             </div>
@@ -430,15 +439,23 @@ export function MotorCard({
                 disabled={disabled}
               >
                 <NumberInputGroup>
-                  <NumberInputDecrement
-                    aria-label={`Decrease motor ${state.port} runAngle degrees`}
-                  />
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={<NumberInputDecrement />}
+                      aria-label={`Decrease motor ${state.port} runAngle degrees`}
+                    />
+                    <TooltipContent>Decrease angle</TooltipContent>
+                  </Tooltip>
                   <NumberInputControl
                     aria-label={`Motor ${state.port} runAngle degrees`}
                   />
-                  <NumberInputIncrement
-                    aria-label={`Increase motor ${state.port} runAngle degrees`}
-                  />
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={<NumberInputIncrement />}
+                      aria-label={`Increase motor ${state.port} runAngle degrees`}
+                    />
+                    <TooltipContent>Increase angle</TooltipContent>
+                  </Tooltip>
                 </NumberInputGroup>
               </NumberInput>
             </div>

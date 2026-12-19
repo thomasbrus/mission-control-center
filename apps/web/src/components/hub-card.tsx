@@ -30,6 +30,11 @@ import {
   DrawerTrigger,
 } from "@workspace/ui/components/drawer"
 import { Input } from "@workspace/ui/components/input"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@workspace/ui/components/tooltip"
 import { cn } from "@workspace/ui/lib/utils"
 import {
   AlertCircleIcon,
@@ -116,17 +121,24 @@ export function HubCard({
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div className="flex min-w-0 items-center gap-2">
         {collapsible && (
-          <CollapsibleTrigger
-            aria-label={`Toggle ${entry.displayName} details`}
-            className="inline-flex size-7 shrink-0 items-center justify-center rounded-md border border-border bg-secondary/50 text-foreground outline-none hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <ChevronDownIcon
-              className={cn(
-                "size-4 transition-transform duration-150",
-                !open && "-rotate-90"
-              )}
-            />
-          </CollapsibleTrigger>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <CollapsibleTrigger className="inline-flex size-7 shrink-0 items-center justify-center rounded-md border border-border bg-secondary/50 text-foreground outline-none hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring" />
+              }
+              aria-label={`Toggle ${entry.displayName} details`}
+            >
+              <ChevronDownIcon
+                className={cn(
+                  "size-4 transition-transform duration-150",
+                  !open && "-rotate-90"
+                )}
+              />
+            </TooltipTrigger>
+            <TooltipContent>
+              {open ? "Collapse" : "Expand"}
+            </TooltipContent>
+          </Tooltip>
         )}
 
         <div className="flex min-w-0 flex-col gap-0.5">
@@ -150,12 +162,21 @@ export function HubCard({
                 setEditingName(next)
               }}
             >
-              <DrawerTrigger
-                render={<Button type="button" size="icon-xs" variant="ghost" />}
-                aria-label={`Rename ${entry.displayName}`}
-              >
-                <PencilIcon />
-              </DrawerTrigger>
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <DrawerTrigger
+                      render={
+                        <Button type="button" size="icon-xs" variant="ghost" />
+                      }
+                    />
+                  }
+                  aria-label={`Rename ${entry.displayName}`}
+                >
+                  <PencilIcon />
+                </TooltipTrigger>
+                <TooltipContent>Rename</TooltipContent>
+              </Tooltip>
               <DrawerBackdrop />
               <DrawerContent className="gap-5 p-5">
                 <div className="flex flex-col gap-1">
@@ -415,10 +436,7 @@ export function HubCard({
 
   if (collapsible) {
     return (
-      <Card
-        className="overflow-hidden"
-        style={{ borderLeftWidth: 3, borderLeftColor: entry.color }}
-      >
+      <Card className="overflow-hidden">
         <Collapsible open={open} onOpenChange={setOpen}>
           <CardHeader>{headerContent}</CardHeader>
           <CollapsiblePanel>{bodyContent}</CollapsiblePanel>
@@ -428,10 +446,7 @@ export function HubCard({
   }
 
   return (
-    <Card
-      className="overflow-hidden"
-      style={{ borderLeftWidth: 3, borderLeftColor: entry.color }}
-    >
+    <Card className="overflow-hidden">
       <CardHeader>{headerContent}</CardHeader>
       {bodyContent}
     </Card>

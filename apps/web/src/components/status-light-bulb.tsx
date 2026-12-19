@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useId, useMemo, useState } from "react"
 import type { Hub, HubLightSnapshot } from "@workspace/client"
 import {
   ColorPicker,
@@ -10,6 +10,11 @@ import {
   ColorPickerSwatchItem,
 } from "@workspace/ui/components/color-picker"
 import { Toggle } from "@workspace/ui/components/toggle"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@workspace/ui/components/tooltip"
 import { PowerIcon } from "lucide-react"
 
 interface StatusLightBulbProps {
@@ -87,6 +92,7 @@ export function StatusLightBulb({
   light,
   disabled = false,
 }: StatusLightBulbProps) {
+  const uid = useId().replace(/:/g, "")
   const [hexValue, setHexValue] = useState(() => {
     const [r, g, b] = hsvToRgb(light.h, light.s, light.v)
     return rgbToHex(r, g, b)
@@ -146,101 +152,126 @@ export function StatusLightBulb({
           Hub LED
         </span>
 
-        <Toggle
-          aria-label="Toggle hub status light"
-          pressed={isLit}
-          disabled={disabled}
-          onPressedChange={handlePowerToggle}
-          className="relative z-10 flex size-24 flex-col items-center justify-center rounded-full border-none bg-transparent p-0 hover:bg-transparent data-pressed:bg-transparent"
-        >
-          <svg
-            viewBox="0 0 100 112"
-            className="size-24 overflow-visible"
-            aria-hidden="true"
-          >
-            <defs>
-              <radialGradient id="bulb-glass-lit" cx="40%" cy="35%" r="65%">
-                <stop offset="0%" stopColor="#ffffff" stopOpacity="0.95" />
-                <stop offset="38%" stopColor={rgbCss} stopOpacity="0.92" />
-                <stop offset="100%" stopColor={rgbCss} stopOpacity="0.4" />
-              </radialGradient>
-              <radialGradient id="bulb-glass-off" cx="38%" cy="32%" r="65%">
-                <stop offset="0%" stopColor="#52525b" stopOpacity="0.55" />
-                <stop offset="65%" stopColor="#27272a" stopOpacity="0.8" />
-                <stop offset="100%" stopColor="#18181b" stopOpacity="0.95" />
-              </radialGradient>
-              <linearGradient id="bulb-base" x1="0%" y1="0%" x2="100%" y2="0%">
-                <stop offset="0%" stopColor="#3f3f46" />
-                <stop offset="45%" stopColor="#a1a1aa" />
-                <stop offset="100%" stopColor="#27272a" />
-              </linearGradient>
-            </defs>
-
-            {isLit && (
-              <circle
-                cx="50"
-                cy="42"
-                r="40"
-                fill={rgbCss}
-                opacity={glowIntensity * 0.32}
-                style={{ filter: "blur(10px)" }}
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Toggle
+                pressed={isLit}
+                disabled={disabled}
+                onPressedChange={handlePowerToggle}
+                className="relative z-10 flex size-24 flex-col items-center justify-center rounded-full border-none bg-transparent p-0 hover:bg-transparent data-pressed:bg-transparent"
               />
-            )}
+            }
+            aria-label="Toggle hub status light"
+          >
+            <svg
+              viewBox="0 0 100 112"
+              className="size-24 overflow-visible"
+              aria-hidden="true"
+            >
+              <defs>
+                <radialGradient
+                  id={`bulb-glass-lit-${uid}`}
+                  cx="40%"
+                  cy="35%"
+                  r="65%"
+                >
+                  <stop offset="0%" stopColor="#ffffff" stopOpacity="0.95" />
+                  <stop offset="38%" stopColor={rgbCss} stopOpacity="0.92" />
+                  <stop offset="100%" stopColor={rgbCss} stopOpacity="0.4" />
+                </radialGradient>
+                <radialGradient
+                  id={`bulb-glass-off-${uid}`}
+                  cx="38%"
+                  cy="32%"
+                  r="65%"
+                >
+                  <stop offset="0%" stopColor="#52525b" stopOpacity="0.55" />
+                  <stop offset="65%" stopColor="#27272a" stopOpacity="0.8" />
+                  <stop offset="100%" stopColor="#18181b" stopOpacity="0.95" />
+                </radialGradient>
+                <linearGradient
+                  id={`bulb-base-${uid}`}
+                  x1="0%"
+                  y1="0%"
+                  x2="100%"
+                  y2="0%"
+                >
+                  <stop offset="0%" stopColor="#3f3f46" />
+                  <stop offset="45%" stopColor="#a1a1aa" />
+                  <stop offset="100%" stopColor="#27272a" />
+                </linearGradient>
+              </defs>
 
-            <path
-              d="M50 10 C30 10 18 24 18 42 C18 54 25 63 31 70 C33 73 34 76 35 80 L65 80 C66 76 67 73 69 70 C75 63 82 54 82 42 C82 24 70 10 50 10 Z"
-              fill={isLit ? "url(#bulb-glass-lit)" : "url(#bulb-glass-off)"}
-              stroke={isLit ? "rgba(255,255,255,0.55)" : "rgba(255,255,255,0.16)"}
-              strokeWidth="1.5"
-            />
+              {isLit && (
+                <circle
+                  cx="50"
+                  cy="42"
+                  r="40"
+                  fill={rgbCss}
+                  opacity={glowIntensity * 0.32}
+                  style={{ filter: "blur(10px)" }}
+                />
+              )}
 
-            <path
-              d="M42 78 L42 56 L46 49 L50 55 L54 49 L58 56 L58 78"
-              fill="none"
-              stroke={isLit ? "#ffffff" : "#52525b"}
-              strokeWidth={isLit ? "2.2" : "1.5"}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              opacity={isLit ? 0.95 : 0.6}
-            />
+              <path
+                d="M50 10 C30 10 18 24 18 42 C18 54 25 63 31 70 C33 73 34 76 35 80 L65 80 C66 76 67 73 69 70 C75 63 82 54 82 42 C82 24 70 10 50 10 Z"
+                fill={`url(#bulb-glass-${isLit ? "lit" : "off"}-${uid})`}
+                stroke={
+                  isLit ? "rgba(255,255,255,0.55)" : "rgba(255,255,255,0.16)"
+                }
+                strokeWidth="1.5"
+              />
 
-            <ellipse
-              cx="37"
-              cy="28"
-              rx="6"
-              ry="11"
-              transform="rotate(-24 37 28)"
-              fill="white"
-              opacity={isLit ? 0.48 : 0.14}
-            />
+              <path
+                d="M42 78 L42 56 L46 49 L50 55 L54 49 L58 56 L58 78"
+                fill="none"
+                stroke={isLit ? "#ffffff" : "#52525b"}
+                strokeWidth={isLit ? "2.2" : "1.5"}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                opacity={isLit ? 0.95 : 0.6}
+              />
 
-            <rect
-              x="35"
-              y="80"
-              width="30"
-              height="6"
-              rx="2"
-              fill="url(#bulb-base)"
-            />
-            <rect
-              x="36.5"
-              y="87"
-              width="27"
-              height="5"
-              rx="2"
-              fill="url(#bulb-base)"
-            />
-            <rect
-              x="38"
-              y="93"
-              width="24"
-              height="5"
-              rx="2"
-              fill="url(#bulb-base)"
-            />
-            <path d="M42 98 L58 98 L54 104 L46 104 Z" fill="#27272a" />
-          </svg>
-        </Toggle>
+              <ellipse
+                cx="37"
+                cy="28"
+                rx="6"
+                ry="11"
+                transform="rotate(-24 37 28)"
+                fill="white"
+                opacity={isLit ? 0.48 : 0.14}
+              />
+
+              <rect
+                x="35"
+                y="80"
+                width="30"
+                height="6"
+                rx="2"
+                fill={`url(#bulb-base-${uid})`}
+              />
+              <rect
+                x="36.5"
+                y="87"
+                width="27"
+                height="5"
+                rx="2"
+                fill={`url(#bulb-base-${uid})`}
+              />
+              <rect
+                x="38"
+                y="93"
+                width="24"
+                height="5"
+                rx="2"
+                fill={`url(#bulb-base-${uid})`}
+              />
+              <path d="M42 98 L58 98 L54 104 L46 104 Z" fill="#27272a" />
+            </svg>
+          </TooltipTrigger>
+          <TooltipContent>Toggle light</TooltipContent>
+        </Tooltip>
 
         <div className="relative z-10 flex items-center gap-1.5 font-mono text-[11px] text-foreground tabular-nums">
           <PowerIcon className="size-3" />

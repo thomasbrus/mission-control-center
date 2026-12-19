@@ -8,11 +8,21 @@
 
 - Before using `@ui-sdk/*`, follow the `ui-sdk` skill if installed, and read `packages/ui/node_modules/@ui-sdk/react/docs/llms.txt`.
 
+## Card Styling
+
+- Do not add a colored left border to cards; it looks like AI slop.
+
 ## Typography & Contrast
 
 - Never combine very small text (`text-xs`, `text-[11px]`, `text-[10px]`) with muted colors (`text-muted-foreground` or low opacity) — the combined size and low contrast makes text hard to read.
 - Use at least `text-sm` for body copy, checklists, descriptions, and any `text-muted-foreground` text.
 - When compact `text-xs` labels or metadata are needed, pair them with full-contrast `text-foreground`.
+- Give icon-only buttons a tooltip describing their action, and an accessible name.
+- Keep tooltip text short: use an action such as "Rename", not "Rename <thing name>".
+
+## Contextual Copy
+
+- Write UI copy with its surrounding context in mind. Avoid spelling out information that is already clear from a control's placement or nearby interface, such as adding "All" to actions in the all-hubs controls.
 
 ## Pybricks Terminology
 

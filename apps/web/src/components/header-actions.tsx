@@ -6,6 +6,11 @@ import {
   MenuTrigger,
 } from "@workspace/ui/components/menu"
 import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@workspace/ui/components/tooltip"
+import {
   BluetoothIcon,
   ChevronDownIcon,
   Loader2Icon,
@@ -87,19 +92,26 @@ export function HeaderActions({
                 if (value === "demo") void connectSimulatedHub(false)
               }}
             >
-              <MenuTrigger
-                render={
-                  <Button
-                    variant="outline"
-                    size="icon-sm"
-                    className="-ml-px rounded-l-none"
-                  />
-                }
-                aria-label="More add hub options"
-                disabled={connecting}
-              >
-                <ChevronDownIcon />
-              </MenuTrigger>
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <MenuTrigger
+                      render={
+                        <Button
+                          variant="outline"
+                          size="icon-sm"
+                          className="-ml-px rounded-l-none"
+                        />
+                      }
+                      disabled={connecting}
+                    />
+                  }
+                  aria-label="More add hub options"
+                >
+                  <ChevronDownIcon />
+                </TooltipTrigger>
+                <TooltipContent>More options</TooltipContent>
+              </Tooltip>
               <MenuContent>
                 <MenuItem value="demo">Add Demo Hub</MenuItem>
               </MenuContent>
@@ -125,7 +137,7 @@ export function HeaderActions({
               onClick={() => void disconnectAllHubs()}
             >
               <UnplugIcon data-icon="inline-start" />
-              {isMulti ? "Disconnect All" : "Disconnect"}
+              Disconnect
             </Button>
           )}
 
@@ -137,7 +149,7 @@ export function HeaderActions({
               onClick={() => void stopAllPrograms()}
             >
               <SquareIcon data-icon="inline-start" />
-              {isMulti ? "Stop All" : "Stop Program"}
+              {isMulti ? "Stop" : "Stop Program"}
             </Button>
           )}
         </>
