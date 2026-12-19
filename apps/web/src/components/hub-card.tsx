@@ -10,15 +10,6 @@ import {
   AlertDescription,
   AlertTitle,
 } from "@workspace/ui/components/alert"
-import {
-  AlertDialog,
-  AlertDialogBackdrop,
-  AlertDialogClose,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@workspace/ui/components/alert-dialog"
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import {
@@ -170,49 +161,15 @@ export function HubCard({ hub, snapshot }: HubCardProps) {
           BLE MTU write: {hub.capabilities.maxWriteSize} B
         </span>
 
-        <AlertDialog>
-          <AlertDialogTrigger
-            render={
-              <Button
-                variant="destructive"
-                size="sm"
-                disabled={shuttingDown || controlsDisabled}
-              />
-            }
-          >
-            <PowerIcon data-icon="inline-start" />
-            Shutdown Hub
-          </AlertDialogTrigger>
-          <AlertDialogBackdrop />
-          <AlertDialogContent>
-            <div className="flex flex-col gap-1.5">
-              <AlertDialogTitle>Power off {snapshot.name}?</AlertDialogTitle>
-              <AlertDialogDescription>
-                This immediately cuts power to the hub and disconnects Web
-                Bluetooth. You will need to press the physical hub button to
-                turn it back on.
-              </AlertDialogDescription>
-            </div>
-            <div className="flex justify-end gap-2">
-              <AlertDialogClose render={<Button variant="outline" size="sm" />}>
-                Cancel
-              </AlertDialogClose>
-              <AlertDialogClose
-                value="confirm"
-                render={
-                  <Button
-                    variant="destructive"
-                    size="sm"
-                    onClick={() => void handleShutdown()}
-                  />
-                }
-              >
-                <PowerIcon data-icon="inline-start" />
-                Power Off
-              </AlertDialogClose>
-            </div>
-          </AlertDialogContent>
-        </AlertDialog>
+        <Button
+          variant="destructive"
+          size="sm"
+          disabled={shuttingDown || controlsDisabled}
+          onClick={() => void handleShutdown()}
+        >
+          <PowerIcon data-icon="inline-start" />
+          Shutdown Hub
+        </Button>
       </CardFooter>
     </Card>
   )

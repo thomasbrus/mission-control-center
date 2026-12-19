@@ -112,6 +112,14 @@ async function connectWithTransport(
     })
 
     unsubscribeHub = hub.subscribe((snapshot) => {
+      if (snapshot.connectionState === "disconnected") {
+        if (unsubscribeHub) {
+          unsubscribeHub()
+          unsubscribeHub = null
+        }
+        emit(INITIAL_STATE)
+        return
+      }
       emit({
         ...state,
         hub,

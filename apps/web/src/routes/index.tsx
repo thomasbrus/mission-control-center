@@ -10,7 +10,6 @@ import { Button } from "@workspace/ui/components/button"
 import { Toggle } from "@workspace/ui/components/toggle"
 import {
   AlertCircleIcon,
-  BluetoothIcon,
   MoonIcon,
   PlayIcon,
   SquareIcon,
@@ -56,9 +55,6 @@ function ControlCenterPage() {
   }, [darkMode])
 
   const isConnected = Boolean(hub && snapshot?.connectionState === "connected")
-  const isDisconnected = Boolean(
-    hub && snapshot?.connectionState === "disconnected"
-  )
   const isProgramRunning = Boolean(isConnected && snapshot?.programRunning)
   const controlsDisabled = !isProgramRunning
 
@@ -157,26 +153,6 @@ function ControlCenterPage() {
             )}
           </Toggle>
 
-          {isDisconnected && (
-            <>
-              <Button
-                disabled={connecting}
-                onClick={() => void connectRealHub()}
-              >
-                <BluetoothIcon data-icon="inline-start" />
-                Connect Hub
-              </Button>
-              <Button
-                variant="secondary"
-                disabled={connecting}
-                onClick={() => void connectSimulatedHub(true)}
-              >
-                <PlayIcon data-icon="inline-start" />
-                Start Demo
-              </Button>
-            </>
-          )}
-
           {isConnected && (
             <>
               {isProgramRunning ? (
@@ -209,28 +185,6 @@ function ControlCenterPage() {
           )}
         </div>
       </header>
-
-      {isDisconnected && snapshot && (
-        <Alert variant="destructive">
-          <UnplugIcon />
-          <div className="flex flex-1 flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-col gap-0.5">
-              <AlertTitle>Hub disconnected</AlertTitle>
-              <AlertDescription>
-                {snapshot.name} is no longer connected. Power it back on and
-                reconnect to resume control.
-              </AlertDescription>
-            </div>
-            <Button
-              variant="outline"
-              size="xs"
-              onClick={() => void disconnectActiveHub()}
-            >
-              Dismiss
-            </Button>
-          </div>
-        </Alert>
-      )}
 
       {error && (
         <Alert variant="destructive">
