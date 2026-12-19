@@ -1,9 +1,10 @@
 import { HeadContent, Scripts, createRootRoute } from "@tanstack/react-router"
+import { useLayoutEffect } from "react"
 
 import appCss from "@workspace/ui/globals.css?url"
 
 import { ControlCenterPage } from "../components/control-center"
-import { THEME_INIT_SCRIPT } from "../lib/theme"
+import { THEME_INIT_SCRIPT, applySavedDarkMode } from "../lib/theme"
 import { m } from "../paraglide/messages"
 import { getLocale } from "../paraglide/runtime"
 
@@ -44,6 +45,8 @@ export const Route = createRootRoute({
 })
 
 function RootDocument({ children }: { children: React.ReactNode }) {
+  useLayoutEffect(applySavedDarkMode, [])
+
   return (
     <html lang={getLocale()} className="dark" suppressHydrationWarning>
       <head>
