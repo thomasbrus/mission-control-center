@@ -44,12 +44,16 @@ import {
 import { cn } from "@workspace/ui/lib/utils"
 import { PlayIcon, RotateCcwIcon, SquareIcon } from "lucide-react"
 
+import { getDeviceCardClassName } from "../lib/device-anchor"
 import { normalizeDisplaySpeed } from "../lib/motor-display"
 import type { MotorSample } from "../lib/telemetry-history"
 import { HubBadge, type HubBadgeInfo } from "./hub-badge"
+import { MotorSchematic } from "./lego-schematics"
 import { MotorTelemetryChart } from "./telemetry-chart"
 
 interface MotorCardProps {
+  id?: string
+  highlighted?: boolean
   motor: Motor
   state: MotorSnapshot
   samples: readonly MotorSample[]
@@ -58,6 +62,8 @@ interface MotorCardProps {
 }
 
 export function MotorCard({
+  id,
+  highlighted = false,
   motor,
   state,
   samples,
@@ -73,7 +79,6 @@ export function MotorCard({
 
   const maxSpeed = state.limits?.speed ?? 1000
   const maxTorque = state.limits?.torque ?? 350
-  const normalizedAngle = ((state.angle % 360) + 360) % 360
   const displaySpeed = normalizeDisplaySpeed(state.speed)
 
   const handleSpeedSlider = (values: number[]) => {
@@ -133,7 +138,12 @@ export function MotorCard({
   }
 
   return (
-    <Card>
+    <Card
+      id={id}
+      tabIndex={id ? -1 : undefined}
+      data-highlighted={highlighted ? "true" : undefined}
+      className={getDeviceCardClassName(highlighted)}
+    >
       <CardHeader>
         <div className="flex items-center justify-between gap-2">
           <div className="flex flex-col gap-1">
@@ -168,57 +178,13 @@ export function MotorCard({
 
       <CardContent>
         <div className="grid gap-3 sm:grid-cols-[7.5rem_1fr]">
-          <div className="instrument-screen flex flex-col items-center justify-between gap-1.5 rounded-md p-2.5">
-            <span className="text-[10px] font-medium tracking-widest text-muted-foreground uppercase">
-              Position
-            </span>
-
-            <svg viewBox="0 0 100 100" className="size-22" aria-hidden="true">
-              <circle
-                cx="50"
-                cy="50"
-                r="44"
-                fill="var(--card)"
-                stroke={state.stalled ? "var(--destructive)" : "var(--border)"}
-                strokeWidth="2"
-              />
-              {Array.from({ length: 12 }, (_, idx) => {
-                const deg = idx * 30
-                const major = idx % 3 === 0
-                return (
-                  <line
-                    key={deg}
-                    x1="50"
-                    y1={major ? "9" : "12"}
-                    x2="50"
-                    y2="16"
-                    stroke="var(--muted-foreground)"
-                    strokeOpacity={major ? "0.9" : "0.45"}
-                    strokeWidth={major ? "2" : "1.2"}
-                    transform={`rotate(${deg} 50 50)`}
-                  />
-                )
-              })}
-
-              <g transform={`rotate(${normalizedAngle} 50 50)`}>
-                <circle
-                  cx="50"
-                  cy="50"
-                  r="28"
-                  fill="var(--secondary)"
-                  stroke="var(--border)"
-                  strokeWidth="1.5"
-                />
-                <path
-                  d="M46 34 H54 V46 H66 V54 H54 V66 H46 V54 H34 V46 H46 Z"
-                  fill="var(--background)"
-                  stroke="var(--muted-foreground)"
-                  strokeOpacity="0.6"
-                  strokeWidth="1"
-                />
-                <polygon points="50,18 45.5,26 54.5,26" fill="var(--primary)" />
-              </g>
-            </svg>
+          <div className="instrument-screen flex flex-col items-center justify-center gap-2 rounded-md p-2.5">
+            <MotorSchematic
+              angleDeg={state.angle}
+              stalled={state.stalled}
+              deviceId={state.deviceId}
+              className="size-24"
+            />
 
             <span className="font-mono text-xs font-semibold text-foreground tabular-nums">
               {state.angle}°

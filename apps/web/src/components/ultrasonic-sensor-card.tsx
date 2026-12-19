@@ -19,12 +19,16 @@ import {
 import { Slider } from "@workspace/ui/components/slider"
 import { RotateCcwIcon } from "lucide-react"
 
+import { getDeviceCardClassName } from "../lib/device-anchor"
 import { setSimulatedUltrasonicMm } from "../lib/hub-registry"
 import type { UltrasonicSample } from "../lib/telemetry-history"
 import { HubBadge, type HubBadgeInfo } from "./hub-badge"
+import { UltrasonicSensorSchematic } from "./lego-schematics"
 import { DistanceTelemetryChart } from "./telemetry-chart"
 
 interface UltrasonicSensorCardProps {
+  id?: string
+  highlighted?: boolean
   hubId: string
   sensor: UltrasonicSensorSnapshot
   samples: readonly UltrasonicSample[]
@@ -35,6 +39,8 @@ interface UltrasonicSensorCardProps {
 }
 
 export function UltrasonicSensorCard({
+  id,
+  highlighted = false,
   hubId,
   sensor,
   samples,
@@ -48,9 +54,6 @@ export function UltrasonicSensorCard({
   const proximityPct = outOfRange
     ? 0
     : Math.max(0, Math.min(100, ((2000 - sensor.distanceMm) / 2000) * 100))
-  const targetY = outOfRange
-    ? 12
-    : 64 - Math.max(0, Math.min(1, sensor.distanceMm / 2000)) * 48
   const minMarkerPct = Math.max(
     0,
     Math.min(100, ((2000 - sensor.minDistanceMm) / 2000) * 100)
@@ -63,7 +66,12 @@ export function UltrasonicSensorCard({
   }
 
   return (
-    <Card>
+    <Card
+      id={id}
+      tabIndex={id ? -1 : undefined}
+      data-highlighted={highlighted ? "true" : undefined}
+      className={getDeviceCardClassName(highlighted)}
+    >
       <CardHeader>
         <div className="flex items-center justify-between gap-2">
           <div className="flex flex-col gap-1">
@@ -93,108 +101,15 @@ export function UltrasonicSensorCard({
 
       <CardContent>
         <div className="grid gap-3 sm:grid-cols-[8.5rem_1fr]">
-          <div className="instrument-screen relative flex flex-col items-center justify-between overflow-hidden rounded-md p-2.5">
-            <div className="flex w-full items-center justify-between">
-              <span className="text-[10px] font-medium tracking-widest text-muted-foreground uppercase">
-                Sensor
-              </span>
-              <span
-                aria-hidden="true"
-                className={
-                  disabled || outOfRange
-                    ? "size-2 rounded-full bg-muted-foreground/35"
-                    : "size-2 rounded-full bg-cyan-500"
-                }
-              />
-            </div>
+          <div className="instrument-screen relative flex flex-col items-center justify-center gap-1.5 overflow-hidden rounded-md p-2.5">
+            <UltrasonicSensorSchematic
+              distanceMm={sensor.distanceMm}
+              outOfRange={outOfRange}
+              disabled={disabled}
+              className="h-28 w-26"
+            />
 
-            <svg
-              viewBox="0 0 100 108"
-              className="h-28 w-24"
-              aria-hidden="true"
-            >
-              {/* Sonar range arcs */}
-              <path
-                d="M 24 62 A 30 30 0 0 1 76 62"
-                fill="none"
-                stroke="rgba(34,211,238,0.18)"
-                strokeWidth="1.2"
-                strokeDasharray="3 3"
-              />
-              <path
-                d="M 14 48 A 42 42 0 0 1 86 48"
-                fill="none"
-                stroke="rgba(34,211,238,0.14)"
-                strokeWidth="1.2"
-                strokeDasharray="3 3"
-              />
-              <path
-                d="M 8 32 A 54 54 0 0 1 92 32"
-                fill="none"
-                stroke="rgba(34,211,238,0.1)"
-                strokeWidth="1.2"
-                strokeDasharray="3 3"
-              />
-
-              {/* Target echo bar */}
-              {!outOfRange && !disabled && (
-                <g>
-                  <line
-                    x1="28"
-                    y1={targetY}
-                    x2="72"
-                    y2={targetY}
-                    stroke="#22d3ee"
-                    strokeWidth="3.5"
-                    strokeLinecap="round"
-                  />
-                  <line
-                    x1="22"
-                    y1={targetY}
-                    x2="78"
-                    y2={targetY}
-                    stroke="#22d3ee"
-                    strokeWidth="6"
-                    strokeLinecap="round"
-                    opacity="0.22"
-                  />
-                </g>
-              )}
-
-              {/* Dual-eye ultrasonic faceplate */}
-              <rect
-                x="12"
-                y="70"
-                width="76"
-                height="32"
-                rx="6"
-                fill="var(--secondary)"
-                stroke="var(--border)"
-                strokeWidth="1.5"
-              />
-              {/* Left eye */}
-              <circle
-                cx="33"
-                cy="86"
-                r="11"
-                fill="var(--background)"
-                stroke={disabled ? "var(--muted-foreground)" : "#06b6d4"}
-                strokeWidth="2"
-              />
-              <circle cx="33" cy="86" r="5" fill="var(--muted)" />
-              {/* Right eye */}
-              <circle
-                cx="67"
-                cy="86"
-                r="11"
-                fill="var(--background)"
-                stroke={disabled ? "var(--muted-foreground)" : "#06b6d4"}
-                strokeWidth="2"
-              />
-              <circle cx="67" cy="86" r="5" fill="var(--muted)" />
-            </svg>
-
-            <span className="font-mono text-[10px] text-muted-foreground tabular-nums">
+            <span className="font-mono text-xs text-foreground tabular-nums">
               {outOfRange ? "≥ 200 cm" : `${(sensor.distanceMm / 10).toFixed(1)} cm`}
             </span>
           </div>

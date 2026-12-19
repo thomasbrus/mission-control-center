@@ -1,4 +1,3 @@
-import { useId } from "react"
 import type { ColorSensorSnapshot } from "@workspace/client"
 import { Badge } from "@workspace/ui/components/badge"
 import {
@@ -17,11 +16,15 @@ import {
 } from "@workspace/ui/components/meter"
 
 import { hsvToCss } from "../lib/color-utils"
+import { getDeviceCardClassName } from "../lib/device-anchor"
 import type { ColorSample } from "../lib/telemetry-history"
 import { HubBadge, type HubBadgeInfo } from "./hub-badge"
+import { ColorSensorSchematic } from "./lego-schematics"
 import { ReflectionTelemetryChart } from "./telemetry-chart"
 
 interface ColorSensorCardProps {
+  id?: string
+  highlighted?: boolean
   sensor: ColorSensorSnapshot
   samples: readonly ColorSample[]
   disabled?: boolean
@@ -29,18 +32,24 @@ interface ColorSensorCardProps {
 }
 
 export function ColorSensorCard({
+  id,
+  highlighted = false,
   sensor,
   samples,
   disabled = false,
   hubBadge,
 }: ColorSensorCardProps) {
-  const uid = useId().replace(/:/g, "")
   const hasColor = sensor.colorName !== "None"
   const liveRgb = hsvToCss(sensor.h, sensor.s, Math.max(12, sensor.v))
   const glowOpacity = disabled ? 0.08 : Math.max(0.15, sensor.v / 100) * 0.55
 
   return (
-    <Card>
+    <Card
+      id={id}
+      tabIndex={id ? -1 : undefined}
+      data-highlighted={highlighted ? "true" : undefined}
+      className={getDeviceCardClassName(highlighted)}
+    >
       <CardHeader>
         <div className="flex items-center justify-between gap-2">
           <div className="flex flex-col gap-1">
@@ -73,7 +82,7 @@ export function ColorSensorCard({
 
       <CardContent>
         <div className="grid gap-3 sm:grid-cols-[8.5rem_1fr]">
-          <div className="instrument-screen relative flex flex-col items-center justify-between overflow-hidden rounded-md p-2.5">
+          <div className="instrument-screen relative flex flex-col items-center justify-center gap-1.5 overflow-hidden rounded-md p-2.5">
             <div
               aria-hidden="true"
               className="pointer-events-none absolute inset-0 transition-opacity duration-200"
@@ -83,99 +92,14 @@ export function ColorSensorCard({
               }}
             />
 
-            <div className="relative z-10 flex w-full items-center justify-between">
-              <span className="text-[10px] font-medium tracking-widest text-muted-foreground uppercase">
-                Sensor
-              </span>
-              <span
-                aria-hidden="true"
-                className="size-2 rounded-full transition-colors"
-                style={{
-                  backgroundColor: disabled ? "#52525b" : liveRgb,
-                }}
-              />
-            </div>
-
-            <svg
-              viewBox="0 0 100 100"
+            <ColorSensorSchematic
+              liveRgb={liveRgb}
+              hasColor={hasColor}
+              disabled={disabled}
               className="relative z-10 size-24"
-              aria-hidden="true"
-            >
-              <defs>
-                <radialGradient id={`lens-${uid}`} cx="38%" cy="32%" r="65%">
-                  <stop offset="0%" stopColor="#ffffff" stopOpacity="0.82" />
-                  <stop offset="32%" stopColor={liveRgb} stopOpacity="0.95" />
-                  <stop offset="100%" stopColor="#090d16" stopOpacity="0.95" />
-                </radialGradient>
-                <linearGradient
-                  id={`bezel-${uid}`}
-                  x1="0%"
-                  y1="0%"
-                  x2="100%"
-                  y2="100%"
-                >
-                  <stop offset="0%" stopColor="#334155" />
-                  <stop offset="50%" stopColor="#1e293b" />
-                  <stop offset="100%" stopColor="#0f172a" />
-                </linearGradient>
-              </defs>
+            />
 
-              <rect
-                x="10"
-                y="10"
-                width="80"
-                height="80"
-                rx="18"
-                fill={`url(#bezel-${uid})`}
-                stroke="rgba(148,163,184,0.35)"
-                strokeWidth="1.5"
-              />
-
-              <circle
-                cx="50"
-                cy="50"
-                r="31"
-                fill="#090d16"
-                stroke="rgba(255,255,255,0.14)"
-                strokeWidth="1.5"
-              />
-
-              {/* 3-segment white LED illumination ring */}
-              <circle
-                cx="50"
-                cy="50"
-                r="26"
-                fill="none"
-                stroke="#f8fafc"
-                strokeWidth="3"
-                strokeDasharray="34 20.5"
-                strokeLinecap="round"
-                opacity={disabled ? 0.12 : 0.85}
-              />
-
-              {/* Central optical glass lens */}
-              <circle
-                cx="50"
-                cy="50"
-                r="19"
-                fill={`url(#lens-${uid})`}
-                stroke="rgba(255,255,255,0.35)"
-                strokeWidth="1.2"
-              />
-
-              {/* Glass specular highlight */}
-              <ellipse
-                cx="43"
-                cy="42"
-                rx="5"
-                ry="3"
-                transform="rotate(-32 43 42)"
-                fill="#ffffff"
-                opacity="0.55"
-              />
-            </svg>
-
-            <span className="relative z-10 font-mono text-[10px] text-muted-foreground tabular-nums">
+            <span className="relative z-10 font-mono text-xs text-foreground tabular-nums">
               H {sensor.h}° · V {sensor.v}%
             </span>
           </div>

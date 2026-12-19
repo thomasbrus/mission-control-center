@@ -6,6 +6,10 @@ import {
 import { cn } from "@workspace/ui/lib/utils"
 
 import { normalizeDisplaySpeed } from "../lib/motor-display"
+import {
+  DeviceSchematicIcon,
+  type DeviceSchematicKind,
+} from "./lego-schematics"
 
 interface PortBayStripProps {
   snapshot: HubSnapshot
@@ -34,7 +38,7 @@ export function PortBayStrip({ snapshot }: PortBayStripProps) {
       <div
         className={cn(
           "grid grid-cols-2 gap-2",
-          portCount > 4 ? "sm:grid-cols-3" : "sm:grid-cols-4"
+          portCount > 4 ? "sm:grid-cols-3" : "sm:grid-cols-2"
         )}
       >
         {visiblePorts.map((port) => {
@@ -77,6 +81,30 @@ export function PortBayStrip({ snapshot }: PortBayStripProps) {
                     ? `${normalizeDisplaySpeed(motorInfo.speed)}°/s`
                     : "—"
 
+          const schematicKind: DeviceSchematicKind = forceInfo
+            ? "force"
+            : colorInfo
+              ? "color"
+              : ultrasonicInfo
+                ? "ultrasonic"
+                : colorDistanceInfo
+                  ? "color-distance"
+                  : motorInfo || portType === DEVICE_TYPE.MOTOR
+                    ? "motor"
+                    : "empty"
+
+          const accentClass = forceInfo
+            ? "text-rose-600 dark:text-rose-400"
+            : colorInfo
+              ? "text-violet-600 dark:text-violet-400"
+              : ultrasonicInfo
+                ? "text-cyan-600 dark:text-cyan-400"
+                : colorDistanceInfo
+                  ? "text-amber-600 dark:text-amber-400"
+                  : connected
+                    ? "text-emerald-600 dark:text-emerald-400"
+                    : "text-foreground/40"
+
           return (
             <div
               key={port}
@@ -87,28 +115,15 @@ export function PortBayStrip({ snapshot }: PortBayStripProps) {
               </div>
               <div className="flex min-w-0 flex-1 flex-col">
                 <div className="flex items-center gap-1.5">
-                  <span
-                    aria-hidden="true"
-                    className={cn(
-                      "size-1.5 shrink-0 rounded-full",
-                      forceInfo
-                        ? "bg-rose-500"
-                        : colorInfo
-                          ? "bg-violet-500"
-                          : ultrasonicInfo
-                            ? "bg-cyan-500"
-                            : colorDistanceInfo
-                              ? "bg-amber-500"
-                              : connected
-                                ? "bg-emerald-500"
-                                : "bg-muted-foreground/30"
-                    )}
+                  <DeviceSchematicIcon
+                    kind={schematicKind}
+                    className={cn("size-3.5 shrink-0", accentClass)}
                   />
                   <span className="truncate text-xs font-medium text-foreground">
                     {connected ? label : "Empty"}
                   </span>
                 </div>
-                <span className="truncate font-mono text-[10px] text-muted-foreground">
+                <span className="truncate font-mono text-xs text-foreground/80">
                   {readout}
                 </span>
               </div>

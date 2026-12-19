@@ -20,12 +20,16 @@ import { Slider } from "@workspace/ui/components/slider"
 import { cn } from "@workspace/ui/lib/utils"
 import { RotateCcwIcon } from "lucide-react"
 
+import { getDeviceCardClassName } from "../lib/device-anchor"
 import { setSimulatedForce } from "../lib/hub-registry"
 import type { ForceSample } from "../lib/telemetry-history"
 import { HubBadge, type HubBadgeInfo } from "./hub-badge"
+import { ForceSensorSchematic } from "./lego-schematics"
 import { ForceTelemetryChart } from "./telemetry-chart"
 
 interface ForceSensorCardProps {
+  id?: string
+  highlighted?: boolean
   hubId: string
   sensor: ForceSensorSnapshot
   samples: readonly ForceSample[]
@@ -36,22 +40,9 @@ interface ForceSensorCardProps {
   onResetPeak: () => void
 }
 
-function buildSpringPath(topY: number, bottomY: number, coils = 6): string {
-  const height = Math.max(12, bottomY - topY)
-  const step = height / coils
-  const segments: string[] = [`M 50 ${topY}`]
-  for (let i = 0; i < coils; i++) {
-    const y1 = topY + step * (i + 0.25)
-    const y2 = topY + step * (i + 0.75)
-    const y3 = topY + step * (i + 1)
-    segments.push(`L 36 ${y1.toFixed(1)}`)
-    segments.push(`L 64 ${y2.toFixed(1)}`)
-    segments.push(`L 50 ${y3.toFixed(1)}`)
-  }
-  return segments.join(" ")
-}
-
 export function ForceSensorCard({
+  id,
+  highlighted = false,
   hubId,
   sensor,
   samples,
@@ -63,12 +54,6 @@ export function ForceSensorCard({
 }: ForceSensorCardProps) {
   const [simSlider, setSimSlider] = useState(0)
 
-  const ratio = Math.max(0, Math.min(1, sensor.forceN / 10))
-  const travelPx = ratio * 26
-  const capTopY = 12 + travelPx
-  const springTopY = capTopY + 26
-  const springBottomY = 92
-  const springPath = buildSpringPath(springTopY, springBottomY)
   const peakPct = Math.max(0, Math.min(100, (sensor.peakForceN / 10) * 100))
 
   const handlePlungerPressStart = () => {
@@ -90,7 +75,12 @@ export function ForceSensorCard({
   }
 
   return (
-    <Card>
+    <Card
+      id={id}
+      tabIndex={id ? -1 : undefined}
+      data-highlighted={highlighted ? "true" : undefined}
+      className={getDeviceCardClassName(highlighted)}
+    >
       <CardHeader>
         <div className="flex items-center justify-between gap-2">
           <div className="flex flex-col gap-1">
@@ -133,95 +123,25 @@ export function ForceSensorCard({
                 : `Force sensor button on port ${sensor.port}`
             }
             className={cn(
-              "instrument-screen group relative flex flex-col items-center justify-between rounded-md p-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "instrument-screen group relative flex flex-col items-center justify-center gap-1.5 rounded-md p-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
               isSimulated && !disabled
                 ? "cursor-pointer"
                 : "cursor-default"
             )}
           >
-            <div className="flex w-full items-center justify-between">
-              <span className="text-[10px] font-medium tracking-widest text-muted-foreground uppercase">
-                Button
+            <ForceSensorSchematic
+              forceN={sensor.forceN}
+              distanceMm={sensor.distanceMm}
+              touched={sensor.touched}
+              pressed={sensor.pressed}
+              className="h-28 w-26"
+            />
+
+            {isSimulated && (
+              <span className="font-mono text-xs text-foreground">
+                Hold to press
               </span>
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "size-2 rounded-full transition-colors",
-                  sensor.pressed
-                    ? "bg-rose-500"
-                    : sensor.touched
-                      ? "bg-amber-500"
-                      : "bg-muted-foreground/35"
-                )}
-              />
-            </div>
-
-            <svg
-              viewBox="0 0 100 108"
-              className="h-28 w-24"
-              aria-hidden="true"
-            >
-              <rect
-                x="22"
-                y="42"
-                width="56"
-                height="58"
-                rx="4"
-                fill="var(--secondary)"
-                stroke="var(--border)"
-                strokeWidth="1.5"
-              />
-              <rect
-                x="30"
-                y="48"
-                width="40"
-                height="46"
-                rx="2"
-                fill="var(--background)"
-              />
-
-              <path
-                d={springPath}
-                fill="none"
-                stroke="var(--muted-foreground)"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-
-              <rect
-                x="44"
-                y={capTopY + 14}
-                width="12"
-                height="16"
-                rx="1.5"
-                fill="var(--muted-foreground)"
-              />
-
-              <rect
-                x="24"
-                y={capTopY}
-                width="52"
-                height="16"
-                rx="3"
-                fill="#e11d48"
-                stroke="#fb7185"
-                strokeWidth="1"
-              />
-              <line
-                x1="34"
-                y1={capTopY + 4}
-                x2="66"
-                y2={capTopY + 4}
-                stroke="rgba(255,255,255,0.4)"
-                strokeWidth="1.4"
-                strokeLinecap="round"
-              />
-            </svg>
-
-            <span className="font-mono text-[10px] text-muted-foreground">
-              {isSimulated ? "Hold to press" : "Live hardware"}
-            </span>
+            )}
           </button>
 
           <div className="flex flex-col justify-between gap-3">

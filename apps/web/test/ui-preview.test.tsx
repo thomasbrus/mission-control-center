@@ -31,7 +31,7 @@ it("renders a separate console for each hub", async () => {
   expect(markup).not.toContain("Select hub console")
 })
 
-it("keeps each hub's bulb gradients and colors independent", async () => {
+it("keeps each hub's status button gradients and colors independent", async () => {
   await connectSimulatedHub(false)
   await connectSimulatedHub(false)
   const { hubs } = getHubRegistrySnapshot()
@@ -53,30 +53,34 @@ it("keeps each hub's bulb gradients and colors independent", async () => {
       />
     </>
   )
-  const bulbs = [
-    ...markup.matchAll(/<svg viewBox="0 0 100 112".*?<\/svg>/g),
+  const schematics = [
+    ...markup.matchAll(/<svg viewBox="0 0 112 112".*?<\/svg>/g),
   ].map(([svg]) => svg)
-  expect(bulbs).toHaveLength(3)
+  expect(schematics).toHaveLength(3)
 
-  const gradientIds = bulbs.flatMap((svg) =>
+  const gradientIds = schematics.flatMap((svg) =>
     [...svg.matchAll(/<(?:radial|linear)Gradient id="([^"]+)"/g)].map(
       (match) => match[1]
     )
   )
-  expect(gradientIds).toHaveLength(9)
+  expect(gradientIds).toHaveLength(12)
   expect(new Set(gradientIds).size).toBe(gradientIds.length)
 
-  for (const [index, svg] of bulbs.entries()) {
+  for (const [index, svg] of schematics.entries()) {
     const ids = [
       ...svg.matchAll(/<(?:radial|linear)Gradient id="([^"]+)"/g),
     ].map((match) => match[1])
-    const fills = [...svg.matchAll(/fill="url\(#([^)]+)\)"/g)].map(
-      (match) => match[1]
-    )
-    expect(fills).toEqual([ids[index === 2 ? 1 : 0], ids[2], ids[2], ids[2]])
+    const urls = [...svg.matchAll(/url\(#([^)]+)\)/g)].map((match) => match[1])
+    if (index === 2) {
+      // Off state uses only the unlit cap gradient
+      expect(urls).toEqual([ids[3]])
+    } else {
+      // Lit state uses glow, ring, and lit cap gradients
+      expect(urls).toEqual([ids[0], ids[1], ids[2]])
+    }
   }
-  expect(bulbs[0]).toContain('stop-color="rgb(255 0 0)"')
-  expect(bulbs[1]).toContain('stop-color="rgb(0 255 0)"')
+  expect(schematics[0]).toContain('stop-color="rgb(255 0 0)"')
+  expect(schematics[1]).toContain('stop-color="rgb(0 255 0)"')
 })
 
 it("labels the gamepad mapping preview without enabling device controls", async () => {
