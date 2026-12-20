@@ -31,6 +31,21 @@ it("renders onboarding at the setup route without a hub", async () => {
   expect(
     screen.getByRole("button", { name: /Start Demo/i })
   ).toBeInTheDocument()
+  const hardware = screen.getByRole("table", { name: "Supported Hardware" })
+  expect(within(hardware).getByRole("row", { name: /Hubs/ })).toHaveTextContent(
+    /Technic Hub.*Robot Inventor Hub.*SPIKE Prime Hub/
+  )
+  expect(
+    within(hardware).getByRole("row", { name: /Motors/ })
+  ).toHaveTextContent("Motors with rotation sensors")
+  expect(
+    within(hardware).getByRole("row", { name: /Sensors/ })
+  ).toHaveTextContent(
+    /Color and Distance Sensor.*Color Sensor.*Ultrasonic Sensor.*Force Sensor/
+  )
+  expect(
+    within(hardware).getByRole("row", { name: /Firmware/ })
+  ).toHaveTextContent("Pybricks v4.1 (beta)")
   expect(
     screen.queryByRole("navigation", { name: "Sections" })
   ).not.toBeInTheDocument()

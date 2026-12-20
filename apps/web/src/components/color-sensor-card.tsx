@@ -14,13 +14,13 @@ import {
   MeterTrack,
   MeterValue,
 } from "@workspace/ui/components/meter"
-import { Text } from "@workspace/ui/components/text"
 
 import { hsvToCss } from "../lib/color-utils"
 import type { ColorSample } from "../lib/telemetry-history"
 import { m } from "../paraglide/messages"
 import { HubBadge, type HubBadgeInfo } from "./hub-badge"
 import { ColorSensorSchematic } from "./lego-schematics"
+import { SensorColorReadout } from "./sensor-color-readout"
 import { ReflectionTelemetryChart } from "./telemetry-chart"
 
 interface ColorSensorCardProps {
@@ -39,8 +39,7 @@ export function ColorSensorCard({
   hubBadge,
 }: ColorSensorCardProps) {
   const hasColor = sensor.colorName !== "None"
-  const liveRgb = hsvToCss(sensor.h, sensor.s, Math.max(12, sensor.v))
-  const glowOpacity = disabled ? 0.08 : Math.max(0.15, sensor.v / 100) * 0.55
+  const liveRgb = hsvToCss(sensor.h, sensor.s, sensor.v)
 
   return (
     <Card
@@ -65,14 +64,11 @@ export function ColorSensorCard({
             {disabled ? (
               <Badge variant="outline">{m.common_disconnected()}</Badge>
             ) : (
-              <Badge
-                variant={hasColor ? "default" : "secondary"}
-                className="gap-1.5"
-              >
+              <Badge variant="outline" className="gap-1.5">
                 <span
                   aria-hidden="true"
-                  className="size-2 rounded-full border border-white/30"
-                  style={{ backgroundColor: hasColor ? liveRgb : "#52525b" }}
+                  className="size-3 rounded-sm border border-border"
+                  style={{ backgroundColor: hasColor ? liveRgb : undefined }}
                 />
                 {sensor.colorName}
               </Badge>
@@ -84,44 +80,21 @@ export function ColorSensorCard({
       <CardContent>
         <div className="grid gap-3 sm:grid-cols-[8.5rem_1fr]">
           <div className="instrument-screen relative flex flex-col items-center justify-center gap-1.5 overflow-hidden rounded-md p-2.5">
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 transition-opacity duration-200"
-              style={{
-                opacity: glowOpacity * 0.4,
-                background: `radial-gradient(circle at 50% 50%, ${liveRgb} 0%, transparent 65%)`,
-              }}
-            />
-
             <ColorSensorSchematic
               liveRgb={liveRgb}
               hasColor={hasColor}
               disabled={disabled}
               className="relative z-10 size-24"
             />
-
-            <Text variant="mono" className="relative z-10">
-              H {sensor.h}° · V {sensor.v}%
-            </Text>
           </div>
 
           <div className="flex flex-col justify-between gap-3">
-            <div className="instrument-screen grid grid-cols-3 gap-2 rounded-md p-3 font-mono tabular-nums">
-              <div className="flex flex-col">
-                <Text variant="caption">{m.sensor_color_metric_hue()}</Text>
-                <Text variant="metric">{sensor.h}°</Text>
-              </div>
-              <div className="flex flex-col">
-                <Text variant="caption">{m.sensor_color_metric_sat()}</Text>
-                <Text variant="metric">{sensor.s}%</Text>
-              </div>
-              <div className="flex flex-col">
-                <Text variant="caption">{m.sensor_color_metric_reflect()}</Text>
-                <Text variant="metric" tone="primary">
-                  {sensor.reflection}%
-                </Text>
-              </div>
-            </div>
+            <SensorColorReadout
+              port={sensor.port}
+              h={sensor.h}
+              s={sensor.s}
+              v={sensor.v}
+            />
 
             <div className="flex flex-col gap-1.5">
               <Meter
@@ -137,25 +110,14 @@ export function ColorSensorCard({
                   <MeterValue>{sensor.reflection}%</MeterValue>
                 </div>
                 <MeterTrack className="h-3">
-                  <MeterIndicator
-                    style={{
-                      background: hasColor
-                        ? `linear-gradient(90deg, ${liveRgb}, #f8fafc)`
-                        : undefined,
-                    }}
-                    className="bg-gradient-to-r from-sky-500 to-violet-400"
-                  />
+                  <MeterIndicator />
                 </MeterTrack>
               </Meter>
             </div>
           </div>
         </div>
 
-        <ReflectionTelemetryChart
-          samples={samples}
-          port={sensor.port}
-          accent={hasColor ? liveRgb : "var(--chart-1)"}
-        />
+        <ReflectionTelemetryChart samples={samples} port={sensor.port} />
       </CardContent>
     </Card>
   )

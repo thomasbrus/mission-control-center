@@ -1,12 +1,20 @@
-import { createInitialSnapshot, DEVICE_TYPE } from "@workspace/client"
-import { render, screen } from "@testing-library/react"
+import {
+  createInitialSnapshot,
+  DEVICE_TYPE,
+  PORT_NAMES,
+} from "@workspace/client"
+import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, expect, it, vi } from "vitest"
 
 import {
   collectHubDevices,
+  DeviceGrid,
   findDeviceCategoryByAnchorId,
 } from "../src/components/device-grids"
+import { ColorSensorCard } from "../src/components/color-sensor-card"
+import { ColorDistanceSensorCard } from "../src/components/color-distance-sensor-card"
+import { SensorColorReadout } from "../src/components/sensor-color-readout"
 import { GamepadDriveProvider } from "../src/components/gamepad-drive-provider"
 import { GamepadPanel } from "../src/components/gamepad-panel"
 import { HeaderActions } from "../src/components/header-actions"
@@ -30,6 +38,107 @@ import {
 afterEach(async () => {
   await disconnectAllHubs()
   resetHubRegistryForTests()
+})
+
+it("orders mixed devices by hub and port, including when filtered to sensors", async () => {
+  await connectSimulatedHub(false)
+  await connectSimulatedHub(false)
+  const { hubs } = getHubRegistrySnapshot()
+  const devices = collectHubDevices(hubs)
+  const { container, rerender } = render(
+    <DeviceGrid devices={devices} histories={{}} />
+  )
+  const cardIds = () =>
+    Array.from(container.querySelectorAll("[data-slot=card][id]")).map(
+      (card) => card.id
+    )
+
+  expect(cardIds()).toEqual(
+    hubs.flatMap((entry) =>
+      PORT_NAMES.map((port) => getDeviceAnchorId(entry.id, port))
+    )
+  )
+
+  rerender(<DeviceGrid devices={devices} histories={{}} category="sensors" />)
+  expect(cardIds()).toEqual(
+    hubs.flatMap((entry) =>
+      PORT_NAMES.slice(2).map((port) => getDeviceAnchorId(entry.id, port))
+    )
+  )
+})
+
+it.each([
+  [0, 100, 100, "rgb(255, 0, 0)", "0%"],
+  [180, 100, 100, "rgb(0, 255, 255)", "50%"],
+  [360, 100, 0, "rgb(0, 0, 0)", "100%"],
+])(
+  "displays measured HSV color and hue position (%s degrees)",
+  (h, s, v, color, position) => {
+    render(<SensorColorReadout port="D" h={h} s={s} v={v} />)
+    expect(
+      screen.getByLabelText(
+        `Port D measured color: hue ${h} degrees, saturation ${s}%, value ${v}%`
+      )
+    ).toHaveStyle({ backgroundColor: color })
+    expect(
+      screen.getByRole("img", { name: `Port D hue scale: ${h} degrees` })
+        .firstChild
+    ).toHaveStyle({ left: position })
+  }
+)
+
+it("shows HSV for both color sensors without recoloring reflection telemetry", () => {
+  const snapshot = createInitialSnapshot("Test Hub", 0, 1, 0, [
+    DEVICE_TYPE.COLOR_SENSOR,
+    DEVICE_TYPE.COLOR_DISTANCE_SENSOR,
+  ])
+  const color = {
+    ...snapshot.colorSensors.A!,
+    h: 0,
+    s: 100,
+    v: 57,
+    reflection: 40,
+    colorName: "Red",
+  }
+  const distance = { ...snapshot.colorDistanceSensors.B!, h: 14, s: 100, v: 57 }
+  const renderCards = (h: number) => (
+    <>
+      <ColorSensorCard
+        sensor={{ ...color, h }}
+        samples={[
+          { t: 0, reflection: 40, v: 57 },
+          { t: 1, reflection: 45, v: 57 },
+        ]}
+      />
+      <ColorDistanceSensorCard sensor={distance} samples={[]} />
+    </>
+  )
+  const { rerender } = render(renderCards(0))
+  expect(
+    screen.getByRole("img", { name: "Port A hue scale: 0 degrees" })
+  ).toBeInTheDocument()
+  expect(
+    screen.getByRole("img", { name: "Port B hue scale: 14 degrees" })
+  ).toBeInTheDocument()
+  const chart = screen.getByRole("img", {
+    name: "Color sensor port A live reflection telemetry chart",
+  })
+  const strokes = () =>
+    Array.from(chart.querySelectorAll("[stroke]")).map((element) =>
+      element.getAttribute("stroke")
+    )
+  const original = strokes()
+  expect(original).toContain("var(--chart-1)")
+  rerender(renderCards(120))
+  expect(strokes()).toEqual(original)
+  expect(
+    screen.getByRole("img", { name: "Port A hue scale: 120 degrees" })
+  ).toBeInTheDocument()
+  expect(
+    within(screen.getByRole("meter", { name: "Surface Reflection" })).getByText(
+      "40%"
+    )
+  ).toBeInTheDocument()
 })
 
 it("renders a separate console for each hub", async () => {

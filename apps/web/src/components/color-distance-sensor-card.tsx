@@ -21,6 +21,7 @@ import type { ColorDistanceSample } from "../lib/telemetry-history"
 import { m } from "../paraglide/messages"
 import { HubBadge, type HubBadgeInfo } from "./hub-badge"
 import { ColorDistanceSensorSchematic } from "./lego-schematics"
+import { SensorColorReadout } from "./sensor-color-readout"
 import { ProximityTelemetryChart } from "./telemetry-chart"
 
 interface ColorDistanceSensorCardProps {
@@ -39,7 +40,7 @@ export function ColorDistanceSensorCard({
   hubBadge,
 }: ColorDistanceSensorCardProps) {
   const hasColor = sensor.colorName !== "None"
-  const liveRgb = hsvToCss(sensor.h, sensor.s, Math.max(12, sensor.v))
+  const liveRgb = hsvToCss(sensor.h, sensor.s, sensor.v)
   const nearnessPct = Math.max(0, Math.min(100, 100 - sensor.distancePct))
 
   return (
@@ -67,14 +68,11 @@ export function ColorDistanceSensorCard({
             {disabled ? (
               <Badge variant="outline">{m.common_disconnected()}</Badge>
             ) : (
-              <Badge
-                variant={hasColor ? "default" : "secondary"}
-                className="gap-1.5"
-              >
+              <Badge variant="outline" className="gap-1.5">
                 <span
                   aria-hidden="true"
-                  className="size-2 rounded-full border border-white/30"
-                  style={{ backgroundColor: hasColor ? liveRgb : "#52525b" }}
+                  className="size-3 rounded-sm border border-border"
+                  style={{ backgroundColor: hasColor ? liveRgb : undefined }}
                 />
                 {sensor.colorName}
               </Badge>
@@ -86,15 +84,6 @@ export function ColorDistanceSensorCard({
       <CardContent>
         <div className="grid gap-3 sm:grid-cols-[8.5rem_1fr]">
           <div className="instrument-screen relative flex flex-col items-center justify-center gap-1.5 overflow-hidden rounded-md p-2.5">
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 transition-opacity duration-200"
-              style={{
-                opacity: disabled ? 0.04 : 0.16,
-                background: `radial-gradient(circle at 35% 78%, ${liveRgb} 0%, transparent 60%)`,
-              }}
-            />
-
             <ColorDistanceSensorSchematic
               liveRgb={liveRgb}
               hasColor={hasColor}
@@ -111,7 +100,13 @@ export function ColorDistanceSensorCard({
           </div>
 
           <div className="flex flex-col justify-between gap-3">
-            <div className="instrument-screen grid grid-cols-3 gap-2 rounded-md p-3 font-mono tabular-nums">
+            <SensorColorReadout
+              port={sensor.port}
+              h={sensor.h}
+              s={sensor.s}
+              v={sensor.v}
+            />
+            <div className="instrument-screen grid grid-cols-2 gap-2 rounded-md p-3 font-mono tabular-nums">
               <div className="flex flex-col">
                 <Text variant="caption">
                   {m.sensor_color_distance_metric_dist()}
@@ -126,12 +121,6 @@ export function ColorDistanceSensorCard({
               <div className="flex flex-col">
                 <Text variant="caption">{m.sensor_color_metric_reflect()}</Text>
                 <Text variant="metric">{sensor.reflection}%</Text>
-              </div>
-              <div className="flex flex-col">
-                <Text variant="caption">{m.sensor_color_metric_hue()}</Text>
-                <Text variant="metric" tone="primary">
-                  {sensor.h}°
-                </Text>
               </div>
             </div>
 

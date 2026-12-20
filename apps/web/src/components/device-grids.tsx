@@ -16,6 +16,7 @@ import { MotorCard } from "./motor-card"
 import { UltrasonicSensorCard } from "./ultrasonic-sensor-card"
 
 export interface CollectedDevices {
+  readonly hubIds: readonly string[]
   readonly motors: Array<{
     entry: HubEntry
     port: (typeof PORT_NAMES)[number]
@@ -141,6 +142,7 @@ export function collectHubDevices(
     colorDistanceSensors.length
 
   return {
+    hubIds: filtered.map((entry) => entry.id),
     motors,
     forceSensors,
     colorSensors,
@@ -180,9 +182,126 @@ export function findDeviceCategoryByAnchorId(
   return null
 }
 
-interface SensorsSectionProps {
+interface DeviceGridProps {
   devices: CollectedDevices
   histories: Readonly<Record<string, TelemetryHistory>>
+  category?: "all" | "motors" | "sensors"
+}
+
+export function DeviceGrid({
+  devices,
+  histories,
+  category = "all",
+}: DeviceGridProps) {
+  const sensors = [
+    ...devices.forceSensors.map((device) => ({
+      ...device,
+      type: "force" as const,
+    })),
+    ...devices.colorSensors.map((device) => ({
+      ...device,
+      type: "color" as const,
+    })),
+    ...devices.ultrasonicSensors.map((device) => ({
+      ...device,
+      type: "ultrasonic" as const,
+    })),
+    ...devices.colorDistanceSensors.map((device) => ({
+      ...device,
+      type: "colorDistance" as const,
+    })),
+  ]
+  const ordered = [
+    ...(category === "motors" ? [] : sensors),
+    ...(category === "sensors"
+      ? []
+      : devices.motors.map((device) => ({
+          ...device,
+          type: "motor" as const,
+        }))),
+  ].sort(
+    (a, b) =>
+      devices.hubIds.indexOf(a.entry.id) - devices.hubIds.indexOf(b.entry.id) ||
+      PORT_NAMES.indexOf(a.port) - PORT_NAMES.indexOf(b.port)
+  )
+
+  return (
+    <div
+      className={
+        ordered.length === 1
+          ? "grid items-start gap-4"
+          : "grid items-start gap-4 supports-[display:grid-lanes]:[display:grid-lanes] lg:grid-cols-2 2xl:grid-cols-3"
+      }
+    >
+      {ordered.map((device) => {
+        const { entry, port, disabled, hubBadge } = device
+        const history = histories[entry.id] ?? EMPTY_TELEMETRY_HISTORY
+        const common = {
+          id: getDeviceAnchorId(entry.id, port),
+          disabled,
+          hubBadge,
+        }
+        switch (device.type) {
+          case "force":
+            return (
+              <ForceSensorCard
+                key={`${entry.id}-${port}`}
+                {...common}
+                hubId={entry.id}
+                sensor={device.sensor}
+                samples={history.forceSensors[port] ?? []}
+                isSimulated={entry.isSimulated}
+                wide={ordered.length === 1}
+                onResetPeak={() => entry.hub.resetForcePeak(port)}
+              />
+            )
+          case "color":
+            return (
+              <ColorSensorCard
+                key={`${entry.id}-${port}`}
+                {...common}
+                sensor={device.sensor}
+                samples={history.colorSensors[port] ?? []}
+              />
+            )
+          case "ultrasonic":
+            return (
+              <UltrasonicSensorCard
+                key={`${entry.id}-${port}`}
+                {...common}
+                hubId={entry.id}
+                sensor={device.sensor}
+                samples={history.ultrasonicSensors[port] ?? []}
+                isSimulated={entry.isSimulated}
+                onResetMin={() => entry.hub.resetUltrasonicMin(port)}
+              />
+            )
+          case "colorDistance":
+            return (
+              <ColorDistanceSensorCard
+                key={`${entry.id}-${port}`}
+                {...common}
+                sensor={device.sensor}
+                samples={history.colorDistanceSensors[port] ?? []}
+              />
+            )
+          case "motor":
+            return (
+              <MotorCard
+                key={`${entry.id}-${port}`}
+                {...common}
+                motor={device.motor}
+                state={device.state}
+                samples={history.motors[port] ?? []}
+              />
+            )
+        }
+      })}
+    </div>
+  )
+}
+
+interface DeviceSectionProps extends DeviceGridProps {
   showHeading?: boolean
 }
 
@@ -190,7 +309,7 @@ export function SensorsSection({
   devices,
   histories,
   showHeading = true,
-}: SensorsSectionProps) {
+}: DeviceSectionProps) {
   if (devices.totalSensors === 0) {
     return null
   }
@@ -202,96 +321,16 @@ export function SensorsSection({
           {m.devices_section_sensors({ count: devices.totalSensors })}
         </Text>
       )}
-      <div
-        className={
-          devices.totalSensors > 1
-            ? "grid gap-4 lg:grid-cols-2 2xl:grid-cols-3"
-            : "grid gap-4"
-        }
-      >
-        {devices.forceSensors.map(
-          ({ entry, port, sensor, disabled, hubBadge }) => {
-            const history = histories[entry.id] ?? EMPTY_TELEMETRY_HISTORY
-            return (
-              <ForceSensorCard
-                key={`${entry.id}-force-${port}`}
-                id={getDeviceAnchorId(entry.id, port)}
-                hubId={entry.id}
-                sensor={sensor}
-                samples={history.forceSensors[port] ?? []}
-                isSimulated={entry.isSimulated}
-                disabled={disabled}
-                wide={devices.totalSensors === 1}
-                hubBadge={hubBadge}
-                onResetPeak={() => entry.hub.resetForcePeak(port)}
-              />
-            )
-          }
-        )}
-        {devices.colorSensors.map(
-          ({ entry, port, sensor, disabled, hubBadge }) => {
-            const history = histories[entry.id] ?? EMPTY_TELEMETRY_HISTORY
-            return (
-              <ColorSensorCard
-                key={`${entry.id}-color-${port}`}
-                id={getDeviceAnchorId(entry.id, port)}
-                sensor={sensor}
-                samples={history.colorSensors[port] ?? []}
-                disabled={disabled}
-                hubBadge={hubBadge}
-              />
-            )
-          }
-        )}
-        {devices.ultrasonicSensors.map(
-          ({ entry, port, sensor, disabled, hubBadge }) => {
-            const history = histories[entry.id] ?? EMPTY_TELEMETRY_HISTORY
-            return (
-              <UltrasonicSensorCard
-                key={`${entry.id}-ultrasonic-${port}`}
-                id={getDeviceAnchorId(entry.id, port)}
-                hubId={entry.id}
-                sensor={sensor}
-                samples={history.ultrasonicSensors[port] ?? []}
-                isSimulated={entry.isSimulated}
-                disabled={disabled}
-                hubBadge={hubBadge}
-                onResetMin={() => entry.hub.resetUltrasonicMin(port)}
-              />
-            )
-          }
-        )}
-        {devices.colorDistanceSensors.map(
-          ({ entry, port, sensor, disabled, hubBadge }) => {
-            const history = histories[entry.id] ?? EMPTY_TELEMETRY_HISTORY
-            return (
-              <ColorDistanceSensorCard
-                key={`${entry.id}-color-dist-${port}`}
-                id={getDeviceAnchorId(entry.id, port)}
-                sensor={sensor}
-                samples={history.colorDistanceSensors[port] ?? []}
-                disabled={disabled}
-                hubBadge={hubBadge}
-              />
-            )
-          }
-        )}
-      </div>
+      <DeviceGrid devices={devices} histories={histories} category="sensors" />
     </section>
   )
-}
-
-interface MotorsSectionProps {
-  devices: CollectedDevices
-  histories: Readonly<Record<string, TelemetryHistory>>
-  showHeading?: boolean
 }
 
 export function MotorsSection({
   devices,
   histories,
   showHeading = true,
-}: MotorsSectionProps) {
+}: DeviceSectionProps) {
   if (devices.motors.length === 0) {
     return null
   }
@@ -303,24 +342,7 @@ export function MotorsSection({
           {m.devices_section_motors({ count: devices.motors.length })}
         </Text>
       )}
-      <div className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">
-        {devices.motors.map(
-          ({ entry, port, motor, state, disabled, hubBadge }) => {
-            const history = histories[entry.id] ?? EMPTY_TELEMETRY_HISTORY
-            return (
-              <MotorCard
-                key={`${entry.id}-motor-${port}`}
-                id={getDeviceAnchorId(entry.id, port)}
-                motor={motor}
-                state={state}
-                samples={history.motors[port] ?? []}
-                disabled={disabled}
-                hubBadge={hubBadge}
-              />
-            )
-          }
-        )}
-      </div>
+      <DeviceGrid devices={devices} histories={histories} category="motors" />
     </section>
   )
 }

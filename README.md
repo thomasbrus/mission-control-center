@@ -8,7 +8,7 @@ Control your Pybricks hub, motors, and sensors over Bluetooth, built with TanSta
 - **Motor control** — Run motors with rotation sensors directly from the browser.
 - **Gamepad driving** — Map controller sticks, triggers, and buttons to your motors.
 - **Multiple hubs** — Connect several hubs at once and control them side by side.
-- **Interactive demo** — Try everything without a hub.
+- **Interactive demo** — Try motors and sensors on all six ports without a hub.
 
 ## Requirements
 

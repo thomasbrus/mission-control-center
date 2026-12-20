@@ -19,6 +19,13 @@ import {
   ProgressLabel,
   ProgressValue,
 } from "@workspace/ui/components/progress"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableRow,
+} from "@workspace/ui/components/table"
 import { Text } from "@workspace/ui/components/text"
 import { cn } from "@workspace/ui/lib/utils"
 import {
@@ -35,8 +42,9 @@ import {
 } from "lucide-react"
 import { useEffect, useState } from "react"
 import {
-  getTestedDevices,
   getTestedHubs,
+  getTestedMotors,
+  getTestedSensors,
   TESTED_FIRMWARE,
 } from "../lib/tested-hardware"
 import { m } from "../paraglide/messages"
@@ -291,7 +299,8 @@ export function HubOnboarding({
   const physicalChecklist = getPhysicalChecklist()
   const demoHighlights = getDemoHighlights()
   const testedHubs = getTestedHubs()
-  const testedDevices = getTestedDevices()
+  const testedMotors = getTestedMotors()
+  const testedSensors = getTestedSensors()
 
   return (
     <section
@@ -438,7 +447,7 @@ export function HubOnboarding({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <CardTitle className="flex items-center gap-2">
               <CpuIcon className="size-4 text-primary" />
-              {m.onboarding_tested_hardware_title()}
+              {m.onboarding_supported_hardware_title()}
             </CardTitle>
             <Button
               variant="link"
@@ -457,53 +466,79 @@ export function HubOnboarding({
             </Button>
           </div>
           <CardDescription>
-            {m.onboarding_tested_hardware_description()}
+            {m.onboarding_supported_hardware_description()}
           </CardDescription>
         </CardHeader>
 
         <CardContent>
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div className="flex flex-col gap-2">
-              <Text variant="label">{m.onboarding_tested_hubs_label()}</Text>
-              <div className="flex flex-wrap gap-1.5">
-                {testedHubs.map((hub) => (
-                  <Badge
-                    key={hub.name}
-                    variant="outline"
-                    className="text-xs font-normal"
-                  >
-                    {hub.name}
+          <Table aria-label={m.onboarding_supported_hardware_title()}>
+            <TableBody>
+              <TableRow>
+                <TableHead scope="row" className="w-px">
+                  {m.onboarding_tested_hubs_label()}
+                </TableHead>
+                <TableCell className="whitespace-normal">
+                  <div className="flex flex-wrap gap-1.5">
+                    {testedHubs.map((hub) => (
+                      <Badge
+                        key={hub.name}
+                        variant="outline"
+                        className="text-xs font-normal"
+                      >
+                        {hub.name}
+                      </Badge>
+                    ))}
+                  </div>
+                </TableCell>
+              </TableRow>
+              <TableRow>
+                <TableHead scope="row" className="w-px">
+                  {m.onboarding_tested_motors_label()}
+                </TableHead>
+                <TableCell className="whitespace-normal">
+                  <div className="flex flex-wrap gap-1.5">
+                    {testedMotors.map((motor) => (
+                      <Badge
+                        key={motor.name}
+                        variant="outline"
+                        className="text-xs font-normal"
+                      >
+                        {motor.name}
+                      </Badge>
+                    ))}
+                  </div>
+                </TableCell>
+              </TableRow>
+              <TableRow>
+                <TableHead scope="row" className="w-px">
+                  {m.onboarding_tested_sensors_label()}
+                </TableHead>
+                <TableCell className="whitespace-normal">
+                  <div className="flex flex-wrap gap-1.5">
+                    {testedSensors.map((sensor) => (
+                      <Badge
+                        key={sensor.name}
+                        variant="outline"
+                        className="text-xs font-normal"
+                      >
+                        {sensor.name}
+                      </Badge>
+                    ))}
+                  </div>
+                </TableCell>
+              </TableRow>
+              <TableRow>
+                <TableHead scope="row" className="w-px">
+                  {m.onboarding_tested_firmware_label()}
+                </TableHead>
+                <TableCell>
+                  <Badge variant="secondary" className="text-xs font-normal">
+                    {TESTED_FIRMWARE}
                   </Badge>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-2">
-              <Text variant="label">{m.onboarding_tested_devices_label()}</Text>
-              <div className="flex flex-wrap gap-1.5">
-                {testedDevices.map((device) => (
-                  <Badge
-                    key={device.name}
-                    variant="outline"
-                    className="text-xs font-normal"
-                  >
-                    {device.name}
-                  </Badge>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-2">
-              <Text variant="label">
-                {m.onboarding_tested_firmware_label()}
-              </Text>
-              <div className="flex flex-wrap gap-1.5">
-                <Badge variant="secondary" className="text-xs font-normal">
-                  {TESTED_FIRMWARE}
-                </Badge>
-              </div>
-            </div>
-          </div>
+                </TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
         </CardContent>
       </Card>
     </section>

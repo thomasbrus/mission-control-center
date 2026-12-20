@@ -30,6 +30,7 @@ import {
 import {
   MotorsSection,
   SensorsSection,
+  DeviceGrid,
   collectHubDevices,
   findDeviceCategoryByAnchorId,
 } from "../components/device-grids"
@@ -350,10 +351,13 @@ export function MotorsSensorsPage() {
         </SegmentedControl>
       </div>
 
-      {(deviceFilter === "all" || deviceFilter === "sensors") && (
+      {deviceFilter === "all" && allDeviceCount > 0 && (
+        <DeviceGrid devices={allDevices} histories={histories} />
+      )}
+      {deviceFilter === "sensors" && (
         <SensorsSection devices={allDevices} histories={histories} />
       )}
-      {(deviceFilter === "all" || deviceFilter === "motors") && (
+      {deviceFilter === "motors" && (
         <MotorsSection devices={allDevices} histories={histories} />
       )}
       {allDeviceCount === 0 && (

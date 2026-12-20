@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest"
+import { waitFor } from "@testing-library/react"
 
 import {
   connectSimulatedHub,
@@ -29,6 +30,34 @@ describe("multi-hub registry", () => {
     expect(hubs[0]!.color).not.toBe(hubs[1]!.color)
     expect(hubs[0]!.displayName).toBe("Demo Technic Hub")
     expect(hubs[1]!.displayName).toBe("Demo Crane Hub")
+  })
+
+  it("fills all six ports in every demo preset with live sensor telemetry", async () => {
+    await connectSimulatedHub(false)
+    await connectSimulatedHub(false)
+    await connectSimulatedHub(false)
+
+    await waitFor(() => {
+      for (const { snapshot } of getHubRegistrySnapshot().hubs) {
+        expect(Object.keys(snapshot.ports)).toEqual([
+          "A",
+          "B",
+          "C",
+          "D",
+          "E",
+          "F",
+        ])
+        expect(
+          Object.values(snapshot.ultrasonicSensors)[0]!.distanceMm
+        ).toBeGreaterThan(330)
+        expect(
+          Object.values(snapshot.colorDistanceSensors)[0]!.v
+        ).toBeGreaterThan(0)
+      }
+      const [first, second] = getHubRegistrySnapshot().hubs
+      expect(first!.snapshot.colorSensors.D!.v).toBeGreaterThan(0)
+      expect(second!.snapshot.colorSensors.F!.v).toBeGreaterThan(0)
+    })
   })
 
   it("supports renaming and clearing alias back to hardware name", async () => {
