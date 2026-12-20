@@ -10,6 +10,13 @@ export default defineConfig({
           include: ["packages/client/test/**/*.test.ts"],
         },
       },
+      {
+        test: {
+          name: "ui",
+          environment: "jsdom",
+          include: ["packages/ui/test/**/*.test.{ts,tsx}"],
+        },
+      },
       "./apps/web/vitest.config.ts",
     ],
   },
