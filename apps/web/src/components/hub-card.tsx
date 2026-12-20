@@ -40,6 +40,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@workspace/ui/components/tooltip"
+import { Text } from "@workspace/ui/components/text"
 import { cn } from "@workspace/ui/lib/utils"
 import {
   AlertCircleIcon,
@@ -336,9 +337,9 @@ export function HubCard({
           }}
         >
           <div className="flex flex-col gap-2">
-            <label htmlFor={nameInputId} className="text-sm font-medium">
+            <Text as="label" variant="label" htmlFor={nameInputId}>
               {m.hub_display_name_label()}
-            </label>
+            </Text>
             <Input
               id={nameInputId}
               value={draftName}
@@ -419,9 +420,7 @@ export function HubCard({
           }
         >
           <div className="flex flex-col gap-2">
-            <span className="text-xs font-medium tracking-wider text-foreground uppercase">
-              {m.hub_section_telemetry()}
-            </span>
+            <Text variant="eyebrow">{m.hub_section_telemetry()}</Text>
             <div className="grid gap-3 sm:grid-cols-2">
               <BatteryPackGauge
                 battery={snapshot.battery}
@@ -432,9 +431,7 @@ export function HubCard({
           </div>
 
           <div className="flex flex-col gap-2">
-            <span className="text-xs font-medium tracking-wider text-foreground uppercase">
-              {m.hub_section_status_light()}
-            </span>
+            <Text variant="eyebrow">{m.hub_section_status_light()}</Text>
             <StatusLight
               hub={hub}
               light={snapshot.light}

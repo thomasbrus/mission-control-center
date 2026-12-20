@@ -1,4 +1,5 @@
 import type { HubImuSnapshot } from "@workspace/client"
+import { Text } from "@workspace/ui/components/text"
 
 import { m } from "../paraglide/messages"
 
@@ -12,12 +13,7 @@ export function ImuHorizon({ imu }: ImuHorizonProps) {
   return (
     <div className="instrument-screen flex flex-col justify-between gap-2 rounded-md p-3">
       <div className="flex items-baseline justify-between gap-2">
-        <span className="text-xs font-medium tracking-wider text-foreground uppercase">
-          {m.imu_label()}
-        </span>
-        <span className="text-xs text-foreground uppercase">
-          {m.imu_orientation()}
-        </span>
+        <Text variant="eyebrow">{m.imu_label()}</Text>
       </div>
 
       <div className="flex items-center gap-3">
@@ -98,28 +94,22 @@ export function ImuHorizon({ imu }: ImuHorizonProps) {
 
         <div className="grid flex-1 grid-cols-3 gap-1.5 font-mono tabular-nums">
           <div className="flex flex-col">
-            <span className="text-xs text-foreground uppercase">
-              {m.imu_pitch()}
-            </span>
-            <span className="text-sm font-semibold text-foreground">
+            <Text variant="caption">{m.imu_pitch()}</Text>
+            <Text variant="metric" className="text-sm">
               {imu.pitch}°
-            </span>
+            </Text>
           </div>
           <div className="flex flex-col">
-            <span className="text-xs text-foreground uppercase">
-              {m.imu_roll()}
-            </span>
-            <span className="text-sm font-semibold text-foreground">
+            <Text variant="caption">{m.imu_roll()}</Text>
+            <Text variant="metric" className="text-sm">
               {imu.roll}°
-            </span>
+            </Text>
           </div>
           <div className="flex flex-col">
-            <span className="text-xs text-foreground uppercase">
-              {m.imu_heading()}
-            </span>
-            <span className="text-sm font-semibold text-primary">
+            <Text variant="caption">{m.imu_heading()}</Text>
+            <Text variant="metric" tone="primary" className="text-sm">
               {imu.heading}°
-            </span>
+            </Text>
           </div>
         </div>
       </div>

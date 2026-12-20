@@ -14,6 +14,7 @@ import {
   MeterTrack,
   MeterValue,
 } from "@workspace/ui/components/meter"
+import { Text } from "@workspace/ui/components/text"
 
 import { hsvToCss } from "../lib/color-utils"
 import type { ColorSample } from "../lib/telemetry-history"
@@ -99,36 +100,26 @@ export function ColorSensorCard({
               className="relative z-10 size-24"
             />
 
-            <span className="relative z-10 font-mono text-xs text-foreground tabular-nums">
+            <Text variant="mono" className="relative z-10">
               H {sensor.h}° · V {sensor.v}%
-            </span>
+            </Text>
           </div>
 
           <div className="flex flex-col justify-between gap-3">
             <div className="instrument-screen grid grid-cols-3 gap-2 rounded-md p-3 font-mono tabular-nums">
               <div className="flex flex-col">
-                <span className="text-[10px] text-muted-foreground uppercase">
-                  {m.sensor_color_metric_hue()}
-                </span>
-                <span className="text-base font-semibold text-foreground">
-                  {sensor.h}°
-                </span>
+                <Text variant="caption">{m.sensor_color_metric_hue()}</Text>
+                <Text variant="metric">{sensor.h}°</Text>
               </div>
               <div className="flex flex-col">
-                <span className="text-[10px] text-muted-foreground uppercase">
-                  {m.sensor_color_metric_sat()}
-                </span>
-                <span className="text-base font-semibold text-foreground">
-                  {sensor.s}%
-                </span>
+                <Text variant="caption">{m.sensor_color_metric_sat()}</Text>
+                <Text variant="metric">{sensor.s}%</Text>
               </div>
               <div className="flex flex-col">
-                <span className="text-[10px] text-muted-foreground uppercase">
-                  {m.sensor_color_metric_reflect()}
-                </span>
-                <span className="text-base font-semibold text-primary">
+                <Text variant="caption">{m.sensor_color_metric_reflect()}</Text>
+                <Text variant="metric" tone="primary">
                   {sensor.reflection}%
-                </span>
+                </Text>
               </div>
             </div>
 

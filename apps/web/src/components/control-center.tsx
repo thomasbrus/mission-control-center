@@ -10,6 +10,7 @@ import {
   SegmentedControlIndicator,
   SegmentedControlItem,
 } from "@workspace/ui/components/segmented-control"
+import { Text } from "@workspace/ui/components/text"
 import {
   AlertCircleIcon,
   CpuIcon,
@@ -139,9 +140,12 @@ export function ControlCenterPage() {
               aria-label={m.nav_sections_aria()}
               className="flex gap-1 overflow-x-auto px-3 pb-3 lg:flex-col lg:overflow-x-visible"
             >
-              <span className="hidden px-2 pt-2 pb-1 text-xs font-medium tracking-wider text-foreground uppercase lg:block">
+              <Text
+                variant="eyebrow"
+                className="hidden px-2 pt-2 pb-1 lg:block"
+              >
                 {m.nav_views_heading()}
-              </span>
+              </Text>
               <Link
                 to="/hubs"
                 activeOptions={{ exact: true }}
@@ -220,11 +224,11 @@ export function ControlCenterPage() {
 
         <div className="flex min-w-0 flex-1 flex-col">
           <header className="flex min-h-16 flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 lg:px-6">
-            <h1 className="text-base font-semibold">
+            <Text as="h1" variant="title">
               {hubs.length > 0
                 ? m.nav_header_workspace()
                 : m.nav_header_get_started()}
-            </h1>
+            </Text>
             <WorkspaceHeaderActions
               hubs={hubs}
               connecting={connecting}
@@ -321,9 +325,7 @@ export function MotorsSensorsPage() {
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <h2 className="text-base font-semibold text-foreground">
-            {m.devices_heading_all()}
-          </h2>
+          <Text variant="title">{m.devices_heading_all()}</Text>
         </div>
 
         <SegmentedControl

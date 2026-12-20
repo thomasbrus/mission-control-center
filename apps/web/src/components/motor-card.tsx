@@ -40,6 +40,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@workspace/ui/components/tooltip"
+import { Text } from "@workspace/ui/components/text"
 import { cn } from "@workspace/ui/lib/utils"
 import { PlayIcon, RotateCcwIcon, RotateCwIcon } from "lucide-react"
 
@@ -263,9 +264,7 @@ export function MotorCard({
 
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-medium tracking-wider text-muted-foreground uppercase">
-              {m.motor_live_telemetry()}
-            </span>
+            <Text variant="eyebrow">{m.motor_live_telemetry()}</Text>
             <SegmentedControl
               aria-label={m.motor_chart_metric_aria({ port: state.port })}
               value={chartMetric}
@@ -472,11 +471,7 @@ export function MotorCard({
           />
         </MotorCommandSection>
 
-        {rpcStatus && (
-          <span className="font-mono text-[11px] text-muted-foreground">
-            {rpcStatus}
-          </span>
-        )}
+        {rpcStatus && <Text variant="mono">{rpcStatus}</Text>}
       </CardContent>
     </Card>
   )
@@ -491,9 +486,7 @@ function MotorCommandSection({
 }) {
   return (
     <div className="flex flex-col gap-2">
-      <span className="text-[11px] font-medium tracking-wider text-muted-foreground uppercase">
-        {heading}
-      </span>
+      <Text variant="eyebrow">{heading}</Text>
       <div className="grid grid-cols-[1fr_1fr_auto] items-end gap-2">
         {children}
       </div>
@@ -553,7 +546,7 @@ function StepButton({
 
 function SliderScale({ labels }: { labels: readonly string[] }) {
   return (
-    <div className="flex items-center justify-between font-mono text-[10px] text-muted-foreground tabular-nums">
+    <Text as="div" variant="mono" className="flex items-center justify-between">
       {labels.map((label) => (
         <span
           key={label}
@@ -562,7 +555,7 @@ function SliderScale({ labels }: { labels: readonly string[] }) {
           {label}
         </span>
       ))}
-    </div>
+    </Text>
   )
 }
 
@@ -597,7 +590,9 @@ function MotorNumberInput({
 }) {
   return (
     <div className={cn("flex flex-col gap-1", className)}>
-      <span className="text-[11px] text-muted-foreground">{label}</span>
+      <Text as="span" className="text-xs">
+        {label}
+      </Text>
       <NumberInput
         value={value}
         onValueChange={onValueChange}
@@ -643,17 +638,16 @@ function MotorReadout({
 }) {
   return (
     <div className="flex min-w-0 flex-col">
-      <span className="truncate text-xs text-foreground uppercase">
+      <Text variant="caption" className="truncate">
         {label}
-      </span>
-      <span
-        className={cn(
-          "truncate text-base font-semibold",
-          highlighted ? "text-primary" : "text-foreground"
-        )}
+      </Text>
+      <Text
+        variant="metric"
+        tone={highlighted ? "primary" : "default"}
+        className="truncate"
       >
         {value}
-      </span>
+      </Text>
     </div>
   )
 }

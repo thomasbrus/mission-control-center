@@ -36,6 +36,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@workspace/ui/components/tooltip"
+import { Text } from "@workspace/ui/components/text"
 import { cn } from "@workspace/ui/lib/utils"
 import {
   ArrowLeftRightIcon,
@@ -135,7 +136,7 @@ function MotorSelector({
   return (
     <div className="flex flex-col gap-2.5">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-sm font-medium text-foreground">{label}</span>
+        <Text variant="label">{label}</Text>
         {targets.length > 0 && (
           <Badge
             variant="outline"
@@ -163,9 +164,13 @@ function MotorSelector({
                   className="size-2 shrink-0 rounded-full"
                   style={{ backgroundColor: entry.color }}
                 />
-                <span className="truncate text-xs font-semibold text-foreground">
+                <Text
+                  variant="label"
+                  weight="semibold"
+                  className="truncate text-xs"
+                >
                   {entry.displayName}
-                </span>
+                </Text>
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {ports.map((port) => {
@@ -337,10 +342,10 @@ function SliderField({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-sm font-medium text-foreground">{label}</span>
-        <span className="font-mono text-xs font-semibold text-foreground tabular-nums">
+        <Text variant="label">{label}</Text>
+        <Text variant="mono" weight="semibold">
           {formatValue(value)}
-        </span>
+        </Text>
       </div>
       <Slider
         aria-label={label}
@@ -356,9 +361,9 @@ function SliderField({
         }}
       />
       {description && (
-        <p className="text-sm text-muted-foreground tabular-nums">
+        <Text variant="muted" className="tabular-nums">
           {description}
-        </p>
+        </Text>
       )}
     </div>
   )
@@ -381,7 +386,7 @@ function AngleNumberField({
 }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <span className="text-sm font-medium text-foreground">{label}</span>
+      <Text variant="label">{label}</Text>
       <NumberInput
         value={value}
         min={min}
@@ -412,9 +417,7 @@ function StopModeControl({
 }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <span className="text-sm font-medium text-foreground">
-        {m.gamepad_drawer_when_released()}
-      </span>
+      <Text variant="label">{m.gamepad_drawer_when_released()}</Text>
       <SegmentedControl
         aria-label={m.gamepad_drawer_when_released()}
         value={value}
@@ -593,9 +596,7 @@ export function GamepadControlDrawer({
               {/* Name + Enabled */}
               <div className="flex items-end justify-between gap-3">
                 <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                  <span className="text-sm font-medium text-foreground">
-                    {m.gamepad_drawer_name_label()}
-                  </span>
+                  <Text variant="label">{m.gamepad_drawer_name_label()}</Text>
                   <Input
                     aria-label={m.gamepad_drawer_name_aria()}
                     value={activeDraft.name}
@@ -622,9 +623,9 @@ export function GamepadControlDrawer({
                 <>
                   <div className="flex flex-col gap-3">
                     <div className="flex flex-col gap-1.5">
-                      <span className="text-sm font-medium text-foreground">
+                      <Text variant="label">
                         {m.gamepad_drawer_control_with()}
-                      </span>
+                      </Text>
                       <SegmentedControl
                         aria-label={m.gamepad_drawer_control_with()}
                         value={activeDraft.inputMode}
@@ -796,9 +797,9 @@ export function GamepadControlDrawer({
                       />
 
                       <div className="flex flex-col gap-1.5">
-                        <span className="text-sm font-medium text-foreground">
+                        <Text variant="label">
                           {m.gamepad_drawer_response_feel()}
-                        </span>
+                        </Text>
                         <SegmentedControl
                           aria-label={m.gamepad_drawer_response_feel()}
                           value={activeDraft.curve}
@@ -826,9 +827,9 @@ export function GamepadControlDrawer({
                       />
 
                       <div className="flex flex-col gap-1.5">
-                        <span className="text-sm font-medium text-foreground">
+                        <Text variant="label">
                           {m.gamepad_drawer_motor_control()}
-                        </span>
+                        </Text>
                         <SegmentedControl
                           aria-label={m.gamepad_drawer_motor_control()}
                           value={activeDraft.controlMode}
@@ -849,9 +850,9 @@ export function GamepadControlDrawer({
                             {m.gamepad_drawer_motor_control_dc()}
                           </SegmentedControlItem>
                         </SegmentedControl>
-                        <p className="text-sm text-muted-foreground">
+                        <Text variant="muted">
                           {m.gamepad_drawer_motor_control_dc_hint()}
-                        </p>
+                        </Text>
                       </div>
                     </CollapsiblePanel>
                   </Collapsible>
@@ -925,9 +926,7 @@ export function GamepadControlDrawer({
                         : m.gamepad_drawer_auto_center()}
                     </Button>
                     {calibrationNote && (
-                      <p className="text-sm text-muted-foreground">
-                        {calibrationNote}
-                      </p>
+                      <Text variant="muted">{calibrationNote}</Text>
                     )}
                   </div>
 
@@ -977,9 +976,9 @@ export function GamepadControlDrawer({
                 <>
                   <div className="flex flex-col gap-3">
                     <div className="flex flex-col gap-1.5">
-                      <span className="text-sm font-medium text-foreground">
+                      <Text variant="label">
                         {m.gamepad_drawer_steering_style()}
-                      </span>
+                      </Text>
                       <SegmentedControl
                         aria-label={m.gamepad_drawer_steering_style()}
                         value={activeDraft.driveStyle}
@@ -1199,9 +1198,9 @@ export function GamepadControlDrawer({
                 <>
                   <div className="flex flex-col gap-3">
                     <div className="flex flex-col gap-1.5">
-                      <span className="text-sm font-medium text-foreground">
+                      <Text variant="label">
                         {m.gamepad_drawer_trigger_with()}
-                      </span>
+                      </Text>
                       <SegmentedControl
                         aria-label={m.gamepad_drawer_trigger_with()}
                         value={activeDraft.inputMode}
@@ -1352,9 +1351,9 @@ export function GamepadControlDrawer({
 
                   <div className="flex flex-col gap-3">
                     <div className="flex flex-col gap-1.5">
-                      <span className="text-sm font-medium text-foreground">
+                      <Text variant="label">
                         {m.gamepad_drawer_stop_positions()}
-                      </span>
+                      </Text>
                       <SegmentedControl
                         aria-label={m.gamepad_drawer_stop_positions()}
                         value={activeDraft.mode}
@@ -1427,9 +1426,9 @@ export function GamepadControlDrawer({
                 <>
                   <div className="flex flex-col gap-3">
                     <div className="flex flex-col gap-1.5">
-                      <span className="text-sm font-medium text-foreground">
+                      <Text variant="label">
                         {m.gamepad_drawer_trigger_with()}
-                      </span>
+                      </Text>
                       <SegmentedControl
                         aria-label={m.gamepad_drawer_trigger_with()}
                         value={activeDraft.inputMode}
@@ -1521,9 +1520,9 @@ export function GamepadControlDrawer({
 
                   <div className="flex flex-col gap-3">
                     <div className="flex flex-col gap-2">
-                      <span className="text-sm font-medium text-foreground">
+                      <Text variant="label">
                         {m.gamepad_drawer_step_size()}
-                      </span>
+                      </Text>
                       <div className="flex flex-wrap gap-1.5">
                         {STEP_PRESETS.map((deg) => (
                           <Button

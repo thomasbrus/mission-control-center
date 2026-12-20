@@ -13,6 +13,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@workspace/ui/components/tooltip"
+import { Text } from "@workspace/ui/components/text"
 import { cn } from "@workspace/ui/lib/utils"
 import {
   ArrowLeftRightIcon,
@@ -237,9 +238,9 @@ function MotorChips({
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       {prefix && (
-        <span className="font-mono text-xs font-semibold text-foreground">
+        <Text variant="mono" weight="semibold">
           {prefix}
-        </span>
+        </Text>
       )}
       {targets.map((target) => {
         const hub = hubsById.get(target.hubId)
@@ -272,9 +273,9 @@ function MotorChips({
               />
             )}
             {!online && (
-              <span className="font-mono text-xs font-semibold text-destructive">
+              <Text variant="mono" tone="destructive" weight="semibold">
                 {m.common_offline()}
-              </span>
+              </Text>
             )}
           </span>
         )
@@ -338,9 +339,9 @@ function BidirectionalBar({ value, label }: { value: number; label?: string }) {
   return (
     <div className="flex items-center gap-2">
       {label && (
-        <span className="w-4 shrink-0 font-mono text-xs font-bold text-foreground">
+        <Text variant="mono" weight="bold" className="w-4 shrink-0">
           {label}
-        </span>
+        </Text>
       )}
       <div className="recessed-well relative h-2.5 flex-1 overflow-hidden rounded-full">
         <div
@@ -412,11 +413,11 @@ export function GamepadControlCard({
             </span>
             <div className="min-w-0">
               {driving ? (
-                <h3 className="truncate text-sm font-semibold text-foreground">
+                <Text variant="heading" className="truncate">
                   {displayName}
-                </h3>
+                </Text>
               ) : (
-                <h3 className="truncate text-sm font-semibold text-foreground">
+                <Text variant="heading" className="truncate">
                   <button
                     type="button"
                     onClick={onConfigure}
@@ -424,11 +425,9 @@ export function GamepadControlCard({
                   >
                     {displayName}
                   </button>
-                </h3>
+                </Text>
               )}
-              <p className="text-sm text-muted-foreground">
-                {summarizeBehavior(control)}
-              </p>
+              <Text variant="muted">{summarizeBehavior(control)}</Text>
             </div>
           </div>
 

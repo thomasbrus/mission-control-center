@@ -132,7 +132,6 @@
   "battery_pack_6x_aaa": "6× AAA",
 
   "imu_label": "IMU",
-  "imu_orientation": "Orientation",
   "imu_pitch": "Pitch",
   "imu_roll": "Roll",
   "imu_heading": "Heading",

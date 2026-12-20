@@ -9,6 +9,7 @@ import {
   AlertDialogTrigger as AlertDialogTriggerPrimitive,
 } from "@ui-sdk/react/alert-dialog"
 import { cn } from "cn"
+import { textVariants } from "./text"
 
 const AlertDialog = AlertDialogRoot
 const AlertDialogTrigger = AlertDialogTriggerPrimitive
@@ -49,7 +50,11 @@ function AlertDialogTitle({
 }: React.ComponentProps<typeof AlertDialogTitlePrimitive>) {
   return (
     <AlertDialogTitlePrimitive
-      className={cn("text-base font-semibold tracking-tight", className)}
+      className={cn(
+        textVariants({ variant: "title" }),
+        "tracking-tight",
+        className
+      )}
       {...props}
     />
   )
@@ -61,7 +66,7 @@ function AlertDialogDescription({
 }: React.ComponentProps<typeof AlertDialogDescriptionPrimitive>) {
   return (
     <AlertDialogDescriptionPrimitive
-      className={cn("text-sm text-muted-foreground", className)}
+      className={cn(textVariants({ variant: "muted" }), className)}
       {...props}
     />
   )

@@ -11,6 +11,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@workspace/ui/components/tooltip"
+import { Text } from "@workspace/ui/components/text"
 import { ArrowLeftRightIcon, RadioIcon, XIcon } from "lucide-react"
 
 import {
@@ -98,7 +99,7 @@ export function GamepadInputPicker({
 
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
-      <span className="text-sm font-medium text-foreground">{label}</span>
+      <Text variant="label">{label}</Text>
       <div className="flex flex-wrap items-center gap-1.5">
         {capturing ? (
           <div className="flex flex-1 items-center justify-between gap-2 rounded-md border border-primary bg-primary/10 px-2.5 py-1.5 text-sm font-medium text-foreground">

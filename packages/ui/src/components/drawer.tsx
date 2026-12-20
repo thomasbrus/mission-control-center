@@ -9,6 +9,7 @@ import {
   DrawerTrigger,
 } from "@ui-sdk/react/drawer"
 import { cn } from "cn"
+import { textVariants } from "./text"
 
 function DrawerBackdrop({
   className,
@@ -43,7 +44,7 @@ function DrawerTitle({
 }: React.ComponentProps<typeof DrawerTitlePrimitive>) {
   return (
     <DrawerTitlePrimitive
-      className={cn("text-base font-semibold text-foreground", className)}
+      className={cn(textVariants({ variant: "title" }), className)}
       {...props}
     />
   )
@@ -55,7 +56,7 @@ function DrawerDescription({
 }: React.ComponentProps<typeof DrawerDescriptionPrimitive>) {
   return (
     <DrawerDescriptionPrimitive
-      className={cn("text-sm text-muted-foreground", className)}
+      className={cn(textVariants({ variant: "muted" }), className)}
       {...props}
     />
   )

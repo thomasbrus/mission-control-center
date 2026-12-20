@@ -19,6 +19,7 @@ import {
   ProgressLabel,
   ProgressValue,
 } from "@workspace/ui/components/progress"
+import { Text } from "@workspace/ui/components/text"
 import { cn } from "@workspace/ui/lib/utils"
 import {
   AlertCircleIcon,
@@ -277,11 +278,7 @@ export function HubOnboarding({
                     )}
                     {step.label}
                   </span>
-                  {step.detail && (
-                    <span className="font-mono text-xs text-foreground tabular-nums">
-                      {step.detail}
-                    </span>
-                  )}
+                  {step.detail && <Text variant="mono">{step.detail}</Text>}
                 </li>
               ))}
             </ol>
@@ -467,9 +464,7 @@ export function HubOnboarding({
         <CardContent>
           <div className="grid gap-4 sm:grid-cols-3">
             <div className="flex flex-col gap-2">
-              <span className="text-sm font-medium text-foreground">
-                {m.onboarding_tested_hubs_label()}
-              </span>
+              <Text variant="label">{m.onboarding_tested_hubs_label()}</Text>
               <div className="flex flex-wrap gap-1.5">
                 {testedHubs.map((hub) => (
                   <Badge
@@ -484,9 +479,7 @@ export function HubOnboarding({
             </div>
 
             <div className="flex flex-col gap-2">
-              <span className="text-sm font-medium text-foreground">
-                {m.onboarding_tested_devices_label()}
-              </span>
+              <Text variant="label">{m.onboarding_tested_devices_label()}</Text>
               <div className="flex flex-wrap gap-1.5">
                 {testedDevices.map((device) => (
                   <Badge
@@ -501,9 +494,9 @@ export function HubOnboarding({
             </div>
 
             <div className="flex flex-col gap-2">
-              <span className="text-sm font-medium text-foreground">
+              <Text variant="label">
                 {m.onboarding_tested_firmware_label()}
-              </span>
+              </Text>
               <div className="flex flex-wrap gap-1.5">
                 <Badge variant="secondary" className="text-xs font-normal">
                   {TESTED_FIRMWARE}

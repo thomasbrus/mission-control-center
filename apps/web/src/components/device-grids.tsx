@@ -1,3 +1,4 @@
+import { Text } from "@workspace/ui/components/text"
 import { PORT_NAMES } from "@workspace/client"
 
 import { getDeviceAnchorId } from "../lib/device-anchor"
@@ -197,9 +198,9 @@ export function SensorsSection({
   return (
     <section className="flex flex-col gap-3">
       {showHeading && (
-        <h2 className="text-xs font-medium tracking-wider text-foreground uppercase">
+        <Text as="h2" variant="eyebrow">
           {m.devices_section_sensors({ count: devices.totalSensors })}
-        </h2>
+        </Text>
       )}
       <div
         className={
@@ -298,9 +299,9 @@ export function MotorsSection({
   return (
     <section className="flex flex-col gap-3">
       {showHeading && (
-        <h2 className="text-xs font-medium tracking-wider text-foreground uppercase">
+        <Text as="h2" variant="eyebrow">
           {m.devices_section_motors({ count: devices.motors.length })}
-        </h2>
+        </Text>
       )}
       <div className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">
         {devices.motors.map(

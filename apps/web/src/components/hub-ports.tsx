@@ -1,3 +1,4 @@
+import { Text } from "@workspace/ui/components/text"
 import { Link, useRouter } from "@tanstack/react-router"
 import { DEVICE_TYPE, PORT_NAMES, type HubSnapshot } from "@workspace/client"
 import { cn } from "@workspace/ui/lib/utils"
@@ -27,9 +28,7 @@ export function HubPorts({ hubId, snapshot }: HubPortsProps) {
 
   return (
     <div className="@container flex flex-col gap-2">
-      <span className="text-xs font-medium tracking-wider text-foreground uppercase">
-        {m.hub_section_ports()}
-      </span>
+      <Text variant="eyebrow">{m.hub_section_ports()}</Text>
       <div
         className={cn(
           "grid grid-cols-1 gap-2 @[36rem]:grid-cols-2",
@@ -154,26 +153,23 @@ export function HubPorts({ hubId, snapshot }: HubPortsProps) {
                 />
               </div>
               <div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5">
-                <span
-                  className={cn(
-                    "truncate text-sm leading-tight",
-                    hasDeviceCard
-                      ? "font-medium text-foreground"
-                      : "font-normal text-muted-foreground"
-                  )}
+                <Text
+                  as="span"
+                  variant={hasDeviceCard ? "label" : "muted"}
+                  className="truncate leading-tight"
                 >
                   {connected ? label : m.port_empty()}
-                </span>
-                <span
+                </Text>
+                <Text
+                  variant="mono"
+                  tone={hasDeviceCard ? "default" : "muted"}
                   className={cn(
-                    "truncate font-mono leading-tight tabular-nums",
-                    hasDeviceCard
-                      ? "text-xs text-foreground"
-                      : "text-sm text-muted-foreground"
+                    "truncate leading-tight",
+                    !hasDeviceCard && "text-sm"
                   )}
                 >
                   {readout}
-                </span>
+                </Text>
               </div>
               {hasDeviceCard && (
                 <ChevronRightIcon

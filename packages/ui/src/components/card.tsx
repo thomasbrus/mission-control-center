@@ -1,5 +1,6 @@
 import type * as React from "react"
 import { cn } from "cn"
+import { textVariants } from "./text"
 
 function Card({ className, ...props }: React.ComponentProps<"div">) {
   return (
@@ -29,7 +30,8 @@ function CardTitle({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="card-title"
       className={cn(
-        "text-base leading-none font-semibold tracking-tight",
+        textVariants({ variant: "title" }),
+        "leading-none tracking-tight",
         className
       )}
       {...props}
@@ -41,7 +43,7 @@ function CardDescription({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="card-description"
-      className={cn("text-sm text-muted-foreground", className)}
+      className={cn(textVariants({ variant: "muted" }), className)}
       {...props}
     />
   )

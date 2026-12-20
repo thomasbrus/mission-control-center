@@ -14,6 +14,7 @@ import {
   MeterTrack,
   MeterValue,
 } from "@workspace/ui/components/meter"
+import { Text } from "@workspace/ui/components/text"
 
 import { hsvToCss } from "../lib/color-utils"
 import type { ColorDistanceSample } from "../lib/telemetry-history"
@@ -102,38 +103,35 @@ export function ColorDistanceSensorCard({
               className="relative z-10 h-28 w-26"
             />
 
-            <span className="relative z-10 font-mono text-xs text-foreground tabular-nums">
+            <Text variant="mono" className="relative z-10">
               {m.sensor_color_distance_readout({
                 distance: sensor.distancePct,
               })}
-            </span>
+            </Text>
           </div>
 
           <div className="flex flex-col justify-between gap-3">
             <div className="instrument-screen grid grid-cols-3 gap-2 rounded-md p-3 font-mono tabular-nums">
               <div className="flex flex-col">
-                <span className="text-[10px] text-muted-foreground uppercase">
+                <Text variant="caption">
                   {m.sensor_color_distance_metric_dist()}
-                </span>
-                <span className="text-base font-semibold text-emerald-600 dark:text-emerald-400">
+                </Text>
+                <Text
+                  variant="metric"
+                  className="text-emerald-600 dark:text-emerald-400"
+                >
                   {sensor.distancePct}%
-                </span>
+                </Text>
               </div>
               <div className="flex flex-col">
-                <span className="text-[10px] text-muted-foreground uppercase">
-                  {m.sensor_color_metric_reflect()}
-                </span>
-                <span className="text-base font-semibold text-foreground">
-                  {sensor.reflection}%
-                </span>
+                <Text variant="caption">{m.sensor_color_metric_reflect()}</Text>
+                <Text variant="metric">{sensor.reflection}%</Text>
               </div>
               <div className="flex flex-col">
-                <span className="text-[10px] text-muted-foreground uppercase">
-                  {m.sensor_color_metric_hue()}
-                </span>
-                <span className="text-base font-semibold text-primary">
+                <Text variant="caption">{m.sensor_color_metric_hue()}</Text>
+                <Text variant="metric" tone="primary">
                   {sensor.h}°
-                </span>
+                </Text>
               </div>
             </div>
 

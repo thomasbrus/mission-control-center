@@ -15,6 +15,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@workspace/ui/components/tooltip"
+import { Text } from "@workspace/ui/components/text"
 import { PowerIcon } from "lucide-react"
 
 import { m } from "../paraglide/messages"
@@ -206,9 +207,9 @@ export function StatusLight({
               />
             ))}
           </ColorPickerSwatches>
-          <span className="font-mono text-xs text-foreground tabular-nums">
+          <Text variant="mono">
             H {parsed.h}° · S {parsed.s}% · V {parsed.v}%
-          </span>
+          </Text>
         </div>
       </ColorPicker>
     </div>

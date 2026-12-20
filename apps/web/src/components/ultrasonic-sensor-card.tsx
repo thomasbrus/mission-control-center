@@ -17,6 +17,7 @@ import {
   MeterValue,
 } from "@workspace/ui/components/meter"
 import { Slider } from "@workspace/ui/components/slider"
+import { Text } from "@workspace/ui/components/text"
 import { RotateCcwIcon } from "lucide-react"
 
 import { setSimulatedUltrasonicMm } from "../lib/hub-registry"
@@ -110,42 +111,45 @@ export function UltrasonicSensorCard({
               className="h-28 w-26"
             />
 
-            <span className="font-mono text-xs text-foreground tabular-nums">
+            <Text variant="mono">
               {outOfRange
                 ? "≥ 200 cm"
                 : `${(sensor.distanceMm / 10).toFixed(1)} cm`}
-            </span>
+            </Text>
           </div>
 
           <div className="flex flex-col justify-between gap-3">
             <div className="instrument-screen grid grid-cols-3 gap-2 rounded-md p-3 font-mono tabular-nums">
               <div className="flex flex-col">
-                <span className="text-[10px] text-muted-foreground uppercase">
+                <Text variant="caption">
                   {m.sensor_ultrasonic_metric_distance()}
-                </span>
-                <span className="text-base font-semibold text-cyan-600 dark:text-cyan-400">
+                </Text>
+                <Text
+                  variant="metric"
+                  className="text-cyan-600 dark:text-cyan-400"
+                >
                   {outOfRange ? "—" : `${sensor.distanceMm} mm`}
-                </span>
+                </Text>
               </div>
               <div className="flex flex-col">
-                <span className="text-[10px] text-muted-foreground uppercase">
+                <Text variant="caption">
                   {m.sensor_ultrasonic_metric_meters()}
-                </span>
-                <span className="text-base font-semibold text-foreground">
+                </Text>
+                <Text variant="metric">
                   {outOfRange
                     ? "—"
                     : `${(sensor.distanceMm / 1000).toFixed(2)} m`}
-                </span>
+                </Text>
               </div>
               <div className="flex flex-col">
-                <span className="text-[10px] text-muted-foreground uppercase">
+                <Text variant="caption">
                   {m.sensor_ultrasonic_metric_closest()}
-                </span>
-                <span className="text-base font-semibold text-primary">
+                </Text>
+                <Text variant="metric" tone="primary">
                   {sensor.minDistanceMm >= 2000
                     ? "—"
                     : `${sensor.minDistanceMm} mm`}
-                </span>
+                </Text>
               </div>
             </div>
 
@@ -199,15 +203,15 @@ export function UltrasonicSensorCard({
 
             {isSimulated && (
               <div className="flex flex-col gap-1">
-                <div className="flex items-center justify-between text-xs text-muted-foreground">
-                  <span className="font-medium text-foreground">
+                <div className="flex items-center justify-between">
+                  <Text variant="label" className="text-xs">
                     {m.sensor_ultrasonic_test_label()}
-                  </span>
-                  <span className="font-mono tabular-nums">
+                  </Text>
+                  <Text variant="mono">
                     {simMm === null
                       ? m.sensor_ultrasonic_auto_wave()
                       : `${simMm} mm`}
-                  </span>
+                  </Text>
                 </div>
                 <Slider
                   variant="fader"

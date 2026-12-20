@@ -4,6 +4,7 @@ import {
   type HubTypeCode,
 } from "@workspace/client"
 import { Meter, MeterLabel, MeterValue } from "@workspace/ui/components/meter"
+import { Text, textVariants } from "@workspace/ui/components/text"
 import { cn } from "@workspace/ui/lib/utils"
 
 import { m } from "../paraglide/messages"
@@ -57,7 +58,7 @@ export function BatteryPackGauge({
         }
       >
         <div className="flex items-baseline justify-between gap-2">
-          <MeterLabel className="text-xs font-medium tracking-wider text-foreground uppercase">
+          <MeterLabel className={textVariants({ variant: "eyebrow" })}>
             {m.battery_label()}
           </MeterLabel>
           <MeterValue
@@ -75,10 +76,14 @@ export function BatteryPackGauge({
         </div>
       </Meter>
 
-      <div className="flex items-center justify-between font-mono text-xs text-foreground tabular-nums">
+      <Text
+        as="div"
+        variant="mono"
+        className="flex items-center justify-between"
+      >
         <span>{(battery.voltageMv / 1000).toFixed(2)} V</span>
         {packLabel && <span>{packLabel}</span>}
-      </div>
+      </Text>
     </div>
   )
 }

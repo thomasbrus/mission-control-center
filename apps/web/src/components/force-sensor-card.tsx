@@ -17,6 +17,7 @@ import {
   MeterValue,
 } from "@workspace/ui/components/meter"
 import { Slider } from "@workspace/ui/components/slider"
+import { Text } from "@workspace/ui/components/text"
 import { cn } from "@workspace/ui/lib/utils"
 import { RotateCcwIcon } from "lucide-react"
 
@@ -139,37 +140,30 @@ export function ForceSensorCard({
             />
 
             {isSimulated && (
-              <span className="font-mono text-xs text-foreground">
-                {m.sensor_force_hold_to_press()}
-              </span>
+              <Text variant="mono">{m.sensor_force_hold_to_press()}</Text>
             )}
           </button>
 
           <div className="flex flex-col justify-between gap-3">
             <div className="instrument-screen grid grid-cols-3 gap-2 rounded-md p-3 font-mono tabular-nums">
               <div className="flex flex-col">
-                <span className="text-[10px] text-muted-foreground uppercase">
-                  {m.sensor_force_metric_force()}
-                </span>
-                <span className="text-base font-semibold text-rose-600 dark:text-rose-400">
+                <Text variant="caption">{m.sensor_force_metric_force()}</Text>
+                <Text
+                  variant="metric"
+                  className="text-rose-600 dark:text-rose-400"
+                >
                   {sensor.forceN.toFixed(1)} N
-                </span>
+                </Text>
               </div>
               <div className="flex flex-col">
-                <span className="text-[10px] text-muted-foreground uppercase">
-                  {m.sensor_force_metric_travel()}
-                </span>
-                <span className="text-base font-semibold text-foreground">
-                  {sensor.distanceMm.toFixed(1)} mm
-                </span>
+                <Text variant="caption">{m.sensor_force_metric_travel()}</Text>
+                <Text variant="metric">{sensor.distanceMm.toFixed(1)} mm</Text>
               </div>
               <div className="flex flex-col">
-                <span className="text-[10px] text-muted-foreground uppercase">
-                  {m.sensor_force_metric_peak()}
-                </span>
-                <span className="text-base font-semibold text-primary">
+                <Text variant="caption">{m.sensor_force_metric_peak()}</Text>
+                <Text variant="metric" tone="primary">
                   {sensor.peakForceN.toFixed(1)} N
-                </span>
+                </Text>
               </div>
             </div>
 
@@ -215,13 +209,11 @@ export function ForceSensorCard({
 
             {isSimulated && (
               <div className="flex flex-col gap-1">
-                <div className="flex items-center justify-between text-xs text-muted-foreground">
-                  <span className="font-medium text-foreground">
+                <div className="flex items-center justify-between">
+                  <Text variant="label" className="text-xs">
                     {m.sensor_force_test_label()}
-                  </span>
-                  <span className="font-mono tabular-nums">
-                    {simSlider.toFixed(1)} N
-                  </span>
+                  </Text>
+                  <Text variant="mono">{simSlider.toFixed(1)} N</Text>
                 </div>
                 <Slider
                   variant="fader"

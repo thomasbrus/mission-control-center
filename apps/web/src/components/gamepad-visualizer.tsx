@@ -1,3 +1,4 @@
+import { Text } from "@workspace/ui/components/text"
 import { useId } from "react"
 import { cn } from "@workspace/ui/lib/utils"
 import { Gamepad2Icon, RadioIcon } from "lucide-react"
@@ -725,12 +726,12 @@ export function GamepadVisualizer({
               <Gamepad2Icon className="relative size-4" />
             </div>
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-foreground">
+              <Text as="p" variant="heading">
                 {m.gamepad_visualizer_wakeup_title()}
-              </p>
-              <p className="mt-0.5 text-sm text-muted-foreground">
+              </Text>
+              <Text variant="muted" className="mt-0.5">
                 {m.gamepad_visualizer_wakeup_description()}
-              </p>
+              </Text>
             </div>
           </div>
         )}

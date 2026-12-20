@@ -32,6 +32,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@workspace/ui/components/tooltip"
+import { Text } from "@workspace/ui/components/text"
 import { cn } from "@workspace/ui/lib/utils"
 import {
   AlertTriangleIcon,
@@ -619,9 +620,7 @@ function GamepadWorkspace({
         <div className="flex min-w-0 flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <h2 className="text-base font-semibold text-foreground">
-                {m.gamepad_controls_heading()}
-              </h2>
+              <Text variant="title">{m.gamepad_controls_heading()}</Text>
               <Badge variant="outline" className="font-mono text-foreground">
                 {activeControls.length}
               </Badge>
@@ -644,14 +643,14 @@ function GamepadWorkspace({
                       <span className="flex size-7 shrink-0 items-center justify-center rounded-sm border border-border bg-secondary text-foreground">
                         <ControlTypeIcon type={type} className="size-4" />
                       </span>
-                      <span className="text-sm font-medium text-foreground">
+                      <Text variant="label">
                         {CONTROL_TYPE_META[type].label}{" "}
                         <span className="font-normal text-muted-foreground">
                           {m.gamepad_example_hint({
                             example: CONTROL_TYPE_META[type].example,
                           })}
                         </span>
-                      </span>
+                      </Text>
                     </MenuItem>
                   ))}
                 </MenuContent>
@@ -697,12 +696,12 @@ function GamepadWorkspace({
             <Card>
               <CardContent className="flex flex-col gap-3 py-2">
                 <div>
-                  <h3 className="text-sm font-semibold text-foreground">
+                  <Text variant="heading">
                     {m.gamepad_empty_controls_title()}
-                  </h3>
-                  <p className="text-sm text-muted-foreground">
+                  </Text>
+                  <Text variant="muted">
                     {m.gamepad_empty_controls_description()}
-                  </p>
+                  </Text>
                 </div>
                 <div className="grid gap-2 sm:grid-cols-2">
                   {CONTROL_TYPES.map((type) => (
@@ -716,17 +715,17 @@ function GamepadWorkspace({
                         <ControlTypeIcon type={type} className="size-4" />
                       </span>
                       <div className="min-w-0">
-                        <div className="text-sm font-semibold text-foreground">
+                        <Text as="div" variant="heading">
                           {CONTROL_TYPE_META[type].label}{" "}
                           <span className="font-normal text-muted-foreground">
                             {m.gamepad_example_hint({
                               example: CONTROL_TYPE_META[type].example,
                             })}
                           </span>
-                        </div>
-                        <p className="text-sm text-muted-foreground">
+                        </Text>
+                        <Text variant="muted">
                           {CONTROL_TYPE_META[type].description}
-                        </p>
+                        </Text>
                       </div>
                     </button>
                   ))}
@@ -761,9 +760,7 @@ function GamepadWorkspace({
         <div className="flex min-w-0 flex-col gap-3 xl:sticky xl:top-6">
           <div className="flex min-h-7 flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <h2 className="text-base font-semibold text-foreground">
-                {m.gamepad_devices_heading()}
-              </h2>
+              <Text variant="title">{m.gamepad_devices_heading()}</Text>
               <Badge variant="outline" className="font-mono text-foreground">
                 {gamepads.length}
               </Badge>
@@ -854,13 +851,13 @@ function GamepadWorkspace({
                 </div>
               )}
               {mode === "edit" && activeGamepad && (
-                <p className="text-sm text-muted-foreground">
+                <Text variant="muted">
                   {m.gamepad_edit_ready_prefix()}
                   <strong className="text-foreground">
                     {m.gamepad_drive_button()}
                   </strong>
                   {m.gamepad_edit_ready_suffix()}
-                </p>
+                </Text>
               )}
             </CardContent>
           </Card>
