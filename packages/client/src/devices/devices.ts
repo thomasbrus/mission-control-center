@@ -242,14 +242,40 @@ export class Motor {
   runTarget(
     speed: number,
     targetAngle: number,
-    then: StopModeName = "hold"
-  ): Promise<AckPacket> {
+    then?: StopModeName
+  ): Promise<AckPacket>
+  runTarget(
+    speed: number,
+    targetAngle: number,
+    then: StopModeName,
+    options: { delivery: "coalesce" }
+  ): void
+  runTarget(
+    speed: number,
+    targetAngle: number,
+    then?: StopModeName,
+    options?: { delivery?: "queued" }
+  ): Promise<AckPacket>
+  runTarget(
+    speed: number,
+    targetAngle: number,
+    then: StopModeName = "hold",
+    options?: DeliveryOptions
+  ): void | Promise<AckPacket> {
     const payload = encodeMotorRunTargetPayload(
       this.portIndex,
       speed,
       targetAngle,
       then
     )
+    if (options?.delivery === "coalesce") {
+      this.scheduler.coalesce(
+        this.resourceKey,
+        HOST_OPCODE.MOTOR_RUN_TARGET,
+        payload
+      )
+      return
+    }
     return this.scheduler.enqueue(
       this.resourceKey,
       HOST_OPCODE.MOTOR_RUN_TARGET,
