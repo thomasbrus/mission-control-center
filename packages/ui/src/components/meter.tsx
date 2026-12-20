@@ -54,7 +54,7 @@ function MeterTrack({
   return (
     <MeterTrackPrimitive
       className={cn(
-        "recessed-well relative h-2.5 w-full overflow-hidden rounded-sm",
+        "relative h-1.5 w-full overflow-hidden rounded-full bg-gradient-to-b from-foreground/[0.08] to-foreground/[0.04] shadow-[inset_0_1px_1.5px_oklch(0_0_0/7%)] dark:from-white/[0.12] dark:to-white/[0.07] dark:shadow-[inset_0_1px_2px_oklch(0_0_0/45%)]",
         className
       )}
       {...props}
@@ -69,7 +69,7 @@ function MeterIndicator({
   return (
     <MeterIndicatorPrimitive
       className={cn(
-        "h-full rounded-[2px] bg-primary transition-[width] duration-100 ease-out",
+        "h-full rounded-full bg-primary transition-[width] duration-100 ease-out",
         className
       )}
       {...props}
