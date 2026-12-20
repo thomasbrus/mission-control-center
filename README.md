@@ -1,33 +1,56 @@
-# shadcn/ui monorepo template
+# Pybricks Control Center
 
-This is a TanStack Start monorepo template with shadcn/ui.
+Control your Pybricks hub, motors, and sensors over Bluetooth, built with TanStack Start and Cloudflare Workers.
 
-## Adding components
+## Features
 
-To add components to your app, run the following command at the root of your `web` app:
+- **Live telemetry** — Watch motor angles, speeds, and sensor readings update in real time.
+- **Motor control** — Run motors with rotation sensors directly from the browser.
+- **Gamepad driving** — Map controller sticks, triggers, and buttons to your motors.
+- **Multiple hubs** — Connect several hubs at once and control them side by side.
+- **Interactive demo** — Try everything without a hub.
 
-```bash
-pnpm dlx shadcn@latest add button -c apps/web
-```
+## Requirements
 
-This will place the ui components in the `packages/ui/src/components` directory.
+- A browser with Web Bluetooth support (Chrome, Edge, or Opera)
+- A hub running Pybricks firmware (tested with Pybricks v4.1 beta on the SPIKE Prime Hub, Robot Inventor Hub, and Technic Hub)
 
-## Using components
+## Getting Started
 
-To use the components in your app, import them from the `ui` package.
+1. Install dependencies:
+   ```bash
+   bun install
+   ```
+2. Start the dev server:
+   ```bash
+   bun run dev
+   ```
+3. Open [http://pybricks-control-center.localhost:3000/](http://pybricks-control-center.localhost:3000/).
 
-```tsx
-import { Button } from "@workspace/ui/components/button";
-```
+## Project Structure
+
+- [`apps/web`](apps/web) — The web app
+- [`packages/client`](packages/client) — Bluetooth client and the program that runs on the hub ([`runtime.py`](packages/client/runtime/runtime.py))
+- [`packages/ui`](packages/ui) — Shared UI components
+
+## Scripts
+
+- `bun run dev` — Start development server
+- `bun run build` — Build for production
+- `bun run test` — Run tests with Vitest
+- `bun run lint` — Run ESLint
+- `bun run typecheck` — Type-check all packages
+- `bun run format` — Format with Prettier
+- `bun run format:check` — Check Prettier formatting
 
 ## Deploying to Cloudflare Workers
 
-The web app deploys to Cloudflare Workers via Nitro's `cloudflare_module` preset. `apps/web/wrangler.jsonc` enables `workers_dev`, so it is served from `https://pybricks-control-center.<account-subdomain>.workers.dev`.
+`apps/web/wrangler.jsonc` enables `workers_dev`, so the app is served from `https://pybricks-control-center.<account-subdomain>.workers.dev`.
 
 From `apps/web`:
 
-- `bun run cf:build` — Build for Cloudflare Workers
+- `bun run cf:build` — Build for Cloudflare Workers (`NITRO_PRESET=cloudflare_module`)
 - `bun run cf:preview` — Build and preview locally with Wrangler (`wrangler dev`)
 - `bun run cf:deploy` — Build and deploy (run `bunx wrangler login` first)
 
-Pushes to `main` deploy automatically via GitHub Actions (`.github/workflows/deploy.yml`) once tests and lint pass. The workflow needs the `CLOUDFLARE_API_TOKEN` (an API token using the "Edit Cloudflare Workers" template) and `CLOUDFLARE_ACCOUNT_ID` repository secrets.
+Pushes to `main` deploy automatically via GitHub Actions ([`.github/workflows/deploy.yml`](.github/workflows/deploy.yml)) once tests and lint pass. The workflow needs the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets. Create the token from the Worker's settings under "API token for external CI/CD", which limits it to deploying this Worker only.
