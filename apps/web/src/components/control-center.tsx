@@ -42,7 +42,6 @@ import { GamepadPanel } from "../components/gamepad-panel"
 import { HeaderActions } from "../components/header-actions"
 import { HubCard } from "../components/hub-card"
 import { HubConsolePanel } from "../components/hub-console-panel"
-import { snapshotGamepads } from "../lib/gamepad/engine"
 import { useHubRegistry } from "../lib/hub-registry"
 import { useMultiHubTelemetryHistory } from "../lib/telemetry-history"
 import { saveDarkMode } from "../lib/theme"
@@ -88,26 +87,9 @@ export function ControlCenterPage() {
   const histories = useMultiHubTelemetryHistory(hubs)
   const [darkMode, setDarkMode] = useState(true)
   const [deviceFilter, setDeviceFilter] = useState<DeviceFilter>("all")
-  const [connectedGamepadCount, setConnectedGamepadCount] = useState(0)
 
   useEffect(() => {
     setDarkMode(document.documentElement.classList.contains("dark"))
-  }, [])
-
-  useEffect(() => {
-    const syncGamepads = () => {
-      const count = snapshotGamepads().length
-      setConnectedGamepadCount((prev) => (prev === count ? prev : count))
-    }
-    syncGamepads()
-    window.addEventListener("gamepadconnected", syncGamepads)
-    window.addEventListener("gamepaddisconnected", syncGamepads)
-    const intervalId = window.setInterval(syncGamepads, 1000)
-    return () => {
-      window.removeEventListener("gamepadconnected", syncGamepads)
-      window.removeEventListener("gamepaddisconnected", syncGamepads)
-      window.clearInterval(intervalId)
-    }
   }, [])
 
   useEffect(() => {
@@ -200,11 +182,6 @@ export function ControlCenterPage() {
                   <Gamepad2Icon className="size-4" />
                   {m.nav_controls()}
                 </span>
-                {connectedGamepadCount > 0 && (
-                  <Badge variant="outline" className="font-mono">
-                    {connectedGamepadCount}
-                  </Badge>
-                )}
               </Link>
 
               <Link

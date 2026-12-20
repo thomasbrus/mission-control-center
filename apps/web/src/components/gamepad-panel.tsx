@@ -660,12 +660,7 @@ function GamepadWorkspace({
         {/* Left Column: Controls List */}
         <div className="flex min-w-0 flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Text variant="title">{m.gamepad_controls_heading()}</Text>
-              <Badge variant="outline" className="font-mono text-foreground">
-                {activeControls.length}
-              </Badge>
-            </div>
+            <Text variant="title">{m.gamepad_controls_heading()}</Text>
 
             {mode === "edit" && (
               <Menu>
@@ -840,12 +835,7 @@ function GamepadWorkspace({
         {/* Right Column: Live Controller Stage */}
         <div className="flex min-w-0 flex-col gap-3 xl:sticky xl:top-6">
           <div className="flex min-h-7 flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Text variant="title">{m.gamepad_devices_heading()}</Text>
-              <Badge variant="outline" className="font-mono text-foreground">
-                {gamepads.length}
-              </Badge>
-            </div>
+            <Text variant="title">{m.gamepad_devices_heading()}</Text>
           </div>
 
           <Card
