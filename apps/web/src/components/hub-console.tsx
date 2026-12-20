@@ -27,9 +27,9 @@ export function HubConsole({ lines, onClear, hubName }: HubConsoleProps) {
   const [open, setOpen] = useState(true)
 
   return (
-    <Card className="py-3">
+    <Card>
       <Collapsible open={open} onOpenChange={setOpen}>
-        <CardHeader className="py-0">
+        <CardHeader>
           <div className="flex items-center justify-between gap-2">
             <CollapsibleTrigger className="flex flex-1 items-center gap-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring">
               <ChevronDownIcon
@@ -62,7 +62,7 @@ export function HubConsole({ lines, onClear, hubName }: HubConsoleProps) {
         </CardHeader>
 
         <CollapsiblePanel>
-          <CardContent className="pt-3">
+          <CardContent className="pt-4">
             <pre className="instrument-screen max-h-56 min-h-24 overflow-auto rounded-md p-3 font-mono text-xs leading-relaxed text-foreground">
               {lines.length === 0
                 ? m.console_waiting_output()

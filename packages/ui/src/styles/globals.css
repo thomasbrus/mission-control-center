@@ -89,7 +89,6 @@
 
     --instrument-screen: oklch(0.955 0.002 260);
     --instrument-screen-elevated: oklch(0.985 0.001 260);
-    --instrument-screen-border: oklch(0.865 0.004 260);
     --instrument-screen-fg: oklch(0.16 0.004 260);
     --instrument-screen-muted: oklch(0.46 0.006 260);
     --well-bg: oklch(0.942 0.003 260);
@@ -130,7 +129,6 @@
 
     --instrument-screen: oklch(0.125 0.004 260);
     --instrument-screen-elevated: oklch(0.165 0.005 260);
-    --instrument-screen-border: oklch(0.265 0.006 260);
     --instrument-screen-fg: oklch(0.95 0.004 260);
     --instrument-screen-muted: oklch(0.64 0.006 260);
     --well-bg: oklch(0.135 0.004 260);
@@ -162,12 +160,10 @@
 @layer utilities {
   .recessed-well {
     background-color: var(--well-bg);
-    border: 1px solid var(--border);
   }
   .instrument-screen {
     background-color: var(--instrument-screen);
     color: var(--instrument-screen-fg);
-    border: 1px solid var(--instrument-screen-border);
   }
   .tactile-cap:active:not(:disabled) {
     transform: translateY(0.5px);

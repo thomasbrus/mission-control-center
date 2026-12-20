@@ -459,7 +459,7 @@ export function HubCard({
         <Card className="overflow-hidden">
           <Collapsible open={open} onOpenChange={setOpen}>
             <CardHeader>{headerContent}</CardHeader>
-            <CollapsiblePanel>{bodyContent}</CollapsiblePanel>
+            <CollapsiblePanel className="pt-4">{bodyContent}</CollapsiblePanel>
           </Collapsible>
         </Card>
         {renameDrawer}

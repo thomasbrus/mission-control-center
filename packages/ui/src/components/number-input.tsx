@@ -30,7 +30,7 @@ function NumberInputGroup({
   return (
     <NumberInputGroupPrimitive
       className={cn(
-        "recessed-well flex h-8 items-stretch overflow-hidden rounded-md focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25 data-disabled:opacity-50",
+        "recessed-well flex h-8 items-stretch overflow-hidden rounded-md border border-border/75 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25 data-disabled:opacity-50",
         className
       )}
       {...props}

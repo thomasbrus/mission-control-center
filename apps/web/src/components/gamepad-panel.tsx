@@ -768,8 +768,8 @@ function GamepadWorkspace({
 
           {activeControls.length === 0 ? (
             <Card>
-              <CardContent className="flex flex-col gap-3 py-2">
-                <div>
+              <CardContent>
+                <div className="flex flex-col gap-1">
                   <Text variant="heading">
                     {m.gamepad_empty_controls_title()}
                   </Text>
@@ -777,30 +777,25 @@ function GamepadWorkspace({
                     {m.gamepad_empty_controls_description()}
                   </Text>
                 </div>
-                <div className="grid gap-2 sm:grid-cols-2">
+                <div className="grid gap-2.5 sm:grid-cols-2">
                   {CONTROL_TYPES.map((type) => (
                     <button
                       key={type}
                       type="button"
                       onClick={() => handleAddControl(type)}
-                      className="tactile-cap flex items-start gap-3 rounded-md border border-border bg-secondary/40 p-3 text-left transition-colors hover:border-primary/50 hover:bg-secondary"
+                      className="tactile-cap flex items-center gap-3 rounded-md bg-secondary/60 p-3 text-left transition-colors hover:bg-secondary"
                     >
-                      <span className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-card text-foreground">
+                      <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-card text-foreground">
                         <ControlTypeIcon type={type} className="size-4" />
                       </span>
-                      <div className="min-w-0">
-                        <Text as="div" variant="heading">
-                          {CONTROL_TYPE_META[type].label}{" "}
-                          <span className="font-normal text-muted-foreground">
-                            {m.gamepad_example_hint({
-                              example: CONTROL_TYPE_META[type].example,
-                            })}
-                          </span>
-                        </Text>
-                        <Text variant="muted">
-                          {CONTROL_TYPE_META[type].description}
-                        </Text>
-                      </div>
+                      <Text as="div" variant="heading" className="min-w-0">
+                        {CONTROL_TYPE_META[type].label}{" "}
+                        <span className="font-normal text-muted-foreground">
+                          {m.gamepad_example_hint({
+                            example: CONTROL_TYPE_META[type].example,
+                          })}
+                        </span>
+                      </Text>
                     </button>
                   ))}
                 </div>
@@ -859,7 +854,7 @@ function GamepadWorkspace({
                 "bg-gradient-to-br from-primary/[0.07] via-transparent to-transparent ring-1 ring-primary/40 dark:from-primary/15"
             )}
           >
-            <CardHeader className="pb-2">
+            <CardHeader>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <CardTitle className="flex min-w-0 items-center gap-2">
                   <Gamepad2Icon className="size-4 shrink-0 text-primary" />
@@ -890,9 +885,9 @@ function GamepadWorkspace({
                   <Badge variant="outline" className="gap-1.5 text-foreground">
                     <span
                       aria-hidden="true"
-                      className="size-1.5 animate-pulse rounded-full bg-primary"
+                      className="size-1.5 rounded-full bg-muted-foreground"
                     />
-                    {m.gamepad_status_press_button()}
+                    {m.gamepad_control_inactive()}
                   </Badge>
                 )}
               </div>
@@ -921,7 +916,7 @@ function GamepadWorkspace({
               )}
             </CardHeader>
 
-            <CardContent className="flex flex-col gap-3">
+            <CardContent>
               <GamepadVisualizer
                 gamepad={activeGamepad}
                 mappedInputs={allMappedInputs}
@@ -959,13 +954,13 @@ function GamepadWorkspace({
 
           {usesKeyboard && (
             <Card>
-              <CardHeader className="pb-2">
+              <CardHeader>
                 <CardTitle className="flex items-center gap-2">
                   <KeyboardIcon className="size-4 shrink-0 text-primary" />
                   {m.controls_keyboard_summary_heading()}
                 </CardTitle>
               </CardHeader>
-              <CardContent className="flex flex-col gap-3">
+              <CardContent>
                 <div className="flex flex-col gap-2">
                   {activeControls
                     .filter(
@@ -1006,7 +1001,6 @@ function GamepadWorkspace({
                       </div>
                     ))}
                 </div>
-                <Text variant="muted">{m.controls_keyboard_active_hint()}</Text>
               </CardContent>
             </Card>
           )}

@@ -14,6 +14,7 @@
 - For tinted surface gradients (e.g. `from-primary/[0.07]`), fade into `transparent` (`via-transparent to-transparent`) over the element's `bg-*` rather than into an opaque surface stop (`via-card`, `to-card`) — in Tailwind v4's premultiplied OKLab gradients, an opaque stop overwhelms a low-opacity stop almost immediately and washes out the tint.
 - Pair subtle light-mode gradient tint opacities with a stronger `dark:from-*` stop (e.g. `from-primary/[0.07] dark:from-primary/15`) so the tint stays visible on dark surfaces.
 - Place reusable surface classes with `.dark` overrides (like `.chassis-panel`) in `@layer components`, not `@layer utilities`, so higher-specificity `.dark` selectors do not clobber Tailwind utilities (`ring-*`, `bg-card/*`, `shadow-*`).
+- Avoid borders around gray inset areas inside cards (`.instrument-screen`, `.recessed-well`), relying on background contrast and spacing instead; when a recessed control (like a segmented control) is rendered directly on the page background rather than inside a card, give it a subtle border (e.g. `border border-border/75`) to separate it from the page background.
 
 ## Typography & Contrast
 

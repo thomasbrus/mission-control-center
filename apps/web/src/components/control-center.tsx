@@ -334,6 +334,7 @@ export function MotorsSensorsPage() {
 
         <SegmentedControl
           aria-label={m.devices_filter_aria()}
+          className="border border-border/75"
           value={deviceFilter}
           onValueChange={(value) => {
             if (value) {

@@ -339,7 +339,6 @@
   "gamepad_controller_fallback": "Controller",
   "gamepad_status_driving": "Driving",
   "gamepad_stop_driving": "Stop driving",
-  "gamepad_status_press_button": "Press a button",
   "gamepad_drive_safety_note": "Motors stop automatically if you switch tabs or lose focus.",
   "gamepad_edit_ready_prefix": "Mapped controls are highlighted on the controller. Press ",
   "gamepad_edit_ready_suffix": " when ready.",
@@ -424,7 +423,6 @@
   "gamepad_visualizer_preview_aria": "Live controller preview for {name}",
   "gamepad_visualizer_waiting_aria": "Controller preview waiting for input",
   "gamepad_visualizer_wakeup_title": "Press any button on your controller",
-  "gamepad_visualizer_wakeup_description": "Controllers stay hidden until you press a button. Pair via Bluetooth or plug in via USB, then tap any button to wake it up.",
 
   "gamepad_drawer_title": "Configure control",
   "gamepad_drawer_name_label": "Name",
@@ -518,7 +516,6 @@
   "controls_keyboard_two_keys": "2 keys",
   "controls_keyboard_stepper_two_keys": "2 keys (+ / −)",
   "controls_keyboard_stepper_one_key": "1 key (cycle)",
-  "controls_keyboard_active_hint": "Use your bound keys while driving. Typing in text fields and browser shortcuts are ignored.",
   "controls_keyboard_summary_heading": "Keyboard bindings",
   "controls_keyboard_no_bindings": "No keys bound yet.",
   "controls_on_screen_badge": "On-screen",

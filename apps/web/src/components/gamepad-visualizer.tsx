@@ -717,22 +717,13 @@ export function GamepadVisualizer({
 
         {/* Prominent standby callout below the SVG so the full controller stays visible */}
         {!connected && (
-          <div className="mt-4 flex items-start gap-3 rounded-lg border border-primary/40 bg-gradient-to-r from-primary/[0.09] via-transparent to-transparent p-3.5 dark:from-primary/18">
-            <div className="relative mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
-              <span
-                aria-hidden="true"
-                className="absolute inset-0 animate-ping rounded-full bg-primary/25"
-              />
-              <Gamepad2Icon className="relative size-4" />
+          <div className="mt-4 flex items-center gap-3 rounded-lg bg-gradient-to-r from-primary/[0.09] via-transparent to-transparent p-3.5 dark:from-primary/18">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
+              <Gamepad2Icon className="size-4" />
             </div>
-            <div className="min-w-0">
-              <Text as="p" variant="heading">
-                {m.gamepad_visualizer_wakeup_title()}
-              </Text>
-              <Text variant="muted" className="mt-0.5">
-                {m.gamepad_visualizer_wakeup_description()}
-              </Text>
-            </div>
+            <Text as="p" variant="heading" className="min-w-0">
+              {m.gamepad_visualizer_wakeup_title()}
+            </Text>
           </div>
         )}
       </div>
