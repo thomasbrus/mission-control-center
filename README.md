@@ -30,4 +30,4 @@ From `apps/web`:
 - `bun run cf:preview` — Build and preview locally with Wrangler (`wrangler dev`)
 - `bun run cf:deploy` — Build and deploy (run `bunx wrangler login` first)
 
-For Git-connected Cloudflare Workers Builds, set the root directory to `apps/web`, the build command to `bun run cf:build`, and the deploy command to `npx wrangler deploy`.
+Pushes to `main` deploy automatically via GitHub Actions (`.github/workflows/deploy.yml`) once tests and lint pass. The workflow needs the `CLOUDFLARE_API_TOKEN` (an API token using the "Edit Cloudflare Workers" template) and `CLOUDFLARE_ACCOUNT_ID` repository secrets.
