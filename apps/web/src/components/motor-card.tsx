@@ -1,9 +1,8 @@
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import {
   HubCommandCancelledError,
   type Motor,
   type MotorSnapshot,
-  type StopModeName,
 } from "@workspace/client"
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
@@ -42,10 +41,14 @@ import {
   TooltipTrigger,
 } from "@workspace/ui/components/tooltip"
 import { cn } from "@workspace/ui/lib/utils"
-import { PlayIcon, RotateCcwIcon, SquareIcon } from "lucide-react"
+import { PlayIcon, RotateCcwIcon, RotateCwIcon } from "lucide-react"
 
 import { resolveMotorSpeedDegPerSec } from "../lib/gamepad/engine"
-import { formatDisplaySpeed, normalizeDisplaySpeed } from "../lib/motor-display"
+import {
+  formatDisplaySpeed,
+  normalizeDisplaySpeed,
+  toMotorPosition,
+} from "../lib/motor-display"
 import type { MotorSample } from "../lib/telemetry-history"
 import { m } from "../paraglide/messages"
 import { HubBadge, type HubBadgeInfo } from "./hub-badge"
@@ -72,7 +75,10 @@ export function MotorCard({
   const [targetSpeed, setTargetSpeed] = useState(0)
   const [stickySpeed, setStickySpeed] = useState(true)
   const [runAngleSpeed, setRunAngleSpeed] = useState<number | null>(50)
-  const [runAngleDeg, setRunAngleDeg] = useState<number | null>(90)
+  const [runAngleStep, setRunAngleStep] = useState<number | null>(90)
+  const [runTargetSpeed, setRunTargetSpeed] = useState<number | null>(50)
+  const [stallSpeed, setStallSpeed] = useState<number | null>(30)
+  const [targetAngle, setTargetAngle] = useState<number | null>(0)
   const [chartMetric, setChartMetric] = useState<MotorChartMetric>("speed")
   const [rpcStatus, setRpcStatus] = useState<string | null>(null)
 
@@ -104,23 +110,16 @@ export function MotorCard({
     }
   }
 
-  const handleStop = async (mode: StopModeName) => {
+  const runMove = async (
+    startStatus: string,
+    doneStatus: string,
+    command: () => Promise<unknown>
+  ) => {
     setTargetSpeed(0)
+    setRpcStatus(startStatus)
     try {
-      await motor.stop(mode)
-      setRpcStatus(m.motor_rpc_stopped({ mode }))
-    } catch (err) {
-      setRpcStatus(err instanceof Error ? err.message : String(err))
-    }
-  }
-
-  const handleRunAngle = async () => {
-    const speed = toDegPerSec(runAngleSpeed ?? 50)
-    const angle = runAngleDeg ?? 90
-    setRpcStatus(m.motor_rpc_running_angle({ angle, speed }))
-    try {
-      await motor.runAngle(speed, angle, "hold")
-      setRpcStatus(m.motor_rpc_completed_angle({ angle }))
+      await command()
+      setRpcStatus(doneStatus)
     } catch (err) {
       if (err instanceof HubCommandCancelledError) {
         setRpcStatus(m.motor_rpc_interrupted())
@@ -130,20 +129,40 @@ export function MotorCard({
     }
   }
 
-  const handleResetAngle = async () => {
-    try {
-      await motor.resetAngle(0)
-      setRpcStatus(m.motor_rpc_angle_reset())
-    } catch (err) {
-      setRpcStatus(err instanceof Error ? err.message : String(err))
-    }
+  const handleRunTarget = () => {
+    const angle = targetAngle ?? 0
+    const speed = toDegPerSec(runTargetSpeed ?? 50)
+    void runMove(
+      m.motor_rpc_running_target({ angle, speed }),
+      m.motor_rpc_reached_target({ angle }),
+      () => motor.runTarget(speed, angle, "hold")
+    )
+  }
+
+  const handleRunAngle = (direction: 1 | -1) => {
+    const angle = direction * (runAngleStep ?? 90)
+    const speed = toDegPerSec(runAngleSpeed ?? 50)
+    void runMove(
+      m.motor_rpc_running_angle({ angle, speed }),
+      m.motor_rpc_completed_angle({ angle }),
+      () => motor.runAngle(speed, angle, "hold")
+    )
+  }
+
+  const handleRunUntilStalled = () => {
+    const speed = toDegPerSec(stallSpeed ?? 30)
+    void runMove(
+      m.motor_rpc_running_until_stalled({ speed }),
+      m.motor_rpc_stalled(),
+      () => motor.runUntilStalled(speed, "coast")
+    )
   }
 
   return (
     <Card
       id={id}
       tabIndex={id ? -1 : undefined}
-      className="scroll-mt-6 focus:outline-none"
+      className="scroll-mt-4 focus:outline-none lg:scroll-mt-6"
     >
       <CardHeader>
         <div className="flex items-center justify-between gap-2">
@@ -199,28 +218,20 @@ export function MotorCard({
           </div>
 
           <div className="flex flex-col justify-between gap-3">
-            <div className="instrument-screen grid grid-cols-2 gap-2 rounded-md p-3 font-mono tabular-nums">
-              <div className="flex flex-col">
-                <span className="text-xs text-foreground">
-                  {m.motor_metric_speed()}
-                </span>
-                <span
-                  className={cn(
-                    "text-base font-semibold",
-                    displaySpeed !== 0 ? "text-primary" : "text-foreground"
-                  )}
-                >
-                  {formatDisplaySpeed(state.speed)}
-                </span>
-              </div>
-              <div className="flex flex-col">
-                <span className="text-xs text-foreground">
-                  {m.motor_metric_angle()}
-                </span>
-                <span className="text-base font-semibold text-foreground">
-                  {state.angle}°
-                </span>
-              </div>
+            <div className="instrument-screen grid grid-cols-3 gap-2 rounded-md p-3 font-mono tabular-nums">
+              <MotorReadout
+                label={m.motor_metric_speed()}
+                value={formatDisplaySpeed(state.speed)}
+                highlighted={displaySpeed !== 0}
+              />
+              <MotorReadout
+                label={m.motor_metric_position()}
+                value={`${toMotorPosition(state.angle)}°`}
+              />
+              <MotorReadout
+                label={m.motor_metric_angle()}
+                value={`${state.angle}°`}
+              />
             </div>
 
             <Meter
@@ -259,7 +270,11 @@ export function MotorCard({
               aria-label={m.motor_chart_metric_aria({ port: state.port })}
               value={chartMetric}
               onValueChange={(next) => {
-                if (next === "speed" || next === "angle" || next === "load") {
+                if (
+                  next === "speed" ||
+                  next === "position" ||
+                  next === "load"
+                ) {
                   setChartMetric(next)
                 }
               }}
@@ -268,8 +283,8 @@ export function MotorCard({
               <SegmentedControlItem value="speed">
                 {m.motor_chart_tab_speed()}
               </SegmentedControlItem>
-              <SegmentedControlItem value="angle">
-                {m.motor_chart_tab_angle()}
+              <SegmentedControlItem value="position">
+                {m.motor_chart_tab_position()}
               </SegmentedControlItem>
               <SegmentedControlItem value="load">
                 {m.motor_chart_tab_load()}
@@ -287,7 +302,7 @@ export function MotorCard({
         </div>
 
         <div className="flex flex-col gap-2">
-          <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+          <div className="flex min-h-5 items-center justify-between gap-2 text-xs text-muted-foreground">
             <div className="flex items-center gap-2">
               <span className="font-medium text-foreground">
                 {m.motor_speed_label()}
@@ -325,170 +340,320 @@ export function MotorCard({
               origin={0}
               thumbLabel={m.motor_speed_slider_aria({ port: state.port })}
             />
-            <div className="flex items-center justify-between font-mono text-[10px] text-muted-foreground tabular-nums">
-              <span>-100%</span>
-              <span>-50%</span>
-              <span className="font-semibold text-foreground">0</span>
-              <span>+50%</span>
-              <span>+100%</span>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap gap-1.5">
-            <Button
-              variant="outline"
-              size="xs"
-              disabled={disabled}
-              onClick={() => void handleStop("coast")}
-            >
-              <SquareIcon data-icon="inline-start" />
-              {m.common_coast()}
-            </Button>
-            <Button
-              variant="secondary"
-              size="xs"
-              disabled={disabled}
-              onClick={() => void handleStop("brake")}
-            >
-              <SquareIcon data-icon="inline-start" />
-              {m.common_brake()}
-            </Button>
-            <Button
-              variant="outline"
-              size="xs"
-              disabled={disabled}
-              onClick={() => void handleStop("hold")}
-            >
-              <SquareIcon data-icon="inline-start" />
-              {m.common_hold()}
-            </Button>
-            <Button
-              variant="ghost"
-              size="xs"
-              disabled={disabled}
-              onClick={() => void handleResetAngle()}
-            >
-              <RotateCcwIcon data-icon="inline-start" />
-              {m.motor_zero_angle()}
-            </Button>
+            <SliderScale labels={["-100%", "-50%", "0", "+50%", "+100%"]} />
           </div>
         </div>
 
         <Separator />
 
-        <div className="flex flex-col gap-2">
-          <span className="text-[11px] font-medium tracking-wider text-muted-foreground uppercase">
-            {m.motor_run_angle_heading()}
-          </span>
-          <div className="grid grid-cols-[1fr_1fr_auto] items-end gap-2">
-            <div className="flex flex-col gap-1">
-              <span className="text-[11px] text-muted-foreground">
-                {m.motor_run_angle_speed_label()}
-              </span>
-              <NumberInput
-                value={runAngleSpeed}
-                onValueChange={setRunAngleSpeed}
-                min={5}
-                max={100}
-                step={5}
-                disabled={disabled}
-              >
-                <NumberInputGroup>
-                  <Tooltip>
-                    <TooltipTrigger
-                      render={<NumberInputDecrement />}
-                      aria-label={m.motor_run_angle_speed_dec_aria({
-                        port: state.port,
-                      })}
-                    />
-                    <TooltipContent>
-                      {m.motor_run_angle_speed_dec_tooltip()}
-                    </TooltipContent>
-                  </Tooltip>
-                  <NumberInputControl
-                    aria-label={m.motor_run_angle_speed_aria({
-                      port: state.port,
-                    })}
-                  />
-                  <Tooltip>
-                    <TooltipTrigger
-                      render={<NumberInputIncrement />}
-                      aria-label={m.motor_run_angle_speed_inc_aria({
-                        port: state.port,
-                      })}
-                    />
-                    <TooltipContent>
-                      {m.motor_run_angle_speed_inc_tooltip()}
-                    </TooltipContent>
-                  </Tooltip>
-                </NumberInputGroup>
-              </NumberInput>
-            </div>
+        <MotorCommandSection heading={m.motor_run_target_heading()}>
+          <MotorNumberInput
+            label={m.motor_speed_input_label()}
+            value={runTargetSpeed}
+            onValueChange={setRunTargetSpeed}
+            min={5}
+            max={100}
+            step={5}
+            disabled={disabled}
+            ariaLabel={m.motor_run_target_speed_aria({ port: state.port })}
+            decrementLabel={m.motor_run_target_speed_dec_aria({
+              port: state.port,
+            })}
+            decrementTooltip={m.motor_speed_dec_tooltip()}
+            incrementLabel={m.motor_run_target_speed_inc_aria({
+              port: state.port,
+            })}
+            incrementTooltip={m.motor_speed_inc_tooltip()}
+          />
+          <MotorNumberInput
+            label={m.motor_target_label()}
+            value={targetAngle}
+            onValueChange={setTargetAngle}
+            min={-3600}
+            max={3600}
+            step={15}
+            disabled={disabled}
+            ariaLabel={m.motor_target_aria({ port: state.port })}
+            decrementLabel={m.motor_target_dec_aria({ port: state.port })}
+            decrementTooltip={m.motor_target_dec_tooltip()}
+            incrementLabel={m.motor_target_inc_aria({ port: state.port })}
+            incrementTooltip={m.motor_target_inc_tooltip()}
+          />
+          <RunButton
+            disabled={disabled}
+            ariaLabel={m.motor_run_target_aria({ port: state.port })}
+            onClick={handleRunTarget}
+          />
+        </MotorCommandSection>
 
-            <div className="flex flex-col gap-1">
-              <span className="text-[11px] text-muted-foreground">
-                {m.motor_run_angle_degrees_label()}
-              </span>
-              <NumberInput
-                value={runAngleDeg}
-                onValueChange={setRunAngleDeg}
-                min={-3600}
-                max={3600}
-                step={15}
-                disabled={disabled}
-              >
-                <NumberInputGroup>
-                  <Tooltip>
-                    <TooltipTrigger
-                      render={<NumberInputDecrement />}
-                      aria-label={m.motor_run_angle_degrees_dec_aria({
-                        port: state.port,
-                      })}
-                    />
-                    <TooltipContent>
-                      {m.motor_run_angle_degrees_dec_tooltip()}
-                    </TooltipContent>
-                  </Tooltip>
-                  <NumberInputControl
-                    aria-label={m.motor_run_angle_degrees_aria({
-                      port: state.port,
-                    })}
-                  />
-                  <Tooltip>
-                    <TooltipTrigger
-                      render={<NumberInputIncrement />}
-                      aria-label={m.motor_run_angle_degrees_inc_aria({
-                        port: state.port,
-                      })}
-                    />
-                    <TooltipContent>
-                      {m.motor_run_angle_degrees_inc_tooltip()}
-                    </TooltipContent>
-                  </Tooltip>
-                </NumberInputGroup>
-              </NumberInput>
-            </div>
-
-            <Button
-              size="default"
-              disabled={disabled}
-              onClick={() => void handleRunAngle()}
-            >
-              <PlayIcon data-icon="inline-start" />
-              {m.motor_run_button()}
-            </Button>
+        <MotorCommandSection heading={m.motor_run_angle_heading()}>
+          <MotorNumberInput
+            label={m.motor_speed_input_label()}
+            value={runAngleSpeed}
+            onValueChange={setRunAngleSpeed}
+            min={5}
+            max={100}
+            step={5}
+            disabled={disabled}
+            ariaLabel={m.motor_run_angle_speed_aria({ port: state.port })}
+            decrementLabel={m.motor_run_angle_speed_dec_aria({
+              port: state.port,
+            })}
+            decrementTooltip={m.motor_speed_dec_tooltip()}
+            incrementLabel={m.motor_run_angle_speed_inc_aria({
+              port: state.port,
+            })}
+            incrementTooltip={m.motor_speed_inc_tooltip()}
+          />
+          <MotorNumberInput
+            label={m.motor_step_label()}
+            value={runAngleStep}
+            onValueChange={setRunAngleStep}
+            min={1}
+            max={3600}
+            step={15}
+            disabled={disabled}
+            ariaLabel={m.motor_step_aria({ port: state.port })}
+            decrementLabel={m.motor_step_dec_aria({ port: state.port })}
+            decrementTooltip={m.motor_step_dec_tooltip()}
+            incrementLabel={m.motor_step_inc_aria({ port: state.port })}
+            incrementTooltip={m.motor_step_inc_tooltip()}
+          />
+          <div className="flex gap-1">
+            <StepButton
+              disabled={disabled || !runAngleStep}
+              ariaLabel={m.motor_step_ccw_aria({
+                port: state.port,
+                angle: runAngleStep ?? 0,
+              })}
+              tooltip={m.motor_step_ccw_tooltip()}
+              icon={<RotateCcwIcon />}
+              onClick={() => handleRunAngle(-1)}
+            />
+            <StepButton
+              disabled={disabled || !runAngleStep}
+              ariaLabel={m.motor_step_cw_aria({
+                port: state.port,
+                angle: runAngleStep ?? 0,
+              })}
+              tooltip={m.motor_step_cw_tooltip()}
+              icon={<RotateCwIcon />}
+              onClick={() => handleRunAngle(1)}
+            />
           </div>
-          {rpcStatus && (
-            <span className="font-mono text-[11px] text-muted-foreground">
-              {rpcStatus}
-            </span>
-          )}
-        </div>
+        </MotorCommandSection>
+
+        <MotorCommandSection heading={m.motor_run_until_stalled_heading()}>
+          <MotorNumberInput
+            className="col-span-2"
+            label={m.motor_speed_input_label()}
+            value={stallSpeed}
+            onValueChange={setStallSpeed}
+            min={-100}
+            max={100}
+            step={5}
+            disabled={disabled}
+            ariaLabel={m.motor_run_until_stalled_speed_aria({
+              port: state.port,
+            })}
+            decrementLabel={m.motor_run_until_stalled_speed_dec_aria({
+              port: state.port,
+            })}
+            decrementTooltip={m.motor_speed_dec_tooltip()}
+            incrementLabel={m.motor_run_until_stalled_speed_inc_aria({
+              port: state.port,
+            })}
+            incrementTooltip={m.motor_speed_inc_tooltip()}
+          />
+          <RunButton
+            disabled={disabled || !stallSpeed}
+            ariaLabel={m.motor_run_until_stalled_aria({ port: state.port })}
+            onClick={handleRunUntilStalled}
+          />
+        </MotorCommandSection>
+
+        {rpcStatus && (
+          <span className="font-mono text-[11px] text-muted-foreground">
+            {rpcStatus}
+          </span>
+        )}
       </CardContent>
     </Card>
   )
 }
 
+function MotorCommandSection({
+  heading,
+  children,
+}: {
+  heading: string
+  children: ReactNode
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      <span className="text-[11px] font-medium tracking-wider text-muted-foreground uppercase">
+        {heading}
+      </span>
+      <div className="grid grid-cols-[1fr_1fr_auto] items-end gap-2">
+        {children}
+      </div>
+    </div>
+  )
+}
+
+function RunButton({
+  disabled,
+  ariaLabel,
+  onClick,
+}: {
+  disabled: boolean
+  ariaLabel: string
+  onClick: () => void
+}) {
+  return (
+    <Button disabled={disabled} aria-label={ariaLabel} onClick={onClick}>
+      <PlayIcon data-icon="inline-start" />
+      {m.motor_run_button()}
+    </Button>
+  )
+}
+
+function StepButton({
+  disabled,
+  ariaLabel,
+  tooltip,
+  icon,
+  onClick,
+}: {
+  disabled: boolean
+  ariaLabel: string
+  tooltip: string
+  icon: ReactNode
+  onClick: () => void
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            variant="outline"
+            size="icon"
+            disabled={disabled}
+            aria-label={ariaLabel}
+            onClick={onClick}
+          />
+        }
+      >
+        {icon}
+      </TooltipTrigger>
+      <TooltipContent>{tooltip}</TooltipContent>
+    </Tooltip>
+  )
+}
+
+function SliderScale({ labels }: { labels: readonly string[] }) {
+  return (
+    <div className="flex items-center justify-between font-mono text-[10px] text-muted-foreground tabular-nums">
+      {labels.map((label) => (
+        <span
+          key={label}
+          className={cn(label === "0" && "font-semibold text-foreground")}
+        >
+          {label}
+        </span>
+      ))}
+    </div>
+  )
+}
+
+function MotorNumberInput({
+  className,
+  label,
+  value,
+  onValueChange,
+  min,
+  max,
+  step,
+  disabled,
+  ariaLabel,
+  decrementLabel,
+  decrementTooltip,
+  incrementLabel,
+  incrementTooltip,
+}: {
+  className?: string
+  label: string
+  value: number | null
+  onValueChange: (value: number | null) => void
+  min: number
+  max: number
+  step: number
+  disabled: boolean
+  ariaLabel: string
+  decrementLabel: string
+  decrementTooltip: string
+  incrementLabel: string
+  incrementTooltip: string
+}) {
+  return (
+    <div className={cn("flex flex-col gap-1", className)}>
+      <span className="text-[11px] text-muted-foreground">{label}</span>
+      <NumberInput
+        value={value}
+        onValueChange={onValueChange}
+        min={min}
+        max={max}
+        step={step}
+        disabled={disabled}
+      >
+        <NumberInputGroup>
+          <Tooltip>
+            <TooltipTrigger
+              render={<NumberInputDecrement />}
+              aria-label={decrementLabel}
+            />
+            <TooltipContent>{decrementTooltip}</TooltipContent>
+          </Tooltip>
+          <NumberInputControl aria-label={ariaLabel} />
+          <Tooltip>
+            <TooltipTrigger
+              render={<NumberInputIncrement />}
+              aria-label={incrementLabel}
+            />
+            <TooltipContent>{incrementTooltip}</TooltipContent>
+          </Tooltip>
+        </NumberInputGroup>
+      </NumberInput>
+    </div>
+  )
+}
+
 function formatSigned(value: number): string {
   return value > 0 ? `+${value}` : String(value)
+}
+
+function MotorReadout({
+  label,
+  value,
+  highlighted = false,
+}: {
+  label: string
+  value: string
+  highlighted?: boolean
+}) {
+  return (
+    <div className="flex min-w-0 flex-col">
+      <span className="truncate text-xs text-foreground uppercase">
+        {label}
+      </span>
+      <span
+        className={cn(
+          "truncate text-base font-semibold",
+          highlighted ? "text-primary" : "text-foreground"
+        )}
+      >
+        {value}
+      </span>
+    </div>
+  )
 }

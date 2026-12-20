@@ -1,12 +1,13 @@
 import { createInitialSnapshot, DEVICE_TYPE } from "@workspace/client"
 import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { afterEach, expect, it } from "vitest"
+import { afterEach, expect, it, vi } from "vitest"
 
 import {
   collectHubDevices,
   findDeviceCategoryByAnchorId,
 } from "../src/components/device-grids"
+import { GamepadDriveProvider } from "../src/components/gamepad-drive-provider"
 import { GamepadPanel } from "../src/components/gamepad-panel"
 import { HeaderActions } from "../src/components/header-actions"
 import { HubCard } from "../src/components/hub-card"
@@ -14,7 +15,10 @@ import { HubConsolePanel } from "../src/components/hub-console-panel"
 import { MotorCard } from "../src/components/motor-card"
 import { HubPorts } from "../src/components/hub-ports"
 import { StatusLight } from "../src/components/status-light"
-import { computeAngleDomain } from "../src/components/telemetry-chart"
+import {
+  MotorTelemetryChart,
+  toPositionSamples,
+} from "../src/components/telemetry-chart"
 import { getDeviceAnchorId } from "../src/lib/device-anchor"
 import {
   connectSimulatedHub,
@@ -99,7 +103,11 @@ it("keeps each hub's status button gradients and colors independent", async () =
 it("renders the gamepad panel with controller wake-up prompt, Drive button, and no storage jargon", async () => {
   await connectSimulatedHub(false)
   const { hubs } = getHubRegistrySnapshot()
-  render(<GamepadPanel hubs={hubs} devices={collectHubDevices(hubs)} />)
+  render(
+    <GamepadDriveProvider hubs={hubs}>
+      <GamepadPanel hubs={hubs} devices={collectHubDevices(hubs)} />
+    </GamepadDriveProvider>
+  )
 
   expect(
     screen.getByText(/Press any button on your controller/i)
@@ -139,10 +147,13 @@ it("connects icon buttons to descriptive tooltips", async () => {
     [`Toggle ${entry.displayName} details`, "Collapse"],
     [`More actions for ${entry.displayName}`, "More"],
     ["Toggle hub status light", "Toggle light"],
-    [`Decrease motor ${motor.port} runAngle speed`, "Decrease speed"],
-    [`Increase motor ${motor.port} runAngle speed`, "Increase speed"],
-    [`Decrease motor ${motor.port} runAngle degrees`, "Decrease angle"],
-    [`Increase motor ${motor.port} runAngle degrees`, "Increase angle"],
+    [`Decrease motor ${motor.port} run to target speed`, "Decrease speed"],
+    [`Increase motor ${motor.port} run to target speed`, "Increase speed"],
+    [`Decrease motor ${motor.port} run until stalled speed`, "Decrease speed"],
+    [`Decrease motor ${motor.port} target angle`, "Decrease target"],
+    [`Run motor ${motor.port} 90° counterclockwise`, "Counterclockwise"],
+    [`Run motor ${motor.port} 90° clockwise`, "Clockwise"],
+    [`Increase motor ${motor.port} target angle`, "Increase target"],
   ] as const) {
     const button = screen.getByRole("button", { name: label })
     expect(button.querySelector("svg"), label).not.toBeNull()
@@ -234,7 +245,7 @@ it("renders links only for ports with connected motors or sensors", async () => 
   expect(findDeviceCategoryByAnchorId(devices, "nonexistent")).toBeNull()
 })
 
-it("displays both speed and angle on hub motor port tiles", () => {
+it("displays position and speed on hub motor port tiles", () => {
   const base = createInitialSnapshot("Test Hub", 0, 1, 0, [
     DEVICE_TYPE.MOTOR,
     DEVICE_TYPE.MOTOR,
@@ -248,7 +259,7 @@ it("displays both speed and angle on hub motor port tiles", () => {
       A: {
         ...base.motors.A!,
         speed: 250,
-        angle: 45,
+        angle: 405,
       },
       B: {
         ...base.motors.B!,
@@ -260,11 +271,11 @@ it("displays both speed and angle on hub motor port tiles", () => {
 
   render(<HubPorts hubId="hub-1" snapshot={snapshot} />)
 
-  expect(screen.getByText("+250°/s · 45°")).toBeInTheDocument()
-  expect(screen.getByText("0°/s · -120°")).toBeInTheDocument()
+  expect(screen.getByText("45° (+250°/s)")).toBeInTheDocument()
+  expect(screen.getByText("-120° (0°/s)")).toBeInTheDocument()
 })
 
-it("promotes angle, consolidates load in the meter, and exposes Speed | Angle | Load chart tabs", async () => {
+it("shows speed, position, and rotation angle, consolidates load in the meter, and exposes Speed | Position | Load chart tabs", async () => {
   const user = userEvent.setup()
   await connectSimulatedHub(false)
   const { hubs } = getHubRegistrySnapshot()
@@ -272,7 +283,7 @@ it("promotes angle, consolidates load in the meter, and exposes Speed | Angle | 
   const state = {
     ...motor.state,
     speed: 250,
-    angle: 135,
+    angle: 495,
     load: 70,
     limits: { speed: 1000, acceleration: 2000, torque: 350 },
   }
@@ -283,25 +294,27 @@ it("promotes angle, consolidates load in the meter, and exposes Speed | Angle | 
 
   render(<MotorCard motor={motor.motor} state={state} samples={samples} />)
 
-  expect(screen.getByText("SPEED")).toBeInTheDocument()
-  expect(screen.getByText("ANGLE")).toBeInTheDocument()
-  expect(screen.queryByText("TORQUE")).not.toBeInTheDocument()
+  expect(screen.getByText("Angle")).toBeInTheDocument()
+  expect(screen.queryByText("Torque")).not.toBeInTheDocument()
   expect(screen.getByText("+250°/s")).toBeInTheDocument()
-  expect(screen.getAllByText("135°")).toHaveLength(1)
+  expect(screen.getByText("135°")).toBeInTheDocument()
+  expect(screen.getByText("495°")).toBeInTheDocument()
   expect(screen.getByText("70 mNm · 20%")).toBeInTheDocument()
 
   const speedTab = screen.getByRole("radio", { name: "Speed" })
-  const angleTab = screen.getByRole("radio", { name: "Angle" })
+  const positionTab = screen.getByRole("radio", { name: "Position" })
   const loadTab = screen.getByRole("radio", { name: "Load" })
   expect(speedTab).toHaveAttribute("aria-checked", "true")
   expect(
     screen.getByLabelText(`Motor port ${state.port} live speed telemetry chart`)
   ).toBeInTheDocument()
 
-  await user.click(angleTab)
-  expect(angleTab).toHaveAttribute("aria-checked", "true")
+  await user.click(positionTab)
+  expect(positionTab).toHaveAttribute("aria-checked", "true")
   expect(
-    screen.getByLabelText(`Motor port ${state.port} live angle telemetry chart`)
+    screen.getByLabelText(
+      `Motor port ${state.port} live position telemetry chart`
+    )
   ).toBeInTheDocument()
 
   await user.click(loadTab)
@@ -311,11 +324,118 @@ it("promotes angle, consolidates load in the meter, and exposes Speed | Angle | 
   ).toBeInTheDocument()
 })
 
-it("auto-scales angle telemetry domains with sensible padding", () => {
-  expect(computeAngleDomain([])).toEqual([-45, 45])
-  expect(computeAngleDomain([{ angle: 90 }, { angle: 90 }])).toEqual([45, 135])
-  expect(computeAngleDomain([{ angle: 100 }, { angle: 200 }])).toEqual([
-    85, 215,
+it("runs the motor to a target angle that defaults to 0°, and until stalled with a signed speed", async () => {
+  const user = userEvent.setup()
+  await connectSimulatedHub(false)
+  const { hubs } = getHubRegistrySnapshot()
+  const motor = collectHubDevices(hubs).motors[0]!
+  const state = {
+    ...motor.state,
+    limits: { speed: 1000, acceleration: 2000, torque: 350 },
+  }
+  const runTarget = vi.spyOn(motor.motor, "runTarget")
+  const runUntilStalled = vi.spyOn(motor.motor, "runUntilStalled")
+
+  render(<MotorCard motor={motor.motor} state={state} samples={[]} />)
+
+  expect(
+    screen.getByRole("textbox", { name: `Motor ${state.port} target angle` })
+  ).toHaveValue("0")
+  await user.click(
+    screen.getByRole("button", { name: `Run motor ${state.port} to target` })
+  )
+  expect(runTarget).toHaveBeenCalledWith(500, 0, "hold")
+
+  const stallSpeed = screen.getByRole("textbox", {
+    name: `Motor ${state.port} run until stalled speed`,
+  })
+  await user.clear(stallSpeed)
+  await user.type(stallSpeed, "-40")
+  await user.click(
+    screen.getByRole("button", {
+      name: `Run motor ${state.port} until stalled`,
+    })
+  )
+  expect(runUntilStalled).toHaveBeenLastCalledWith(-400, "coast")
+})
+
+it("runs the motor by the step angle in either direction", async () => {
+  const user = userEvent.setup()
+  await connectSimulatedHub(false)
+  const { hubs } = getHubRegistrySnapshot()
+  const motor = collectHubDevices(hubs).motors[0]!
+  const state = {
+    ...motor.state,
+    limits: { speed: 1000, acceleration: 2000, torque: 350 },
+  }
+  const runAngle = vi.spyOn(motor.motor, "runAngle")
+
+  render(<MotorCard motor={motor.motor} state={state} samples={[]} />)
+
+  await user.click(
+    screen.getByRole("button", {
+      name: `Run motor ${state.port} 90° counterclockwise`,
+    })
+  )
+  expect(runAngle).toHaveBeenLastCalledWith(500, -90, "hold")
+  await user.click(
+    screen.getByRole("button", {
+      name: `Run motor ${state.port} 90° clockwise`,
+    })
+  )
+  expect(runAngle).toHaveBeenLastCalledWith(500, 90, "hold")
+})
+
+it("wraps rotation angles into positions with gaps at each wrap", () => {
+  expect(
+    toPositionSamples([
+      { t: 0, angle: 100 },
+      { t: 1, angle: 200 },
+    ])
+  ).toEqual([
+    { t: 0, position: 100 },
+    { t: 0.8, position: 180 },
+    { t: 0.8, position: null },
+    { t: 0.8, position: -180 },
+    { t: 1, position: -160 },
   ])
-  expect(computeAngleDomain([{ angle: -20 }, { angle: 20 }])).toEqual([-30, 30])
+  expect(
+    toPositionSamples([
+      { t: 0, angle: 180 },
+      { t: 1, angle: 170 },
+    ])
+  ).toEqual([
+    { t: 0, position: -180 },
+    { t: 0, position: -180 },
+    { t: 0, position: null },
+    { t: 0, position: 180 },
+    { t: 1, position: 170 },
+  ])
+  expect(
+    toPositionSamples([
+      { t: 0, angle: -350 },
+      { t: 1, angle: -370 },
+    ])
+  ).toEqual([
+    { t: 0, position: 10 },
+    { t: 1, position: -10 },
+  ])
+})
+
+it("renders the position chart across a wrap", () => {
+  render(
+    <MotorTelemetryChart
+      samples={[
+        { t: 0, speed: 500, load: 10, angle: 100 },
+        { t: 1, speed: 500, load: 10, angle: 200 },
+      ]}
+      metric="position"
+      maxSpeed={1000}
+      maxTorque={100}
+      port="A"
+    />
+  )
+  expect(
+    screen.getByLabelText("Motor port A live position telemetry chart")
+  ).toBeInTheDocument()
 })

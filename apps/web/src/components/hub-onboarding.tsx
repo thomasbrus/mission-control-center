@@ -366,7 +366,9 @@ export function HubOnboarding({
 
           <CardFooter className="flex-col items-stretch gap-2.5 border-t border-border pt-3">
             <p className="flex items-start gap-2 text-sm leading-relaxed text-muted-foreground">
-              <InfoIcon className="mt-1 size-4 shrink-0" />
+              <span className="flex h-lh shrink-0 items-center">
+                <InfoIcon className="size-4" />
+              </span>
               <span>{m.onboarding_upload_notice()}</span>
             </p>
             <Button

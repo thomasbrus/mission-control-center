@@ -15,7 +15,9 @@ export function ImuHorizon({ imu }: ImuHorizonProps) {
         <span className="text-xs font-medium tracking-wider text-foreground uppercase">
           {m.imu_label()}
         </span>
-        <span className="text-xs text-foreground">{m.imu_orientation()}</span>
+        <span className="text-xs text-foreground uppercase">
+          {m.imu_orientation()}
+        </span>
       </div>
 
       <div className="flex items-center gap-3">
@@ -96,19 +98,25 @@ export function ImuHorizon({ imu }: ImuHorizonProps) {
 
         <div className="grid flex-1 grid-cols-3 gap-1.5 font-mono tabular-nums">
           <div className="flex flex-col">
-            <span className="text-xs text-foreground">{m.imu_pitch()}</span>
+            <span className="text-xs text-foreground uppercase">
+              {m.imu_pitch()}
+            </span>
             <span className="text-sm font-semibold text-foreground">
               {imu.pitch}°
             </span>
           </div>
           <div className="flex flex-col">
-            <span className="text-xs text-foreground">{m.imu_roll()}</span>
+            <span className="text-xs text-foreground uppercase">
+              {m.imu_roll()}
+            </span>
             <span className="text-sm font-semibold text-foreground">
               {imu.roll}°
             </span>
           </div>
           <div className="flex flex-col">
-            <span className="text-xs text-foreground">{m.imu_heading()}</span>
+            <span className="text-xs text-foreground uppercase">
+              {m.imu_heading()}
+            </span>
             <span className="text-sm font-semibold text-primary">
               {imu.heading}°
             </span>

@@ -4,7 +4,7 @@ import { cn } from "@workspace/ui/lib/utils"
 import { ChevronRightIcon } from "lucide-react"
 
 import { getDeviceAnchorId } from "../lib/device-anchor"
-import { formatDisplaySpeed } from "../lib/motor-display"
+import { formatDisplaySpeed, toMotorPosition } from "../lib/motor-display"
 import { m } from "../paraglide/messages"
 import {
   DeviceSchematicIcon,
@@ -70,15 +70,15 @@ export function HubPorts({ hubId, snapshot }: HubPortsProps) {
           const readout = forceInfo
             ? `${forceInfo.forceN.toFixed(1)} N`
             : colorInfo
-              ? `${colorInfo.colorName} · ${colorInfo.reflection}%`
+              ? `${colorInfo.colorName} (${colorInfo.reflection}%)`
               : ultrasonicInfo
                 ? ultrasonicInfo.distanceMm >= 2000
                   ? m.sensor_ultrasonic_out_of_range()
                   : `${ultrasonicInfo.distanceMm} mm`
                 : colorDistanceInfo
-                  ? `${colorDistanceInfo.colorName} · ${colorDistanceInfo.distancePct}%`
+                  ? `${colorDistanceInfo.colorName} (${colorDistanceInfo.distancePct}%)`
                   : motorInfo
-                    ? `${motorInfo.angle}° (${formatDisplaySpeed(motorInfo.speed)})`
+                    ? `${toMotorPosition(motorInfo.angle)}° (${formatDisplaySpeed(motorInfo.speed)})`
                     : "—"
 
           const schematicKind: DeviceSchematicKind = forceInfo

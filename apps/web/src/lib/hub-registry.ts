@@ -626,6 +626,11 @@ export async function disconnectAllHubs(): Promise<void> {
   await Promise.all(ids.map((id) => disconnectHub(id)))
 }
 
+export async function stopAndDisconnectAllHubs(): Promise<void> {
+  await stopAllPrograms()
+  await disconnectAllHubs()
+}
+
 export function resetHubRegistryForTests(): void {
   for (const unsub of hubUnsubscribers.values()) {
     unsub()

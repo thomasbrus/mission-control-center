@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { useLiveQuery } from "@tanstack/react-db"
+import { useEffect, useMemo, useRef, useState } from "react"
 import {
   Alert,
   AlertDescription,
@@ -46,7 +45,6 @@ import {
   PlusIcon,
   ShieldAlertIcon,
   ShieldCheckIcon,
-  SquareIcon,
   Trash2Icon,
   UploadIcon,
 } from "lucide-react"
@@ -56,21 +54,9 @@ import {
   createId,
   createMotorTarget,
   exportProfileBundle,
-  loadActiveProfileId,
   parseProfileBundle,
-  saveActiveProfileId,
-  useGamepadDb,
   type GamepadDbHandle,
 } from "../lib/gamepad/db"
-import {
-  GamepadDriveEngine,
-  captureBaseline,
-  detectCapturedInput,
-  snapshotGamepads,
-  type ControlLiveFeedback,
-  type CaptureBaseline,
-  type GamepadSnapshot,
-} from "../lib/gamepad/engine"
 import {
   CONTROL_TYPE_META,
   getControlInputs,
@@ -81,12 +67,9 @@ import {
 } from "../lib/gamepad/types"
 import type { HubEntry } from "../lib/hub-registry"
 import type { CollectedDevices } from "./device-grids"
-import {
-  ControlTypeIcon,
-  GamepadControlCard,
-  type CaptureRequest,
-} from "./gamepad-control-card"
+import { ControlTypeIcon, GamepadControlCard } from "./gamepad-control-card"
 import { GamepadControlDrawer } from "./gamepad-control-drawer"
+import { useGamepadDrive, useGamepadLive } from "./gamepad-drive-provider"
 import { m } from "../paraglide/messages"
 import { GamepadVisualizer, formatGamepadName } from "./gamepad-visualizer"
 
@@ -107,41 +90,28 @@ function GamepadWorkspace({
   hubs: readonly HubEntry[]
   devices: CollectedDevices
 }) {
-  const { data: profilesData = [] } = useLiveQuery({
-    query: (q) => q.from({ profiles: db.profiles }),
-  })
-  const { data: controlsData = [] } = useLiveQuery({
-    query: (q) => q.from({ controls: db.controls }),
-  })
+  const {
+    profiles,
+    activeProfile,
+    activeControls,
+    selectProfile,
+    mode,
+    failsafeReason,
+    startDriving,
+    selectedGamepadIndex,
+    selectGamepad,
+    activeCapture,
+    requestCapture,
+    cancelCapture,
+  } = useGamepadDrive()
+  const { gamepads, liveFeedback } = useGamepadLive()
 
-  const profiles = useMemo(
-    () => [...profilesData].sort((a, b) => a.createdAt - b.createdAt),
-    [profilesData]
-  )
-
-  const [activeProfileId, setActiveProfileId] = useState<string | null>(() =>
-    loadActiveProfileId()
-  )
-  const [mode, setMode] = useState<"edit" | "drive">("edit")
-  const [failsafeReason, setFailsafeReason] = useState<string | null>(null)
   const [importError, setImportError] = useState<string | null>(null)
   const [renaming, setRenaming] = useState(false)
   const [renameDraft, setRenameDraft] = useState("")
-  const [gamepads, setGamepads] = useState<GamepadSnapshot[]>([])
-  const [selectedGamepadIndex, setSelectedGamepadIndex] = useState<
-    number | null
-  >(null)
   const [editingControlId, setEditingControlId] = useState<string | null>(null)
   const [hoveredControlId, setHoveredControlId] = useState<string | null>(null)
-  const [activeCapture, setActiveCapture] = useState<CaptureRequest | null>(
-    null
-  )
-  const [liveFeedback, setLiveFeedback] = useState<
-    Map<string, ControlLiveFeedback>
-  >(() => new Map())
 
-  const engineRef = useRef(new GamepadDriveEngine(40))
-  const captureBaselineRef = useRef<CaptureBaseline | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const seededRef = useRef(false)
 
@@ -172,182 +142,11 @@ function GamepadWorkspace({
     db.controls.insert(
       createDefaultControl(profileId, "speed", 0, defaultTarget)
     )
-    setActiveProfileId(profileId)
-    saveActiveProfileId(profileId)
-  }, [db, devices.motors, profiles.length])
-
-  const activeProfile =
-    profiles.find((p) => p.id === activeProfileId) ?? profiles[0] ?? null
-
-  useEffect(() => {
-    if (activeProfile && activeProfile.id !== activeProfileId) {
-      setActiveProfileId(activeProfile.id)
-      saveActiveProfileId(activeProfile.id)
-    }
-  }, [activeProfile, activeProfileId])
-
-  const activeControls = useMemo(() => {
-    if (!activeProfile) {
-      return []
-    }
-    return controlsData
-      .filter((b) => b.profileId === activeProfile.id)
-      .sort((a, b) => a.order - b.order)
-  }, [activeProfile, controlsData])
+    selectProfile(profileId)
+  }, [db, devices.motors, profiles.length, selectProfile])
 
   const editingControl =
     activeControls.find((b) => b.id === editingControlId) ?? null
-
-  const activeControlsRef = useRef(activeControls)
-  activeControlsRef.current = activeControls
-  const hubsRef = useRef(hubs)
-  hubsRef.current = hubs
-  const modeRef = useRef(mode)
-  modeRef.current = mode
-  const selectedGamepadIndexRef = useRef(selectedGamepadIndex)
-  selectedGamepadIndexRef.current = selectedGamepadIndex
-  const activeCaptureRef = useRef(activeCapture)
-  activeCaptureRef.current = activeCapture
-
-  const disarmWithFailsafe = useCallback((reason?: string) => {
-    engineRef.current.stopProfileMotors(
-      activeControlsRef.current,
-      hubsRef.current,
-      "brake"
-    )
-    engineRef.current.reset()
-    setMode("edit")
-    setLiveFeedback(new Map())
-    if (reason) {
-      setFailsafeReason(reason)
-    }
-  }, [])
-
-  // Window blur, visibility change, pagehide, disconnect, and unmount failsafes
-  useEffect(() => {
-    const handleVisibility = () => {
-      if (
-        document.visibilityState !== "visible" &&
-        modeRef.current === "drive"
-      ) {
-        disarmWithFailsafe(m.gamepad_failsafe_tab_hidden())
-      }
-    }
-    const handleBlur = () => {
-      if (modeRef.current === "drive") {
-        disarmWithFailsafe(m.gamepad_failsafe_window_blur())
-      }
-    }
-    const handlePageHide = () => {
-      if (modeRef.current === "drive") {
-        disarmWithFailsafe(m.gamepad_failsafe_page_hide())
-      }
-    }
-    const handleGamepadDisconnected = (event: GamepadEvent) => {
-      if (
-        modeRef.current === "drive" &&
-        event.gamepad.index === selectedGamepadIndexRef.current
-      ) {
-        disarmWithFailsafe(m.gamepad_failsafe_disconnected())
-      }
-    }
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && activeCaptureRef.current) {
-        setActiveCapture(null)
-        captureBaselineRef.current = null
-      }
-    }
-
-    document.addEventListener("visibilitychange", handleVisibility)
-    window.addEventListener("blur", handleBlur)
-    window.addEventListener("pagehide", handlePageHide)
-    window.addEventListener("gamepaddisconnected", handleGamepadDisconnected)
-    window.addEventListener("keydown", handleKeyDown)
-
-    return () => {
-      document.removeEventListener("visibilitychange", handleVisibility)
-      window.removeEventListener("blur", handleBlur)
-      window.removeEventListener("pagehide", handlePageHide)
-      window.removeEventListener(
-        "gamepaddisconnected",
-        handleGamepadDisconnected
-      )
-      window.removeEventListener("keydown", handleKeyDown)
-      engineRef.current.stopProfileMotors(
-        activeControlsRef.current,
-        hubsRef.current,
-        "brake"
-      )
-    }
-  }, [disarmWithFailsafe])
-
-  // Animation-frame loop for smooth controller SVG visualizer, capture, and driving
-  useEffect(() => {
-    let rafId = 0
-    let lastUiUpdateAt = 0
-
-    const poll = () => {
-      const snaps = snapshotGamepads()
-      const now = performance.now()
-
-      const activeIdx = selectedGamepadIndexRef.current
-      const chosen =
-        snaps.find((g) => g.index === activeIdx) ?? snaps[0] ?? null
-
-      if (chosen && chosen.index !== activeIdx) {
-        setSelectedGamepadIndex(chosen.index)
-      } else if (!chosen && activeIdx !== null) {
-        setSelectedGamepadIndex(null)
-        if (modeRef.current === "drive") {
-          disarmWithFailsafe(m.gamepad_failsafe_no_controller())
-        }
-      }
-
-      // Press / move to bind capture
-      const captureReq = activeCaptureRef.current
-      if (captureReq && chosen) {
-        if (!captureBaselineRef.current) {
-          captureBaselineRef.current = captureBaseline(chosen)
-        }
-        const detected = detectCapturedInput(
-          chosen,
-          captureBaselineRef.current,
-          captureReq.allowedKinds
-        )
-        if (detected) {
-          captureReq.onCaptured(detected)
-          setActiveCapture(null)
-          captureBaselineRef.current = null
-        }
-      }
-
-      // Live motor control dispatch when armed in Drive mode
-      if (modeRef.current === "drive" && chosen) {
-        const fb = engineRef.current.tick(
-          chosen,
-          activeControlsRef.current,
-          hubsRef.current,
-          Date.now()
-        )
-        if (now - lastUiUpdateAt >= 33) {
-          setLiveFeedback(new Map(fb))
-        }
-      }
-
-      // Smooth ~30 Hz UI update for responsive stick & trigger SVG visualization
-      if (now - lastUiUpdateAt >= 33) {
-        lastUiUpdateAt = now
-        setGamepads(snaps)
-      }
-
-      rafId = window.requestAnimationFrame(poll)
-    }
-
-    rafId = window.requestAnimationFrame(poll)
-    return () => {
-      window.cancelAnimationFrame(rafId)
-    }
-  }, [disarmWithFailsafe])
 
   const activeGamepad =
     gamepads.find((g) => g.index === selectedGamepadIndex) ??
@@ -386,50 +185,30 @@ function GamepadWorkspace({
     return Array.from(missing.entries()).map(([id, name]) => ({ id, name }))
   }, [activeControls, hubs])
 
-  function handleModeChange(next: "edit" | "drive") {
-    if (next === "drive") {
-      if (gamepads.length === 0) {
-        return
-      }
-      setEditingControlId(null)
-      setActiveCapture(null)
-      captureBaselineRef.current = null
-      setFailsafeReason(null)
-      engineRef.current.reset()
-      setMode("drive")
-    } else {
-      disarmWithFailsafe()
-    }
+  function handleStartDriving() {
+    setEditingControlId(null)
+    startDriving()
   }
 
   function handleSelectProfile(profileId: string) {
-    if (mode === "drive") {
-      disarmWithFailsafe()
-    }
     setEditingControlId(null)
-    setActiveProfileId(profileId)
-    saveActiveProfileId(profileId)
+    selectProfile(profileId)
     setRenaming(false)
   }
 
   function handleCreateProfile() {
-    if (mode === "drive") {
-      disarmWithFailsafe()
-    }
     const now = Date.now()
     const id = createId("profile")
     const name = m.gamepad_new_profile_name({ number: profiles.length + 1 })
     db.profiles.insert({ id, name, createdAt: now, updatedAt: now })
     setEditingControlId(null)
-    setActiveProfileId(id)
-    saveActiveProfileId(id)
+    selectProfile(id)
     setRenaming(true)
     setRenameDraft(name)
   }
 
   function handleDuplicateProfile() {
     if (!activeProfile) return
-    if (mode === "drive") disarmWithFailsafe()
     const now = Date.now()
     const newId = createId("profile")
     db.profiles.insert({
@@ -447,21 +226,18 @@ function GamepadWorkspace({
       })
     }
     setEditingControlId(null)
-    setActiveProfileId(newId)
-    saveActiveProfileId(newId)
+    selectProfile(newId)
   }
 
   function handleDeleteProfile() {
     if (!activeProfile || profiles.length <= 1) return
-    if (mode === "drive") disarmWithFailsafe()
     for (const control of activeControls) {
       db.controls.delete(control.id)
     }
     db.profiles.delete(activeProfile.id)
     const remaining = profiles.find((p) => p.id !== activeProfile.id)
     setEditingControlId(null)
-    setActiveProfileId(remaining?.id ?? null)
-    saveActiveProfileId(remaining?.id ?? null)
+    selectProfile(remaining?.id ?? null)
   }
 
   function handleCommitRename() {
@@ -600,8 +376,7 @@ function GamepadWorkspace({
         })
       })
       setEditingControlId(null)
-      setActiveProfileId(profileId)
-      saveActiveProfileId(profileId)
+      selectProfile(profileId)
     } catch (err) {
       setImportError(
         err instanceof Error ? err.message : m.gamepad_import_error_fallback()
@@ -782,20 +557,7 @@ function GamepadWorkspace({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {mode === "drive" ? (
-            <Button
-              type="button"
-              size="lg"
-              onClick={() => handleModeChange("edit")}
-              className="min-w-28 border-destructive bg-destructive px-5 font-semibold text-white shadow-sm ring-2 shadow-destructive/30 ring-destructive/20 transition-all hover:bg-destructive/90 focus-visible:border-destructive focus-visible:ring-destructive/30 dark:border-red-500/80 dark:bg-red-600 dark:ring-red-500/30 dark:hover:bg-red-500"
-            >
-              <SquareIcon
-                data-icon="inline-start"
-                className="size-3.5 fill-current"
-              />
-              {m.common_stop()}
-            </Button>
-          ) : gamepads.length === 0 ? (
+          {gamepads.length === 0 ? (
             <Tooltip>
               <TooltipTrigger
                 render={<span className="inline-flex cursor-not-allowed" />}
@@ -821,7 +583,8 @@ function GamepadWorkspace({
             <Button
               type="button"
               size="lg"
-              onClick={() => handleModeChange("drive")}
+              disabled={mode === "drive"}
+              onClick={handleStartDriving}
               className="min-w-28 border-emerald-600 bg-emerald-600 px-5 font-semibold text-white shadow-sm shadow-emerald-600/25 transition-all hover:bg-emerald-700 hover:shadow-md hover:shadow-emerald-600/30 focus-visible:border-emerald-600 focus-visible:ring-emerald-600/30 dark:border-emerald-500/80 dark:bg-emerald-600 dark:shadow-emerald-500/20 dark:hover:bg-emerald-500"
             >
               <PlayIcon
@@ -1057,7 +820,7 @@ function GamepadWorkspace({
                     <button
                       key={gp.index}
                       type="button"
-                      onClick={() => setSelectedGamepadIndex(gp.index)}
+                      onClick={() => selectGamepad(gp.index)}
                       className={cn(
                         "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors",
                         gp.index === activeGamepad?.index
@@ -1117,14 +880,8 @@ function GamepadWorkspace({
         devices={devices}
         activeCapture={activeCapture}
         canCapture={gamepads.length > 0}
-        onRequestCapture={(req) => {
-          captureBaselineRef.current = null
-          setActiveCapture(req)
-        }}
-        onCancelCapture={() => {
-          setActiveCapture(null)
-          captureBaselineRef.current = null
-        }}
+        onRequestCapture={requestCapture}
+        onCancelCapture={cancelCapture}
         onUpdate={handleUpdateControl}
       />
     </div>
@@ -1138,7 +895,7 @@ export function GamepadPanel({
   hubs: readonly HubEntry[]
   devices: CollectedDevices
 }) {
-  const db = useGamepadDb()
+  const { db } = useGamepadDrive()
 
   if (!db) {
     return (

@@ -19,21 +19,25 @@ import {
   PowerIcon,
   SquareIcon,
   SunIcon,
-  UnplugIcon,
 } from "lucide-react"
 
 import {
   connectRealHub,
   connectSimulatedHub,
-  disconnectAllHubs,
   shutdownAllHubs,
   startAllPrograms,
-  stopAllPrograms,
+  stopAndDisconnectAllHubs,
   type HubEntry,
 } from "../lib/hub-registry"
 import { m } from "../paraglide/messages"
 
-function StopSplitButton({ disabled }: { disabled: boolean }) {
+function StopSplitButton({
+  disabled,
+  canShutDown,
+}: {
+  disabled: boolean
+  canShutDown: boolean
+}) {
   return (
     <div className="inline-flex">
       <Button
@@ -41,7 +45,7 @@ function StopSplitButton({ disabled }: { disabled: boolean }) {
         size="sm"
         className="rounded-r-none"
         disabled={disabled}
-        onClick={() => void stopAllPrograms()}
+        onClick={() => void stopAndDisconnectAllHubs()}
       >
         <SquareIcon data-icon="inline-start" />
         {m.common_stop()}
@@ -72,7 +76,11 @@ function StopSplitButton({ disabled }: { disabled: boolean }) {
           <TooltipContent>{m.common_more_options()}</TooltipContent>
         </Tooltip>
         <MenuContent side="bottom" align="end">
-          <MenuItem value="shutdown" className="text-destructive">
+          <MenuItem
+            value="shutdown"
+            className="text-destructive"
+            disabled={!canShutDown}
+          >
             <PowerIcon />
             {m.hub_shut_down()}
           </MenuItem>
@@ -87,6 +95,8 @@ interface HeaderActionsProps {
   connecting: boolean
   darkMode: boolean
   onDarkModeChange: (dark: boolean) => void
+  driving?: boolean
+  onStopDriving?: () => void
 }
 
 export function HeaderActions({
@@ -94,6 +104,8 @@ export function HeaderActions({
   connecting,
   darkMode,
   onDarkModeChange,
+  driving = false,
+  onStopDriving,
 }: HeaderActionsProps) {
   const connectedHubs = hubs.filter(
     (h) => h.snapshot.connectionState === "connected"
@@ -181,19 +193,16 @@ export function HeaderActions({
             </Button>
           )}
 
-          {connectedHubs.length > 0 && (
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={anyBusy}
-              onClick={() => void disconnectAllHubs()}
-            >
-              <UnplugIcon data-icon="inline-start" />
-              {m.common_disconnect()}
+          {driving ? (
+            <Button variant="destructive" size="sm" onClick={onStopDriving}>
+              <SquareIcon data-icon="inline-start" className="fill-current" />
+              {m.gamepad_stop_driving()}
             </Button>
+          ) : (
+            connectedHubs.length > 0 && (
+              <StopSplitButton disabled={anyBusy} canShutDown={anyRunning} />
+            )
           )}
-
-          {anyRunning && <StopSplitButton disabled={anyBusy} />}
         </>
       )}
     </div>

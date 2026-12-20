@@ -81,62 +81,135 @@ export function ControlTypeIcon({
   }
 }
 
-function InputChips({ control }: { control: GamepadControl }) {
-  const chips: string[] = []
+interface WiringRow {
+  readonly key: string
+  readonly inputs: readonly (GamepadInputSource | undefined)[]
+  readonly outputs: readonly {
+    readonly prefix?: string
+    readonly targets: readonly MotorTarget[]
+  }[]
+}
+
+function wiringRows(control: GamepadControl): WiringRow[] {
   switch (control.type) {
     case "speed":
-      if (control.inputMode === "axis") {
-        chips.push(formatInputSource(control.axisInput))
-      } else {
-        chips.push(
-          `${formatInputSource(control.positiveInput)} / ${formatInputSource(control.negativeInput)}`
-        )
-      }
-      break
+      return [
+        {
+          key: "main",
+          inputs:
+            control.inputMode === "axis"
+              ? [control.axisInput]
+              : [control.positiveInput, control.negativeInput],
+          outputs: [{ targets: control.targets }],
+        },
+      ]
     case "servo":
-      chips.push(formatInputSource(control.axisInput))
-      break
+      return [
+        {
+          key: "main",
+          inputs: [control.axisInput],
+          outputs: [{ targets: control.targets }],
+        },
+      ]
     case "differential":
       if (control.driveStyle === "arcade") {
-        chips.push(formatInputSource(control.throttleInput))
-        chips.push(formatInputSource(control.turnInput))
-      } else {
-        chips.push(`L: ${formatInputSource(control.leftInput)}`)
-        chips.push(`R: ${formatInputSource(control.rightInput)}`)
+        return [
+          {
+            key: "main",
+            inputs: [control.throttleInput, control.turnInput],
+            outputs: [
+              { prefix: "L", targets: control.leftTargets },
+              { prefix: "R", targets: control.rightTargets },
+            ],
+          },
+        ]
       }
-      break
+      return [
+        {
+          key: "left",
+          inputs: [control.leftInput],
+          outputs: [{ prefix: "L", targets: control.leftTargets }],
+        },
+        {
+          key: "right",
+          inputs: [control.rightInput],
+          outputs: [{ prefix: "R", targets: control.rightTargets }],
+        },
+      ]
     case "two-position":
-      if (control.inputMode === "single-button") {
-        chips.push(formatInputSource(control.toggleInput))
-      } else if (control.inputMode === "two-buttons") {
-        chips.push(formatInputSource(control.extendedInput))
-        chips.push(formatInputSource(control.collapsedInput))
-      } else {
-        chips.push(formatInputSource(control.axisInput))
-      }
-      break
+      return [
+        {
+          key: "main",
+          inputs:
+            control.inputMode === "single-button"
+              ? [control.toggleInput]
+              : control.inputMode === "two-buttons"
+                ? [control.extendedInput, control.collapsedInput]
+                : [control.axisInput],
+          outputs: [{ targets: control.targets }],
+        },
+      ]
     case "stepper":
-      chips.push(formatInputSource(control.stepUpInput))
-      if (control.inputMode === "two-buttons") {
-        chips.push(formatInputSource(control.stepDownInput))
-      }
-      break
+      return [
+        {
+          key: "main",
+          inputs:
+            control.inputMode === "two-buttons"
+              ? [control.stepUpInput, control.stepDownInput]
+              : [control.stepUpInput],
+          outputs: [{ targets: control.targets }],
+        },
+      ]
   }
+}
 
+function InputChip({ input }: { input: GamepadInputSource | undefined }) {
+  const label = formatInputSource(input)
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      {chips.map((label, idx) => (
-        <span
-          key={`${label}-${idx}`}
-          className={cn(
-            "inline-flex items-center rounded-sm border px-2 py-0.5 text-xs font-semibold",
-            label.includes(m.gamepad_input_unassigned())
-              ? "border-dashed border-border bg-card text-foreground"
-              : "border-primary/35 bg-primary/10 text-foreground"
-          )}
-        >
-          {label}
-        </span>
+    <span
+      className={cn(
+        "inline-flex w-fit items-center rounded-sm border px-2 py-0.5 text-xs font-semibold",
+        label.includes(m.gamepad_input_unassigned())
+          ? "border-dashed border-border bg-card text-foreground"
+          : "border-primary/35 bg-primary/10 text-foreground"
+      )}
+    >
+      {label}
+    </span>
+  )
+}
+
+function WiringStrip({
+  control,
+  hubsById,
+}: {
+  control: GamepadControl
+  hubsById: ReadonlyMap<string, HubEntry>
+}) {
+  return (
+    <div className="recessed-well grid grid-cols-[auto_auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 rounded-md px-3 py-2.5">
+      {wiringRows(control).map((row) => (
+        <div key={row.key} className="col-span-full grid grid-cols-subgrid">
+          <div className="flex flex-col gap-1.5">
+            {row.inputs.map((input, idx) => (
+              <InputChip key={idx} input={input} />
+            ))}
+          </div>
+          <ArrowRightIcon
+            className="size-3.5 shrink-0 self-center text-foreground"
+            aria-hidden="true"
+          />
+          <div className="flex flex-col gap-1.5">
+            {row.outputs.map((output, idx) => (
+              <MotorChips
+                key={idx}
+                targets={output.targets}
+                hubsById={hubsById}
+                prefix={output.prefix}
+              />
+            ))}
+          </div>
+        </div>
       ))}
     </div>
   )
@@ -417,33 +490,7 @@ export function GamepadControlCard({
           )}
         </div>
 
-        {/* Visual wiring strip: Type and Controller Input -> Motor Target(s) */}
-        <div className="recessed-well flex flex-wrap items-center justify-between gap-2 rounded-md px-3 py-2">
-          <Badge variant="outline">{meta.label}</Badge>
-          <div className="flex flex-wrap items-center gap-2">
-            <InputChips control={control} />
-            <ArrowRightIcon
-              className="size-3.5 shrink-0 text-foreground"
-              aria-hidden="true"
-            />
-            {control.type === "differential" ? (
-              <div className="flex flex-wrap items-center gap-2">
-                <MotorChips
-                  targets={control.leftTargets}
-                  hubsById={hubsById}
-                  prefix="L"
-                />
-                <MotorChips
-                  targets={control.rightTargets}
-                  hubsById={hubsById}
-                  prefix="R"
-                />
-              </div>
-            ) : (
-              <MotorChips targets={control.targets} hubsById={hubsById} />
-            )}
-          </div>
-        </div>
+        <WiringStrip control={control} hubsById={hubsById} />
 
         {/* Live output meter in Drive mode */}
         {driving && control.enabled && (

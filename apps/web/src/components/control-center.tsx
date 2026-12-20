@@ -17,7 +17,14 @@ import {
   SlidersHorizontalIcon,
   TerminalIcon,
 } from "lucide-react"
-import { createContext, useContext, useEffect, useRef, useState } from "react"
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+} from "react"
 
 import {
   MotorsSection,
@@ -25,6 +32,10 @@ import {
   collectHubDevices,
   findDeviceCategoryByAnchorId,
 } from "../components/device-grids"
+import {
+  GamepadDriveProvider,
+  useGamepadDrive,
+} from "../components/gamepad-drive-provider"
 import { GamepadPanel } from "../components/gamepad-panel"
 import { HeaderActions } from "../components/header-actions"
 import { HubCard } from "../components/hub-card"
@@ -53,6 +64,19 @@ function useWorkspace() {
     throw new Error("Workspace views must be rendered inside ControlCenterPage")
   }
   return context
+}
+
+function WorkspaceHeaderActions(
+  props: Omit<ComponentProps<typeof HeaderActions>, "driving" | "onStopDriving">
+) {
+  const { mode, stopDriving } = useGamepadDrive()
+  return (
+    <HeaderActions
+      {...props}
+      driving={mode === "drive"}
+      onStopDriving={() => stopDriving()}
+    />
+  )
 }
 
 export function ControlCenterPage() {
@@ -91,149 +115,151 @@ export function ControlCenterPage() {
   const allDeviceCount = allDevices.motors.length + allDevices.totalSensors
 
   return (
-    <div className="flex min-h-svh w-full flex-col lg:flex-row">
-      <aside
-        aria-label={m.nav_workspace_aria()}
-        className="flex shrink-0 flex-col border-b border-sidebar-border bg-sidebar text-sidebar-foreground lg:sticky lg:top-0 lg:h-svh lg:w-64 lg:border-r lg:border-b-0"
-      >
-        <Link
-          to="/"
-          className="flex items-center gap-3 px-4 py-4 text-sm font-semibold tracking-tight"
+    <GamepadDriveProvider hubs={hubs}>
+      <div className="flex min-h-svh w-full flex-col lg:flex-row">
+        <aside
+          aria-label={m.nav_workspace_aria()}
+          className="flex shrink-0 flex-col border-b border-sidebar-border bg-sidebar text-sidebar-foreground lg:sticky lg:top-0 lg:h-svh lg:w-64 lg:border-r lg:border-b-0"
         >
-          <img
-            src="/favicon.svg"
-            alt=""
-            aria-hidden="true"
-            className="size-9 shrink-0"
-          />
-          <span>{m.app_name()}</span>
-        </Link>
-
-        {hubs.length > 0 && (
-          <nav
-            aria-label={m.nav_sections_aria()}
-            className="flex gap-1 overflow-x-auto px-3 pb-3 lg:flex-col lg:overflow-x-visible"
+          <Link
+            to="/"
+            className="flex items-center gap-3 px-4 py-4 text-sm font-semibold tracking-tight"
           >
-            <span className="hidden px-2 pt-2 pb-1 text-xs font-medium tracking-wider text-foreground uppercase lg:block">
-              {m.nav_views_heading()}
-            </span>
-            <Link
-              to="/hubs"
-              activeOptions={{ exact: true }}
-              activeProps={{ className: "bg-secondary text-foreground" }}
-              inactiveProps={{
-                className:
-                  "text-muted-foreground hover:bg-secondary/50 hover:text-foreground",
-              }}
-              className="flex shrink-0 items-center justify-between gap-3 rounded-md px-2.5 py-2 text-sm font-medium transition-colors"
+            <img
+              src="/favicon.svg"
+              alt=""
+              aria-hidden="true"
+              className="size-9 shrink-0"
+            />
+            <span>{m.app_name()}</span>
+          </Link>
+
+          {hubs.length > 0 && (
+            <nav
+              aria-label={m.nav_sections_aria()}
+              className="flex gap-1 overflow-x-auto px-3 pb-3 lg:flex-col lg:overflow-x-visible"
             >
-              <span className="flex items-center gap-2">
-                <CpuIcon className="size-4" />
-                {m.nav_hubs()}
+              <span className="hidden px-2 pt-2 pb-1 text-xs font-medium tracking-wider text-foreground uppercase lg:block">
+                {m.nav_views_heading()}
               </span>
-              <Badge variant="outline" className="font-mono">
-                {hubs.length}
-              </Badge>
-            </Link>
+              <Link
+                to="/hubs"
+                activeOptions={{ exact: true }}
+                activeProps={{ className: "bg-secondary text-foreground" }}
+                inactiveProps={{
+                  className:
+                    "text-muted-foreground hover:bg-secondary/50 hover:text-foreground",
+                }}
+                className="flex shrink-0 items-center justify-between gap-3 rounded-md px-2.5 py-2 text-sm font-medium transition-colors"
+              >
+                <span className="flex items-center gap-2">
+                  <CpuIcon className="size-4" />
+                  {m.nav_hubs()}
+                </span>
+                <Badge variant="outline" className="font-mono">
+                  {hubs.length}
+                </Badge>
+              </Link>
 
-            <Link
-              to="/motors-sensors"
-              activeOptions={{ exact: true }}
-              activeProps={{ className: "bg-secondary text-foreground" }}
-              inactiveProps={{
-                className:
-                  "text-muted-foreground hover:bg-secondary/50 hover:text-foreground",
-              }}
-              className="flex shrink-0 items-center justify-between gap-3 rounded-md px-2.5 py-2 text-sm font-medium transition-colors"
-            >
-              <span className="flex items-center gap-2">
-                <SlidersHorizontalIcon className="size-4" />
-                {m.nav_motors_sensors()}
-              </span>
-              <Badge variant="outline" className="font-mono">
-                {allDeviceCount}
-              </Badge>
-            </Link>
+              <Link
+                to="/motors-sensors"
+                activeOptions={{ exact: true }}
+                activeProps={{ className: "bg-secondary text-foreground" }}
+                inactiveProps={{
+                  className:
+                    "text-muted-foreground hover:bg-secondary/50 hover:text-foreground",
+                }}
+                className="flex shrink-0 items-center justify-between gap-3 rounded-md px-2.5 py-2 text-sm font-medium transition-colors"
+              >
+                <span className="flex items-center gap-2">
+                  <SlidersHorizontalIcon className="size-4" />
+                  {m.nav_motors_sensors()}
+                </span>
+                <Badge variant="outline" className="font-mono">
+                  {allDeviceCount}
+                </Badge>
+              </Link>
 
-            <Link
-              to="/gamepad"
-              activeOptions={{ exact: true }}
-              activeProps={{ className: "bg-secondary text-foreground" }}
-              inactiveProps={{
-                className:
-                  "text-muted-foreground hover:bg-secondary/50 hover:text-foreground",
-              }}
-              className="flex shrink-0 items-center justify-between gap-3 rounded-md px-2.5 py-2 text-sm font-medium transition-colors"
-            >
-              <span className="flex items-center gap-2">
-                <Gamepad2Icon className="size-4" />
-                {m.nav_gamepad()}
-              </span>
-              <Badge variant="outline" className="font-mono">
-                {connectedGamepadCount}
-              </Badge>
-            </Link>
+              <Link
+                to="/gamepad"
+                activeOptions={{ exact: true }}
+                activeProps={{ className: "bg-secondary text-foreground" }}
+                inactiveProps={{
+                  className:
+                    "text-muted-foreground hover:bg-secondary/50 hover:text-foreground",
+                }}
+                className="flex shrink-0 items-center justify-between gap-3 rounded-md px-2.5 py-2 text-sm font-medium transition-colors"
+              >
+                <span className="flex items-center gap-2">
+                  <Gamepad2Icon className="size-4" />
+                  {m.nav_gamepad()}
+                </span>
+                <Badge variant="outline" className="font-mono">
+                  {connectedGamepadCount}
+                </Badge>
+              </Link>
 
-            <Link
-              to="/console"
-              activeOptions={{ exact: true }}
-              activeProps={{ className: "bg-secondary text-foreground" }}
-              inactiveProps={{
-                className:
-                  "text-muted-foreground hover:bg-secondary/50 hover:text-foreground",
-              }}
-              className="flex shrink-0 items-center justify-between gap-3 rounded-md px-2.5 py-2 text-sm font-medium transition-colors"
-            >
-              <span className="flex items-center gap-2">
-                <TerminalIcon className="size-4" />
-                {m.nav_console()}
-              </span>
-            </Link>
-          </nav>
-        )}
-      </aside>
-
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex min-h-16 flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 lg:px-6">
-          <h1 className="text-base font-semibold">
-            {hubs.length > 0
-              ? m.nav_header_workspace()
-              : m.nav_header_get_started()}
-          </h1>
-          <HeaderActions
-            hubs={hubs}
-            connecting={connecting}
-            darkMode={darkMode}
-            onDarkModeChange={(dark) => {
-              setDarkMode(dark)
-              saveDarkMode(dark)
-            }}
-          />
-        </header>
-
-        <main className="flex min-w-0 flex-1 flex-col gap-4 p-4 lg:p-6">
-          {error && (
-            <Alert variant="destructive">
-              <AlertCircleIcon />
-              <AlertTitle>{m.app_connection_error_title()}</AlertTitle>
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
+              <Link
+                to="/console"
+                activeOptions={{ exact: true }}
+                activeProps={{ className: "bg-secondary text-foreground" }}
+                inactiveProps={{
+                  className:
+                    "text-muted-foreground hover:bg-secondary/50 hover:text-foreground",
+                }}
+                className="flex shrink-0 items-center justify-between gap-3 rounded-md px-2.5 py-2 text-sm font-medium transition-colors"
+              >
+                <span className="flex items-center gap-2">
+                  <TerminalIcon className="size-4" />
+                  {m.nav_console()}
+                </span>
+              </Link>
+            </nav>
           )}
+        </aside>
 
-          <WorkspaceContext.Provider
-            value={{
-              hubs,
-              histories,
-              allDevices,
-              deviceFilter,
-              setDeviceFilter,
-            }}
-          >
-            <Outlet />
-          </WorkspaceContext.Provider>
-        </main>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <header className="flex min-h-16 flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 lg:px-6">
+            <h1 className="text-base font-semibold">
+              {hubs.length > 0
+                ? m.nav_header_workspace()
+                : m.nav_header_get_started()}
+            </h1>
+            <WorkspaceHeaderActions
+              hubs={hubs}
+              connecting={connecting}
+              darkMode={darkMode}
+              onDarkModeChange={(dark) => {
+                setDarkMode(dark)
+                saveDarkMode(dark)
+              }}
+            />
+          </header>
+
+          <main className="flex min-w-0 flex-1 flex-col gap-4 p-4 lg:p-6">
+            {error && (
+              <Alert variant="destructive">
+                <AlertCircleIcon />
+                <AlertTitle>{m.app_connection_error_title()}</AlertTitle>
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            )}
+
+            <WorkspaceContext.Provider
+              value={{
+                hubs,
+                histories,
+                allDevices,
+                deviceFilter,
+                setDeviceFilter,
+              }}
+            >
+              <Outlet />
+            </WorkspaceContext.Provider>
+          </main>
+        </div>
       </div>
-    </div>
+    </GamepadDriveProvider>
   )
 }
 
@@ -277,7 +303,7 @@ export function MotorsSensorsPage() {
         window.matchMedia("(prefers-reduced-motion: reduce)").matches
       element.scrollIntoView({
         behavior: prefersReducedMotion ? "auto" : "smooth",
-        block: "center",
+        block: "start",
       })
       element.focus({ preventScroll: true })
     }

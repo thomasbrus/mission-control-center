@@ -45,7 +45,7 @@ export function ColorSensorCard({
     <Card
       id={id}
       tabIndex={id ? -1 : undefined}
-      className="scroll-mt-6 focus:outline-none"
+      className="scroll-mt-4 focus:outline-none lg:scroll-mt-6"
     >
       <CardHeader>
         <div className="flex items-center justify-between gap-2">
@@ -107,7 +107,7 @@ export function ColorSensorCard({
           <div className="flex flex-col justify-between gap-3">
             <div className="instrument-screen grid grid-cols-3 gap-2 rounded-md p-3 font-mono tabular-nums">
               <div className="flex flex-col">
-                <span className="text-[10px] text-muted-foreground">
+                <span className="text-[10px] text-muted-foreground uppercase">
                   {m.sensor_color_metric_hue()}
                 </span>
                 <span className="text-base font-semibold text-foreground">
@@ -115,7 +115,7 @@ export function ColorSensorCard({
                 </span>
               </div>
               <div className="flex flex-col">
-                <span className="text-[10px] text-muted-foreground">
+                <span className="text-[10px] text-muted-foreground uppercase">
                   {m.sensor_color_metric_sat()}
                 </span>
                 <span className="text-base font-semibold text-foreground">
@@ -123,7 +123,7 @@ export function ColorSensorCard({
                 </span>
               </div>
               <div className="flex flex-col">
-                <span className="text-[10px] text-muted-foreground">
+                <span className="text-[10px] text-muted-foreground uppercase">
                   {m.sensor_color_metric_reflect()}
                 </span>
                 <span className="text-base font-semibold text-primary">

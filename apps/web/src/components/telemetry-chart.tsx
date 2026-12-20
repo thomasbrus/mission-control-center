@@ -10,28 +10,70 @@ import type {
   MotorSample,
   UltrasonicSample,
 } from "../lib/telemetry-history"
+import {
+  FULL_TURN_DEG,
+  HALF_TURN_DEG,
+  toMotorPosition,
+} from "../lib/motor-display"
 import { m } from "../paraglide/messages"
 
-export type MotorChartMetric = "speed" | "angle" | "load"
+/**
+ * Passing the `scaleLinear` factory makes the chart infer its domain from the
+ * data, so fixed vertical bounds need a pre-configured scale instance.
+ */
+function fixedLinearScale(domain: [number, number]) {
+  return scaleLinear(domain, [0, 1]).clamp(true)
+}
 
-export function computeAngleDomain(
-  samples: readonly Pick<MotorSample, "angle">[]
-): [number, number] {
-  if (samples.length === 0) {
-    return [-45, 45]
-  }
-  let min = Infinity
-  let max = -Infinity
-  for (const sample of samples) {
-    if (sample.angle < min) min = sample.angle
-    if (sample.angle > max) max = sample.angle
-  }
-  const span = max - min
-  if (span === 0) {
-    return [min - 45, max + 45]
-  }
-  const pad = Math.max(10, Math.ceil(span * 0.15))
-  return [Math.floor(min - pad), Math.ceil(max + pad)]
+export type MotorChartMetric = "speed" | "position" | "load"
+
+interface PositionRow {
+  t: number
+  position: number | null
+}
+
+function range(start: number, end: number): number[] {
+  return Array.from(
+    { length: Math.max(0, end - start + 1) },
+    (_, i) => start + i
+  )
+}
+
+/**
+ * Converts accumulated rotation angles into positions (-180° to 180°). Each
+ * wrap extends the line to the chart edge and splits it with a null gap, so
+ * wraps don't render as vertical jumps across the chart.
+ */
+export function toPositionSamples(
+  samples: readonly Pick<MotorSample, "t" | "angle">[]
+): PositionRow[] {
+  const turnOf = (angle: number) =>
+    Math.floor((angle + HALF_TURN_DEG) / FULL_TURN_DEG)
+  const rows: PositionRow[] = []
+  samples.forEach((sample, index) => {
+    const previous = samples[index - 1]
+    if (previous) {
+      const from = previous.angle
+      const to = sample.angle
+      const rising = to > from
+      const crossed = rising
+        ? range(turnOf(from) + 1, turnOf(to))
+        : range(turnOf(to) + 1, turnOf(from)).reverse()
+      for (const turn of crossed) {
+        const boundary = turn * FULL_TURN_DEG - HALF_TURN_DEG
+        const t =
+          previous.t +
+          ((boundary - from) / (to - from)) * (sample.t - previous.t)
+        rows.push(
+          { t, position: rising ? HALF_TURN_DEG : -HALF_TURN_DEG },
+          { t, position: null },
+          { t, position: rising ? -HALF_TURN_DEG : HALF_TURN_DEG }
+        )
+      }
+    }
+    rows.push({ t: sample.t, position: toMotorPosition(sample.angle) })
+  })
+  return rows
 }
 
 interface MotorTelemetryChartProps {
@@ -65,34 +107,41 @@ export function MotorTelemetryChart({
     return last > first ? [first, last] : [first, first + 1]
   }, [rows])
 
+  const points = useMemo(
+    () =>
+      metric === "position"
+        ? toPositionSamples(rows).map(({ t, position }) => ({
+            t,
+            value: position,
+          }))
+        : rows.map((row) => ({ t: row.t, value: row[metric] })),
+    [rows, metric]
+  )
+
   const yDomain = useMemo((): [number, number] => {
     if (metric === "speed") {
       return [-maxSpeed, maxSpeed]
     }
-    if (metric === "angle") {
-      return computeAngleDomain(rows)
+    if (metric === "position") {
+      return [-HALF_TURN_DEG, HALF_TURN_DEG]
     }
     return [0, Math.max(100, maxTorque)]
-  }, [metric, maxSpeed, maxTorque, rows])
+  }, [metric, maxSpeed, maxTorque])
 
   const accent =
     metric === "speed"
       ? "var(--chart-1)"
-      : metric === "angle"
+      : metric === "position"
         ? "var(--chart-4)"
         : "var(--chart-2)"
 
-  const showZeroRule =
-    metric === "speed" ||
-    (metric === "angle" && yDomain[0] <= 0 && yDomain[1] >= 0)
+  const showZeroRule = metric !== "load"
 
   const definition = useMemo(() => {
     const yTicks =
-      metric === "speed"
-        ? [-maxSpeed, 0, maxSpeed]
-        : metric === "angle"
-          ? [yDomain[0], Math.round((yDomain[0] + yDomain[1]) / 2), yDomain[1]]
-          : [0, Math.round(yDomain[1] / 2), yDomain[1]]
+      metric === "load"
+        ? [0, Math.round(yDomain[1] / 2), yDomain[1]]
+        : [yDomain[0], 0, yDomain[1]]
 
     return defineChart({
       marks: [
@@ -106,15 +155,16 @@ export function MotorTelemetryChart({
               }),
             ]
           : []),
-        areaY(rows, {
+        areaY(points, {
           x: "t",
-          y: metric,
+          y1: 0,
+          y2: "value",
           fill: accent,
           fillOpacity: 0.14,
         }),
-        lineY(rows, {
+        lineY(points, {
           x: "t",
-          y: metric,
+          y: "value",
           stroke: accent,
           strokeWidth: 2,
         }),
@@ -126,14 +176,13 @@ export function MotorTelemetryChart({
           axis: false,
         },
         y: {
-          scale: scaleLinear,
-          domain: yDomain,
+          scale: fixedLinearScale(yDomain),
           grid: true,
           axis: {
             ticks: {
               values: yTicks,
               format: (value) =>
-                metric === "angle"
+                metric === "position"
                   ? `${Math.round(value)}°`
                   : `${Math.round(value)}`,
             },
@@ -144,7 +193,7 @@ export function MotorTelemetryChart({
         top: 8,
         right: 8,
         bottom: 8,
-        left: metric === "angle" ? 44 : 38,
+        left: metric === "position" ? 44 : 38,
       },
       theme: {
         foreground: "var(--instrument-screen-muted)",
@@ -152,7 +201,7 @@ export function MotorTelemetryChart({
         axis: "var(--border)",
       },
     })
-  }, [rows, metric, accent, showZeroRule, maxSpeed, xDomain, yDomain])
+  }, [points, metric, accent, showZeroRule, xDomain, yDomain])
 
   return (
     <div className="instrument-screen overflow-hidden rounded-md px-2 py-1.5">
@@ -219,8 +268,7 @@ export function ForceTelemetryChart({
           axis: false,
         },
         y: {
-          scale: scaleLinear,
-          domain: [0, 10],
+          scale: fixedLinearScale([0, 10]),
           grid: true,
           axis: {
             ticks: {
@@ -301,8 +349,7 @@ export function ReflectionTelemetryChart({
           axis: false,
         },
         y: {
-          scale: scaleLinear,
-          domain: [0, 100],
+          scale: fixedLinearScale([0, 100]),
           grid: true,
           axis: {
             ticks: {
@@ -386,8 +433,7 @@ export function DistanceTelemetryChart({
           axis: false,
         },
         y: {
-          scale: scaleLinear,
-          domain: [0, 2000],
+          scale: fixedLinearScale([0, 2000]),
           grid: true,
           axis: {
             ticks: {
@@ -466,8 +512,7 @@ export function ProximityTelemetryChart({
           axis: false,
         },
         y: {
-          scale: scaleLinear,
-          domain: [0, 100],
+          scale: fixedLinearScale([0, 100]),
           grid: true,
           axis: {
             ticks: {

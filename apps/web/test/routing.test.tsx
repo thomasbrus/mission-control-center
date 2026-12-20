@@ -1,5 +1,5 @@
 import { createMemoryHistory, createRouter } from "@tanstack/react-router"
-import { screen, waitFor } from "@testing-library/react"
+import { screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, expect, it } from "vitest"
 
@@ -15,6 +15,7 @@ import { routeTree } from "../src/routeTree.gen"
 import { renderApp } from "./render"
 
 afterEach(async () => {
+  Reflect.deleteProperty(navigator, "getGamepads")
   await disconnectAllHubs()
   resetHubRegistryForTests()
 })
@@ -209,4 +210,63 @@ it("links hub card motors and sensors to matching cards on /motors-sensors", asy
     }
   }
   expect(anchorIds.size).toBe(8)
+})
+
+it("keeps driving with a controller while viewing other sections", async () => {
+  const user = userEvent.setup()
+  const gamepad = {
+    index: 0,
+    id: "Test Controller",
+    mapping: "standard",
+    connected: true,
+    axes: [0, 0, 0, 0],
+    buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })),
+  }
+  Object.defineProperty(navigator, "getGamepads", {
+    configurable: true,
+    value: () => [gamepad],
+  })
+  await connectSimulatedHub(false)
+  const { router } = renderApp("/gamepad")
+
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Drive" })).toBeEnabled()
+  )
+  await user.click(screen.getByRole("button", { name: "Drive" }))
+  expect(screen.getByRole("button", { name: "Drive" })).toBeDisabled()
+  expect(
+    screen.getByRole("button", { name: "Stop driving" })
+  ).toBeInTheDocument()
+
+  await user.click(screen.getByRole("link", { name: /Motors & Sensors/i }))
+  await waitFor(() => {
+    expect(router.state.location.pathname).toBe("/motors-sensors")
+  })
+
+  expect(screen.queryByRole("button", { name: "Stop" })).not.toBeInTheDocument()
+  await user.click(screen.getByRole("button", { name: "Stop driving" }))
+  expect(
+    screen.queryByRole("button", { name: "Stop driving" })
+  ).not.toBeInTheDocument()
+  expect(screen.getByRole("button", { name: "Stop" })).toBeInTheDocument()
+
+  await user.click(screen.getByRole("link", { name: /Gamepad/i }))
+  expect(await screen.findByRole("button", { name: "Drive" })).toBeEnabled()
+})
+
+it("stops and disconnects all hubs from the header", async () => {
+  const user = userEvent.setup()
+  await connectSimulatedHub(false)
+  const { router } = renderApp("/hubs")
+
+  const header = within(await screen.findByRole("banner"))
+  expect(
+    header.queryByRole("button", { name: "Disconnect" })
+  ).not.toBeInTheDocument()
+  await user.click(header.getByRole("button", { name: "Stop" }))
+
+  await waitFor(() => {
+    expect(getHubRegistrySnapshot().hubs).toHaveLength(0)
+    expect(router.state.location.pathname).toBe("/setup")
+  })
 })

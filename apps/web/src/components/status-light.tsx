@@ -176,7 +176,7 @@ export function StatusLight({
 
         <div className="relative z-10 flex items-center gap-1.5 font-mono text-xs text-foreground tabular-nums">
           <PowerIcon className="size-3" />
-          <span>
+          <span className="uppercase">
             {isLit ? `${parsed.h}° · ${parsed.v}%` : m.status_light_off()}
           </span>
         </div>
