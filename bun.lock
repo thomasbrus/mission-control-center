@@ -59,6 +59,7 @@
       "version": "0.1.0",
       "devDependencies": {
         "@pybricks/mpy-cross-v6": "latest",
+        "@types/node": "^22",
         "@types/web-bluetooth": "^0.0.21",
         "typescript": "^6.0.2",
         "vitest": "^5.1.0",

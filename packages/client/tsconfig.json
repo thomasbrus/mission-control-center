@@ -1,6 +1,7 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
+    "types": ["web-bluetooth", "node"],
     "noEmit": true
   },
   "include": ["src", "runtime", "test"]

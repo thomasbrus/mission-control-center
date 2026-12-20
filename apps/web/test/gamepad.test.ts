@@ -38,6 +38,7 @@ import {
   formatKeyboardKey,
   getControlInputSource,
   profileNeedsGamepad,
+  type GamepadControl,
 } from "../src/lib/gamepad/types"
 import { collectHubDevices } from "../src/components/device-grids"
 import { GamepadDriveProvider } from "../src/components/gamepad-drive-provider"
@@ -332,7 +333,8 @@ function makeInputFrame({
 describe("keyboard, on-screen, and legacy profile compatibility", () => {
   it("treats legacy controls without inputSource as gamepad controls", () => {
     const legacy = createDefaultControl("p1", "speed", 0)
-    const { inputSource: _omitted, ...withoutSource } = legacy
+    const { inputSource: _omitted, ...withoutSourceRest } = legacy
+    const withoutSource: GamepadControl = withoutSourceRest
     expect(getControlInputSource(withoutSource)).toBe("gamepad")
     expect(profileNeedsGamepad([withoutSource])).toBe(true)
 
