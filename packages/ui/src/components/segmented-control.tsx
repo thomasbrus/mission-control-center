@@ -49,7 +49,7 @@ function SegmentedControlItem({
   return (
     <SegmentedControlItemPrimitive
       className={cn(
-        "inline-flex h-6 flex-1 shrink-0 items-center justify-center gap-1.5 rounded-sm px-2.5 text-xs font-medium whitespace-nowrap text-foreground transition-colors outline-none select-none focus-visible:ring-2 focus-visible:ring-ring data-disabled:pointer-events-none data-disabled:opacity-50",
+        "inline-flex h-6 flex-1 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-sm px-2.5 text-xs font-medium whitespace-nowrap text-foreground transition-colors outline-none select-none hover:bg-foreground/6 focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed dark:hover:bg-foreground/10 data-checked:hover:bg-transparent dark:data-checked:hover:bg-transparent data-disabled:pointer-events-none data-disabled:opacity-50",
         className
       )}
       {...props}

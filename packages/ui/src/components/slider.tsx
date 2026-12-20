@@ -135,7 +135,7 @@ function Slider({
       <SliderControl className="group/slider relative flex w-full cursor-pointer touch-none items-center py-2.5 select-none data-disabled:cursor-not-allowed data-disabled:opacity-50 data-vertical:h-full data-vertical:min-h-40 data-vertical:w-auto data-vertical:flex-col data-vertical:px-2 data-vertical:py-0">
         <SliderTrack
           className={cn(
-            "relative grow overflow-hidden select-none",
+            "relative grow overflow-hidden transition-shadow select-none group-hover/slider:ring-1 group-hover/slider:ring-primary/35",
             variant === "fader"
               ? "recessed-well rounded-sm data-horizontal:h-3 data-horizontal:w-full data-vertical:h-full data-vertical:w-3"
               : "rounded-full bg-input/90 data-horizontal:h-1.5 data-horizontal:w-full data-vertical:h-full data-vertical:w-1.5"
@@ -193,10 +193,10 @@ function Slider({
             }
             className={cn(
               variant === "fader"
-                ? "tactile-cap flex h-6 w-5 shrink-0 items-center justify-center rounded-sm border border-border bg-card ring-ring/40 transition-[color,box-shadow] select-none hover:border-primary/70 focus-visible:ring-2 focus-visible:outline-hidden disabled:pointer-events-none disabled:opacity-50 has-[:focus-visible]:ring-2 has-[:focus-visible]:outline-hidden data-[dragging]:border-primary data-[dragging]:ring-2 dark:bg-secondary"
-                : "block size-4 shrink-0 rounded-full border border-primary bg-white shadow-xs ring-ring/40 transition-[color,box-shadow] select-none hover:ring-2 focus-visible:ring-2 focus-visible:outline-hidden disabled:pointer-events-none disabled:opacity-50 has-[:focus-visible]:ring-2 has-[:focus-visible]:outline-hidden data-[dragging]:ring-2",
+                ? "tactile-cap flex h-6 w-5 shrink-0 items-center justify-center rounded-sm border border-border bg-card ring-ring/40 transition-[color,background-color,border-color,box-shadow] select-none group-hover/slider:border-primary/70 group-hover/slider:bg-muted/70 group-hover/slider:ring-2 group-hover/slider:ring-primary/25 focus-visible:ring-2 focus-visible:outline-hidden disabled:pointer-events-none disabled:opacity-50 has-[:focus-visible]:ring-2 has-[:focus-visible]:outline-hidden data-[dragging]:border-primary data-[dragging]:ring-2 dark:bg-secondary dark:group-hover/slider:bg-secondary/90"
+                : "block size-4 shrink-0 rounded-full border border-primary bg-white shadow-xs ring-ring/40 transition-[color,box-shadow,transform] select-none group-hover/slider:scale-105 group-hover/slider:ring-2 focus-visible:ring-2 focus-visible:outline-hidden disabled:pointer-events-none disabled:opacity-50 has-[:focus-visible]:ring-2 has-[:focus-visible]:outline-hidden data-[dragging]:ring-2",
               sticky &&
-                "not-data-[dragging]:transition-[inset-inline-start,left,bottom,color,box-shadow] not-data-[dragging]:duration-150 not-data-[dragging]:ease-out"
+                "not-data-[dragging]:transition-[inset-inline-start,left,bottom,color,background-color,border-color,box-shadow,transform] not-data-[dragging]:duration-150 not-data-[dragging]:ease-out"
             )}
           >
             {variant === "fader" && (
