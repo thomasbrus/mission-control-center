@@ -128,7 +128,7 @@ it("shows HSV for both color sensors without recoloring reflection telemetry", (
       element.getAttribute("stroke")
     )
   const original = strokes()
-  expect(original).toContain("var(--chart-1)")
+  expect(original).toContain("var(--muted-foreground)")
   rerender(renderCards(120))
   expect(strokes()).toEqual(original)
   expect(
