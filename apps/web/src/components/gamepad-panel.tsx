@@ -41,6 +41,7 @@ import {
   DownloadIcon,
   EllipsisVerticalIcon,
   Gamepad2Icon,
+  KeyboardIcon,
   PencilIcon,
   PlayIcon,
   PlusIcon,
@@ -60,8 +61,15 @@ import {
 } from "../lib/gamepad/db"
 import {
   CONTROL_TYPE_META,
+  findMotorTargetConflicts,
+  formatKeyboardKey,
   getControlInputs,
+  getControlKeyboardBindings,
   getControlTargets,
+  getMotorTargetKey,
+  profileHasEnabledControls,
+  profileHasReadyControls,
+  profileUsesKeyboard,
   type ControlType,
   type GamepadControl,
   type GamepadProfile,
@@ -104,8 +112,11 @@ function GamepadWorkspace({
     activeCapture,
     requestCapture,
     cancelCapture,
+    setOnScreenValues,
+    triggerOnScreenAction,
+    clearOnScreenControl,
   } = useGamepadDrive()
-  const { gamepads, liveFeedback } = useGamepadLive()
+  const { gamepads, liveFeedback, pressedKeys } = useGamepadLive()
 
   const [importError, setImportError] = useState<string | null>(null)
   const [renaming, setRenaming] = useState(false)
@@ -258,8 +269,18 @@ function GamepadWorkspace({
 
   function handleAddControl(type: ControlType) {
     if (!activeProfile) return
-    const first = devices.motors[0]
-    const second = devices.motors[1]
+    const usedMotorKeys = new Set<string>()
+    for (const control of activeControls) {
+      if (!control.enabled) continue
+      for (const target of getControlTargets(control)) {
+        usedMotorKeys.add(getMotorTargetKey(target))
+      }
+    }
+    const availableMotors = devices.motors.filter(
+      (item) => !usedMotorKeys.has(`${item.entry.id}:${item.port}`)
+    )
+    const first = availableMotors[0]
+    const second = availableMotors[1]
     const t1 = first
       ? createMotorTarget(first.entry.id, first.entry.displayName, first.port)
       : undefined
@@ -388,6 +409,26 @@ function GamepadWorkspace({
   const connectedHubs = hubs.filter(
     (h) => h.snapshot.connectionState === "connected"
   )
+  const hubsById = new Map(hubs.map((h) => [h.id, h]))
+  const motorConflicts = findMotorTargetConflicts(activeControls)
+  const conflictingMotorKeys = new Set(motorConflicts.map((c) => c.key))
+  const hasEnabledControls = profileHasEnabledControls(activeControls)
+  const gamepadConnected = gamepads.length > 0
+  const hasReadyControls = profileHasReadyControls(
+    activeControls,
+    gamepadConnected
+  )
+  const usesKeyboard = profileUsesKeyboard(activeControls)
+  const driveDisabledReason =
+    motorConflicts.length > 0
+      ? m.controls_conflict_drive_blocked()
+      : activeControls.length === 0
+        ? m.gamepad_add_control_to_drive_tooltip()
+        : !hasEnabledControls
+          ? m.gamepad_activate_control_to_drive_tooltip()
+          : !hasReadyControls
+            ? m.gamepad_connect_to_drive_tooltip()
+            : null
 
   return (
     <div className="flex flex-col gap-4">
@@ -558,7 +599,7 @@ function GamepadWorkspace({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {gamepads.length === 0 ? (
+          {driveDisabledReason ? (
             <Tooltip>
               <TooltipTrigger
                 render={<span className="inline-flex cursor-not-allowed" />}
@@ -577,7 +618,7 @@ function GamepadWorkspace({
                 </Button>
               </TooltipTrigger>
               <TooltipContent side="bottom" align="end">
-                {m.gamepad_connect_to_drive_tooltip()}
+                {driveDisabledReason}
               </TooltipContent>
             </Tooltip>
           ) : (
@@ -657,6 +698,39 @@ function GamepadWorkspace({
               </Menu>
             )}
           </div>
+
+          {mode === "edit" && motorConflicts.length > 0 && (
+            <Alert variant="destructive">
+              <AlertTriangleIcon className="size-4" />
+              <AlertTitle>{m.controls_conflict_title()}</AlertTitle>
+              <AlertDescription className="flex flex-col gap-1.5">
+                <p>{m.controls_conflict_description()}</p>
+                <ul className="list-disc pl-4">
+                  {motorConflicts.map((conflict) => {
+                    const hubLabel =
+                      hubsById.get(conflict.hubId)?.displayName ??
+                      conflict.hubName
+                    const controlsLabel =
+                      conflict.sameControlOverlap &&
+                      conflict.controlNames.length === 1
+                        ? m.controls_conflict_left_right({
+                            control: conflict.controlNames[0]!,
+                          })
+                        : conflict.controlNames.join(", ")
+                    return (
+                      <li key={conflict.key}>
+                        {m.controls_conflict_entry({
+                          hub: hubLabel,
+                          port: conflict.port,
+                          controls: controlsLabel,
+                        })}
+                      </li>
+                    )
+                  })}
+                </ul>
+              </AlertDescription>
+            </Alert>
+          )}
 
           {mode === "edit" &&
             offlineHubs.length > 0 &&
@@ -739,9 +813,14 @@ function GamepadWorkspace({
                   key={control.id}
                   control={control}
                   driving={mode === "drive"}
+                  gamepadConnected={gamepadConnected}
                   selected={editingControlId === control.id}
                   hubs={hubs}
+                  conflictingMotorKeys={
+                    control.enabled ? conflictingMotorKeys : undefined
+                  }
                   feedback={liveFeedback.get(control.id)}
+                  pressedKeys={pressedKeys}
                   onConfigure={() => setEditingControlId(control.id)}
                   onDelete={() => handleDeleteControl(control.id)}
                   onToggleEnabled={(enabled) =>
@@ -750,6 +829,13 @@ function GamepadWorkspace({
                   onHoverChange={(hovered) =>
                     setHoveredControlId(hovered ? control.id : null)
                   }
+                  onScreenValuesChange={(primary, secondary) =>
+                    setOnScreenValues(control.id, primary, secondary)
+                  }
+                  onScreenTrigger={(channel) =>
+                    triggerOnScreenAction(control.id, channel)
+                  }
+                  onScreenClear={() => clearOnScreenControl(control.id)}
                 />
               ))}
             </div>
@@ -840,7 +926,7 @@ function GamepadWorkspace({
                 gamepad={activeGamepad}
                 mappedInputs={allMappedInputs}
                 focusedInputs={focusedInputs}
-                capturing={activeCapture !== null}
+                capturing={activeCapture?.source === "gamepad"}
                 driving={mode === "drive"}
               />
 
@@ -859,14 +945,78 @@ function GamepadWorkspace({
                   {m.gamepad_edit_ready_suffix()}
                 </Text>
               )}
+              {mode === "edit" && !activeGamepad && !driveDisabledReason && (
+                <Text variant="muted">
+                  {m.gamepad_edit_ready_general_prefix()}
+                  <strong className="text-foreground">
+                    {m.gamepad_drive_button()}
+                  </strong>
+                  {m.gamepad_edit_ready_general_suffix()}
+                </Text>
+              )}
             </CardContent>
           </Card>
+
+          {usesKeyboard && (
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="flex items-center gap-2">
+                  <KeyboardIcon className="size-4 shrink-0 text-primary" />
+                  {m.controls_keyboard_summary_heading()}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-3">
+                <div className="flex flex-col gap-2">
+                  {activeControls
+                    .filter(
+                      (c) =>
+                        c.enabled && getControlKeyboardBindings(c).length > 0
+                    )
+                    .map((control) => (
+                      <div
+                        key={control.id}
+                        className="flex items-center justify-between gap-2"
+                      >
+                        <Text variant="label" className="truncate">
+                          {control.name ||
+                            CONTROL_TYPE_META[control.type].label}
+                        </Text>
+                        <div className="flex flex-wrap justify-end gap-1">
+                          {getControlKeyboardBindings(control).map(
+                            (binding, idx) => {
+                              const active =
+                                mode === "drive" &&
+                                pressedKeys.has(binding.code)
+                              return (
+                                <kbd
+                                  key={`${binding.code}-${idx}`}
+                                  className={cn(
+                                    "inline-flex items-center rounded-sm border px-1.5 py-0.5 font-mono text-xs font-semibold transition-colors",
+                                    active
+                                      ? "border-primary bg-primary text-primary-foreground"
+                                      : "border-border bg-secondary text-foreground"
+                                  )}
+                                >
+                                  {formatKeyboardKey(binding)}
+                                </kbd>
+                              )
+                            }
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                </div>
+                <Text variant="muted">{m.controls_keyboard_active_hint()}</Text>
+              </CardContent>
+            </Card>
+          )}
         </div>
       </div>
 
       {/* Right-Side Slide-Over Drawer for Control Configuration */}
       <GamepadControlDrawer
         control={editingControl}
+        allControls={activeControls}
         open={editingControl !== null && mode === "edit"}
         onOpenChange={(open) => {
           if (!open) {
@@ -900,7 +1050,7 @@ export function GamepadPanel({
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Gamepad2Icon className="size-5" />
-            {m.nav_gamepad()}
+            {m.nav_controls()}
           </CardTitle>
         </CardHeader>
       </Card>

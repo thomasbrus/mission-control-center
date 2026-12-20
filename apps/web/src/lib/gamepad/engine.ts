@@ -3,10 +3,13 @@ import type { Motor, StopModeName } from "@workspace/client"
 import { m } from "../../paraglide/messages"
 import type { HubEntry } from "../hub-registry"
 import {
+  getControlInputSource,
+  isControlReadyToDrive,
   getControlTargets,
   type DifferentialControl,
   type GamepadControl,
   type GamepadInputSource,
+  type KeyboardKeyBinding,
   type MotorTarget,
   type ResponseCurve,
   type ServoControl,
@@ -28,6 +31,44 @@ export interface GamepadSnapshot {
   readonly buttons: readonly GamepadButtonSnapshot[]
 }
 
+export interface OnScreenControlState {
+  readonly primary: number
+  readonly secondary: number
+  readonly triggerPrimary: number
+  readonly triggerSecondary: number
+}
+
+export interface ControlInputFrame {
+  readonly gamepad: GamepadSnapshot | null
+  readonly pressedKeys: ReadonlySet<string>
+  readonly onScreen: ReadonlyMap<string, OnScreenControlState>
+}
+
+export function createEmptyInputFrame(
+  gamepad: GamepadSnapshot | null = null
+): ControlInputFrame {
+  return {
+    gamepad,
+    pressedKeys: new Set(),
+    onScreen: new Map(),
+  }
+}
+
+function isControlInputFrame(
+  input: ControlInputFrame | GamepadSnapshot | null
+): input is ControlInputFrame {
+  return input !== null && "pressedKeys" in input && "onScreen" in input
+}
+
+export function toInputFrame(
+  input: ControlInputFrame | GamepadSnapshot | null
+): ControlInputFrame {
+  if (isControlInputFrame(input)) {
+    return input
+  }
+  return createEmptyInputFrame(input)
+}
+
 export interface ControlLiveFeedback {
   readonly controlId: string
   readonly label: string
@@ -42,6 +83,50 @@ export interface CaptureBaseline {
 }
 
 export const DEFAULT_MOTOR_MAX_SPEED = 1000
+export const DIGITAL_RAMP_MS = 300
+const DIGITAL_RAMP_INITIAL_FLOOR = 0.15
+
+export interface DigitalRampState {
+  readonly value: number
+  readonly lastAt: number
+}
+
+export function isDigitalContinuousInput(
+  control: SpeedControl | DifferentialControl
+): boolean {
+  const source = getControlInputSource(control)
+  if (source === "keyboard") {
+    return true
+  }
+  return (
+    control.type === "speed" &&
+    source === "gamepad" &&
+    control.inputMode === "buttons"
+  )
+}
+
+export function stepDigitalRamp(
+  target: number,
+  state: DigitalRampState | undefined,
+  now: number,
+  rampMs = DIGITAL_RAMP_MS
+): { value: number; nextState: DigitalRampState } {
+  const clampedTarget = clamp(target, -1, 1)
+  if (clampedTarget === 0) {
+    return { value: 0, nextState: { value: 0, lastAt: now } }
+  }
+  const prevValue = state ? state.value : 0
+  const sameDirection = Math.sign(prevValue) === Math.sign(clampedTarget)
+  const startValue = sameDirection ? prevValue : 0
+  const dt = state ? Math.max(0, now - state.lastAt) : 0
+  const delta = rampMs > 0 ? dt / rampMs : 1
+  const nextMagnitude = Math.min(
+    Math.abs(clampedTarget),
+    Math.max(Math.abs(startValue) + delta, DIGITAL_RAMP_INITIAL_FLOOR)
+  )
+  const value = Math.sign(clampedTarget) * nextMagnitude
+  return { value, nextState: { value, lastAt: now } }
+}
 
 export function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value))
@@ -72,10 +157,10 @@ export function applyDeadzoneAndCurve(
 }
 
 export function readInputValue(
-  gamepad: GamepadSnapshot,
+  gamepad: GamepadSnapshot | null,
   input?: GamepadInputSource
 ): number {
-  if (!input) {
+  if (!gamepad || !input) {
     return 0
   }
   if (input.kind === "axis") {
@@ -89,20 +174,51 @@ export function readInputValue(
   return btn.value > 0 ? btn.value : btn.pressed ? 1 : 0
 }
 
-export function evaluateSpeedControl(
-  control: SpeedControl,
-  gamepad: GamepadSnapshot
-): { normalized: number; output: number } {
-  let raw = 0
-  if (control.inputMode === "axis") {
-    raw = readInputValue(gamepad, control.axisInput)
-  } else {
-    const pos = readInputValue(gamepad, control.positiveInput)
-    const neg = readInputValue(gamepad, control.negativeInput)
-    raw = pos - neg
+export function readKeyboardKeyValue(
+  pressedKeys: ReadonlySet<string>,
+  binding?: KeyboardKeyBinding
+): number {
+  if (!binding?.code) {
+    return 0
   }
+  return pressedKeys.has(binding.code) ? 1 : 0
+}
 
-  const normalized = applyDeadzoneAndCurve(raw, control.deadzone, control.curve)
+export function resolveSpeedRawInput(
+  control: SpeedControl,
+  frame: ControlInputFrame
+): number {
+  const source = getControlInputSource(control)
+  if (source === "keyboard") {
+    const pos = readKeyboardKeyValue(
+      frame.pressedKeys,
+      control.keyboardPositive
+    )
+    const neg = readKeyboardKeyValue(
+      frame.pressedKeys,
+      control.keyboardNegative
+    )
+    return pos - neg
+  }
+  if (source === "on-screen") {
+    return clamp(frame.onScreen.get(control.id)?.primary ?? 0, -1, 1)
+  }
+  if (control.inputMode === "axis") {
+    return readInputValue(frame.gamepad, control.axisInput)
+  }
+  const pos = readInputValue(frame.gamepad, control.positiveInput)
+  const neg = readInputValue(frame.gamepad, control.negativeInput)
+  return pos - neg
+}
+
+export function evaluateSpeedValue(
+  control: SpeedControl,
+  raw: number
+): { normalized: number; output: number } {
+  const source = getControlInputSource(control)
+  const deadzone = source === "gamepad" ? control.deadzone : 0
+  const curve = isDigitalContinuousInput(control) ? "linear" : control.curve
+  const normalized = applyDeadzoneAndCurve(raw, deadzone, curve)
   const limit = clamp(control.maxSpeed, 0, 100)
   return {
     normalized,
@@ -110,55 +226,124 @@ export function evaluateSpeedControl(
   }
 }
 
-export function evaluateServoControl(
+export function evaluateSpeedControl(
+  control: SpeedControl,
+  input: ControlInputFrame | GamepadSnapshot | null
+): { normalized: number; output: number } {
+  const frame = toInputFrame(input)
+  return evaluateSpeedValue(control, resolveSpeedRawInput(control, frame))
+}
+
+export function resolveServoRawInput(
   control: ServoControl,
-  gamepad: GamepadSnapshot
+  frame: ControlInputFrame
+): number {
+  const source = getControlInputSource(control)
+  if (source === "keyboard") {
+    const pos = readKeyboardKeyValue(
+      frame.pressedKeys,
+      control.keyboardPositive
+    )
+    const neg = readKeyboardKeyValue(
+      frame.pressedKeys,
+      control.keyboardNegative
+    )
+    return pos - neg
+  }
+  if (source === "on-screen") {
+    return clamp(frame.onScreen.get(control.id)?.primary ?? 0, -1, 1)
+  }
+  return readInputValue(frame.gamepad, control.axisInput)
+}
+
+export function evaluateServoValue(
+  control: ServoControl,
+  raw: number
 ): { normalized: number; targetAngle: number } {
-  const raw = readInputValue(gamepad, control.axisInput)
-  const normalized = applyDeadzoneAndCurve(raw, control.deadzone, "linear")
+  const source = getControlInputSource(control)
+  const deadzone = source === "gamepad" ? control.deadzone : 0
+  const normalized = applyDeadzoneAndCurve(raw, deadzone, "linear")
   const targetAngle = Math.round(
     control.centerOffset + normalized * control.maxAngle
   )
   return { normalized, targetAngle }
 }
 
-export function evaluateDifferentialControl(
+export function evaluateServoControl(
+  control: ServoControl,
+  input: ControlInputFrame | GamepadSnapshot | null
+): { normalized: number; targetAngle: number } {
+  const frame = toInputFrame(input)
+  return evaluateServoValue(control, resolveServoRawInput(control, frame))
+}
+
+export function resolveDifferentialRawInputs(
   control: DifferentialControl,
-  gamepad: GamepadSnapshot
+  frame: ControlInputFrame
+): { primary: number; secondary: number } {
+  const source = getControlInputSource(control)
+  if (source === "keyboard") {
+    if (control.driveStyle === "arcade") {
+      const throttle =
+        readKeyboardKeyValue(frame.pressedKeys, control.keyboardForward) -
+        readKeyboardKeyValue(frame.pressedKeys, control.keyboardBackward)
+      const turn =
+        readKeyboardKeyValue(frame.pressedKeys, control.keyboardTurnRight) -
+        readKeyboardKeyValue(frame.pressedKeys, control.keyboardTurnLeft)
+      return { primary: throttle, secondary: turn }
+    }
+    const left =
+      readKeyboardKeyValue(frame.pressedKeys, control.keyboardLeftForward) -
+      readKeyboardKeyValue(frame.pressedKeys, control.keyboardLeftBackward)
+    const right =
+      readKeyboardKeyValue(frame.pressedKeys, control.keyboardRightForward) -
+      readKeyboardKeyValue(frame.pressedKeys, control.keyboardRightBackward)
+    return { primary: left, secondary: right }
+  }
+  if (source === "on-screen") {
+    const state = frame.onScreen.get(control.id)
+    return {
+      primary: clamp(state?.primary ?? 0, -1, 1),
+      secondary: clamp(state?.secondary ?? 0, -1, 1),
+    }
+  }
+  if (control.driveStyle === "arcade") {
+    return {
+      primary: readInputValue(frame.gamepad, control.throttleInput),
+      secondary: readInputValue(frame.gamepad, control.turnInput),
+    }
+  }
+  return {
+    primary: readInputValue(frame.gamepad, control.leftInput),
+    secondary: readInputValue(frame.gamepad, control.rightInput),
+  }
+}
+
+export function evaluateDifferentialValues(
+  control: DifferentialControl,
+  primary: number,
+  secondary: number
 ): {
   leftNormalized: number
   rightNormalized: number
   leftSpeed: number
   rightSpeed: number
 } {
+  const source = getControlInputSource(control)
+  const deadzone = source === "gamepad" ? control.deadzone : 0
+  const curve = isDigitalContinuousInput(control) ? "linear" : control.curve
   let leftRaw = 0
   let rightRaw = 0
 
   if (control.driveStyle === "arcade") {
-    const throttle = applyDeadzoneAndCurve(
-      readInputValue(gamepad, control.throttleInput),
-      control.deadzone,
-      control.curve
-    )
+    const throttle = applyDeadzoneAndCurve(primary, deadzone, curve)
     const turn =
-      applyDeadzoneAndCurve(
-        readInputValue(gamepad, control.turnInput),
-        control.deadzone,
-        control.curve
-      ) * control.turnRate
+      applyDeadzoneAndCurve(secondary, deadzone, curve) * control.turnRate
     leftRaw = clamp(throttle + turn, -1, 1)
     rightRaw = clamp(throttle - turn, -1, 1)
   } else {
-    leftRaw = applyDeadzoneAndCurve(
-      readInputValue(gamepad, control.leftInput),
-      control.deadzone,
-      control.curve
-    )
-    rightRaw = applyDeadzoneAndCurve(
-      readInputValue(gamepad, control.rightInput),
-      control.deadzone,
-      control.curve
-    )
+    leftRaw = applyDeadzoneAndCurve(primary, deadzone, curve)
+    rightRaw = applyDeadzoneAndCurve(secondary, deadzone, curve)
   }
 
   const limit = clamp(control.maxSpeed, 0, 100)
@@ -170,12 +355,28 @@ export function evaluateDifferentialControl(
   }
 }
 
+export function evaluateDifferentialControl(
+  control: DifferentialControl,
+  input: ControlInputFrame | GamepadSnapshot | null
+): {
+  leftNormalized: number
+  rightNormalized: number
+  leftSpeed: number
+  rightSpeed: number
+} {
+  const frame = toInputFrame(input)
+  const { primary, secondary } = resolveDifferentialRawInputs(control, frame)
+  return evaluateDifferentialValues(control, primary, secondary)
+}
+
 export interface TwoPositionRuntimeState {
   extended: boolean
   prevTogglePressed: boolean
   prevExtendedPressed: boolean
   prevCollapsedPressed: boolean
   prevAxisZone: -1 | 0 | 1
+  prevTriggerPrimary: number
+  prevTriggerSecondary: number
 }
 
 export function createTwoPositionRuntimeState(): TwoPositionRuntimeState {
@@ -185,27 +386,85 @@ export function createTwoPositionRuntimeState(): TwoPositionRuntimeState {
     prevExtendedPressed: false,
     prevCollapsedPressed: false,
     prevAxisZone: 0,
+    prevTriggerPrimary: 0,
+    prevTriggerSecondary: 0,
   }
 }
 
 export function evaluateTwoPositionControl(
   control: TwoPositionControl,
-  gamepad: GamepadSnapshot,
+  input: ControlInputFrame | GamepadSnapshot | null,
   state: TwoPositionRuntimeState
 ): { triggered: boolean; extended: boolean } {
+  const frame = toInputFrame(input)
+  const source = getControlInputSource(control)
   let triggered = false
   let nextExtended = state.extended
 
+  if (source === "on-screen") {
+    const onScreen = frame.onScreen.get(control.id)
+    const primaryCount = onScreen?.triggerPrimary ?? 0
+    const secondaryCount = onScreen?.triggerSecondary ?? 0
+    if (control.inputMode === "single-button") {
+      if (primaryCount > state.prevTriggerPrimary) {
+        nextExtended = !state.extended
+        triggered = true
+      }
+    } else {
+      if (primaryCount > state.prevTriggerPrimary) {
+        nextExtended = true
+        triggered = true
+      } else if (secondaryCount > state.prevTriggerSecondary) {
+        nextExtended = false
+        triggered = true
+      }
+    }
+    state.prevTriggerPrimary = primaryCount
+    state.prevTriggerSecondary = secondaryCount
+    state.extended = nextExtended
+    return { triggered, extended: nextExtended }
+  }
+
+  if (source === "keyboard") {
+    if (control.inputMode === "two-buttons") {
+      const extPressed =
+        readKeyboardKeyValue(frame.pressedKeys, control.keyboardExtended) > 0.5
+      const colPressed =
+        readKeyboardKeyValue(frame.pressedKeys, control.keyboardCollapsed) > 0.5
+      if (extPressed && !state.prevExtendedPressed) {
+        nextExtended = true
+        triggered = true
+      } else if (colPressed && !state.prevCollapsedPressed) {
+        nextExtended = false
+        triggered = true
+      }
+      state.prevExtendedPressed = extPressed
+      state.prevCollapsedPressed = colPressed
+    } else {
+      const pressed =
+        readKeyboardKeyValue(frame.pressedKeys, control.keyboardToggle) > 0.5
+      if (pressed && !state.prevTogglePressed) {
+        nextExtended = !state.extended
+        triggered = true
+      }
+      state.prevTogglePressed = pressed
+    }
+    state.extended = nextExtended
+    return { triggered, extended: nextExtended }
+  }
+
   if (control.inputMode === "single-button") {
-    const pressed = readInputValue(gamepad, control.toggleInput) > 0.5
+    const pressed = readInputValue(frame.gamepad, control.toggleInput) > 0.5
     if (pressed && !state.prevTogglePressed) {
       nextExtended = !state.extended
       triggered = true
     }
     state.prevTogglePressed = pressed
   } else if (control.inputMode === "two-buttons") {
-    const extPressed = readInputValue(gamepad, control.extendedInput) > 0.5
-    const colPressed = readInputValue(gamepad, control.collapsedInput) > 0.5
+    const extPressed =
+      readInputValue(frame.gamepad, control.extendedInput) > 0.5
+    const colPressed =
+      readInputValue(frame.gamepad, control.collapsedInput) > 0.5
     if (extPressed && !state.prevExtendedPressed) {
       nextExtended = true
       triggered = true
@@ -216,7 +475,7 @@ export function evaluateTwoPositionControl(
     state.prevExtendedPressed = extPressed
     state.prevCollapsedPressed = colPressed
   } else {
-    const val = readInputValue(gamepad, control.axisInput)
+    const val = readInputValue(frame.gamepad, control.axisInput)
     const zone: -1 | 0 | 1 = val > 0.65 ? 1 : val < -0.65 ? -1 : 0
     if (zone === 1 && state.prevAxisZone !== 1) {
       nextExtended = true
@@ -235,24 +494,55 @@ export function evaluateTwoPositionControl(
 export interface StepperRuntimeState {
   prevUpPressed: boolean
   prevDownPressed: boolean
+  prevTriggerPrimary: number
+  prevTriggerSecondary: number
 }
 
 export function createStepperRuntimeState(): StepperRuntimeState {
   return {
     prevUpPressed: false,
     prevDownPressed: false,
+    prevTriggerPrimary: 0,
+    prevTriggerSecondary: 0,
   }
 }
 
 export function evaluateStepperControl(
   control: StepperControl,
-  gamepad: GamepadSnapshot,
+  input: ControlInputFrame | GamepadSnapshot | null,
   state: StepperRuntimeState
 ): number | null {
-  const upPressed = readInputValue(gamepad, control.stepUpInput) > 0.5
+  const frame = toInputFrame(input)
+  const source = getControlInputSource(control)
+
+  if (source === "on-screen") {
+    const onScreen = frame.onScreen.get(control.id)
+    const primaryCount = onScreen?.triggerPrimary ?? 0
+    const secondaryCount = onScreen?.triggerSecondary ?? 0
+    let delta: number | null = null
+    if (primaryCount > state.prevTriggerPrimary) {
+      delta = control.stepAngle
+    } else if (
+      control.inputMode === "two-buttons" &&
+      secondaryCount > state.prevTriggerSecondary
+    ) {
+      delta = -control.stepAngle
+    }
+    state.prevTriggerPrimary = primaryCount
+    state.prevTriggerSecondary = secondaryCount
+    return delta
+  }
+
+  const upPressed =
+    source === "keyboard"
+      ? readKeyboardKeyValue(frame.pressedKeys, control.keyboardStepUp) > 0.5
+      : readInputValue(frame.gamepad, control.stepUpInput) > 0.5
   const downPressed =
     control.inputMode === "two-buttons"
-      ? readInputValue(gamepad, control.stepDownInput) > 0.5
+      ? source === "keyboard"
+        ? readKeyboardKeyValue(frame.pressedKeys, control.keyboardStepDown) >
+          0.5
+        : readInputValue(frame.gamepad, control.stepDownInput) > 0.5
       : false
 
   let delta: number | null = null
@@ -356,10 +646,37 @@ interface LastMotorCommand {
   sentAt: number
 }
 
+type MotorTickIntent =
+  | {
+      readonly kind: "continuous"
+      readonly target: MotorTarget
+      readonly mode: "run" | "dc"
+      readonly value: number
+      readonly stopMode: StopModeName
+      readonly active: boolean
+    }
+  | {
+      readonly kind: "track"
+      readonly target: MotorTarget
+      readonly targetAngle: number
+      readonly active: boolean
+    }
+  | {
+      readonly kind: "oneshot"
+      readonly target: MotorTarget
+      readonly execute: (motor: Motor) => void
+    }
+
+interface MotorIntentSlot {
+  active?: MotorTickIntent
+  neutral?: MotorTickIntent
+}
+
 /**
- * Stateful execution engine for a single active gamepad profile.
- * Keeps BLE traffic coalesced (~25 Hz) and handles edge-triggered controls
- * plus emergency stop failsafes.
+ * Stateful execution engine for an active control profile across all input sources.
+ * Keeps BLE traffic coalesced (~25 Hz), resolves multiple controls targeting the
+ * same motor cleanly (active input wins, neutral yields), and handles edge-triggered
+ * controls plus emergency stop failsafes.
  */
 export class GamepadDriveEngine {
   private readonly twoPositionStates = new Map<
@@ -367,6 +684,7 @@ export class GamepadDriveEngine {
     TwoPositionRuntimeState
   >()
   private readonly stepperStates = new Map<string, StepperRuntimeState>()
+  private readonly rampStates = new Map<string, DigitalRampState>()
   private readonly lastCommands = new Map<string, LastMotorCommand>()
   private readonly minIntervalMs: number
 
@@ -377,7 +695,18 @@ export class GamepadDriveEngine {
   reset(): void {
     this.twoPositionStates.clear()
     this.stepperStates.clear()
+    this.rampStates.clear()
     this.lastCommands.clear()
+  }
+
+  private applyRamp(key: string, target: number, now: number): number {
+    const { value, nextState } = stepDigitalRamp(
+      target,
+      this.rampStates.get(key),
+      now
+    )
+    this.rampStates.set(key, nextState)
+    return value
   }
 
   getTwoPositionExtended(controlId: string): boolean {
@@ -408,22 +737,42 @@ export class GamepadDriveEngine {
   }
 
   tick(
-    gamepad: GamepadSnapshot,
+    input: ControlInputFrame | GamepadSnapshot | null,
     controls: readonly GamepadControl[],
     hubs: readonly HubEntry[],
     now = Date.now()
   ): Map<string, ControlLiveFeedback> {
+    const frame = toInputFrame(input)
     const hubsById = new Map(hubs.map((h) => [h.id, h]))
     const feedback = new Map<string, ControlLiveFeedback>()
+    const motorIntents = new Map<string, MotorIntentSlot>()
+
+    const recordIntent = (intent: MotorTickIntent) => {
+      const key = `${intent.target.hubId}:${intent.target.port}`
+      const slot = motorIntents.get(key) ?? {}
+      if (intent.kind === "oneshot" || intent.active) {
+        slot.active = intent
+      } else if (!slot.neutral || intent.kind === "track") {
+        slot.neutral = intent
+      }
+      motorIntents.set(key, slot)
+    }
+
+    const hasGamepad = frame.gamepad !== null
 
     for (const control of controls) {
-      if (!control.enabled) {
+      if (!isControlReadyToDrive(control, hasGamepad)) {
         continue
       }
 
       switch (control.type) {
         case "speed": {
-          const { normalized, output } = evaluateSpeedControl(control, gamepad)
+          const raw = resolveSpeedRawInput(control, frame)
+          const shapedRaw =
+            isDigitalContinuousInput(control) && control.curve === "exponential"
+              ? this.applyRamp(control.id, raw, now)
+              : raw
+          const { normalized, output } = evaluateSpeedValue(control, shapedRaw)
           feedback.set(control.id, {
             controlId: control.id,
             label: `${output}%`,
@@ -433,14 +782,14 @@ export class GamepadDriveEngine {
           for (const target of control.targets) {
             if (control.controlMode === "dc") {
               const signed = target.inverted ? -output : output
-              this.dispatchContinuous(
-                hubsById,
+              recordIntent({
+                kind: "continuous",
                 target,
-                "dc",
-                signed,
-                control.stopMode,
-                now
-              )
+                mode: "dc",
+                value: signed,
+                stopMode: control.stopMode,
+                active: signed !== 0,
+              })
             } else {
               const motor = resolveMotor(hubsById, target)
               const degPerSec = resolveMotorSpeedDegPerSec(
@@ -448,14 +797,14 @@ export class GamepadDriveEngine {
                 motor?.limits?.speed
               )
               const signed = target.inverted ? -degPerSec : degPerSec
-              this.dispatchContinuous(
-                hubsById,
+              recordIntent({
+                kind: "continuous",
                 target,
-                "run",
-                signed,
-                control.stopMode,
-                now
-              )
+                mode: "run",
+                value: signed,
+                stopMode: control.stopMode,
+                active: signed !== 0,
+              })
             }
           }
           break
@@ -464,24 +813,43 @@ export class GamepadDriveEngine {
         case "servo": {
           const { normalized, targetAngle } = evaluateServoControl(
             control,
-            gamepad
+            frame
           )
+          const active = Math.abs(normalized) > 0
           feedback.set(control.id, {
             controlId: control.id,
             label: `${targetAngle}°`,
             value: normalized,
-            active: Math.abs(normalized) > 0,
+            active,
           })
           for (const target of control.targets) {
             const signedAngle = target.inverted ? -targetAngle : targetAngle
-            this.dispatchTrackTarget(hubsById, target, signedAngle, now)
+            recordIntent({
+              kind: "track",
+              target,
+              targetAngle: signedAngle,
+              active,
+            })
           }
           break
         }
 
         case "differential": {
+          const rawInputs = resolveDifferentialRawInputs(control, frame)
+          const useRamp =
+            isDigitalContinuousInput(control) && control.curve === "exponential"
+          const primary = useRamp
+            ? this.applyRamp(`${control.id}:primary`, rawInputs.primary, now)
+            : rawInputs.primary
+          const secondary = useRamp
+            ? this.applyRamp(
+                `${control.id}:secondary`,
+                rawInputs.secondary,
+                now
+              )
+            : rawInputs.secondary
           const { leftNormalized, rightNormalized, leftSpeed, rightSpeed } =
-            evaluateDifferentialControl(control, gamepad)
+            evaluateDifferentialValues(control, primary, secondary)
           feedback.set(control.id, {
             controlId: control.id,
             label: `L ${leftSpeed}% · R ${rightSpeed}%`,
@@ -496,14 +864,14 @@ export class GamepadDriveEngine {
               motor?.limits?.speed
             )
             const signed = target.inverted ? -degPerSec : degPerSec
-            this.dispatchContinuous(
-              hubsById,
+            recordIntent({
+              kind: "continuous",
               target,
-              "run",
-              signed,
-              control.stopMode,
-              now
-            )
+              mode: "run",
+              value: signed,
+              stopMode: control.stopMode,
+              active: signed !== 0,
+            })
           }
           for (const target of control.rightTargets) {
             const motor = resolveMotor(hubsById, target)
@@ -512,14 +880,14 @@ export class GamepadDriveEngine {
               motor?.limits?.speed
             )
             const signed = target.inverted ? -degPerSec : degPerSec
-            this.dispatchContinuous(
-              hubsById,
+            recordIntent({
+              kind: "continuous",
               target,
-              "run",
-              signed,
-              control.stopMode,
-              now
-            )
+              mode: "run",
+              value: signed,
+              stopMode: control.stopMode,
+              active: signed !== 0,
+            })
           }
           break
         }
@@ -532,7 +900,7 @@ export class GamepadDriveEngine {
           }
           const { triggered, extended } = evaluateTwoPositionControl(
             control,
-            gamepad,
+            frame,
             state
           )
           feedback.set(control.id, {
@@ -545,29 +913,32 @@ export class GamepadDriveEngine {
           })
           if (triggered) {
             for (const target of control.targets) {
-              const motor = resolveMotor(hubsById, target)
-              if (!motor) {
-                continue
-              }
-              const speedDeg = resolveMotorSpeedDegPerSec(
-                Math.abs(control.speed),
-                motor.limits?.speed
-              )
-              if (control.mode === "stall") {
-                const dir = extended ? 1 : -1
-                const signedSpeed = (target.inverted ? -dir : dir) * speedDeg
-                void motor
-                  .runUntilStalled(signedSpeed, control.stopMode)
-                  .catch(() => {})
-              } else {
-                const rawAngle = extended
-                  ? control.extendedAngle
-                  : control.collapsedAngle
-                const signedAngle = target.inverted ? -rawAngle : rawAngle
-                void motor
-                  .runTarget(speedDeg, signedAngle, control.stopMode)
-                  .catch(() => {})
-              }
+              recordIntent({
+                kind: "oneshot",
+                target,
+                execute: (motor) => {
+                  const speedDeg = resolveMotorSpeedDegPerSec(
+                    Math.abs(control.speed),
+                    motor.limits?.speed
+                  )
+                  if (control.mode === "stall") {
+                    const dir = extended ? 1 : -1
+                    const signedSpeed =
+                      (target.inverted ? -dir : dir) * speedDeg
+                    void motor
+                      .runUntilStalled(signedSpeed, control.stopMode)
+                      .catch(() => {})
+                  } else {
+                    const rawAngle = extended
+                      ? control.extendedAngle
+                      : control.collapsedAngle
+                    const signedAngle = target.inverted ? -rawAngle : rawAngle
+                    void motor
+                      .runTarget(speedDeg, signedAngle, control.stopMode)
+                      .catch(() => {})
+                  }
+                },
+              })
             }
           }
           break
@@ -579,7 +950,7 @@ export class GamepadDriveEngine {
             state = createStepperRuntimeState()
             this.stepperStates.set(control.id, state)
           }
-          const delta = evaluateStepperControl(control, gamepad, state)
+          const delta = evaluateStepperControl(control, frame, state)
           feedback.set(control.id, {
             controlId: control.id,
             label:
@@ -591,22 +962,52 @@ export class GamepadDriveEngine {
           })
           if (delta !== null) {
             for (const target of control.targets) {
-              const motor = resolveMotor(hubsById, target)
-              if (!motor) {
-                continue
-              }
-              const signedDelta = target.inverted ? -delta : delta
-              const speedDeg = resolveMotorSpeedDegPerSec(
-                Math.abs(control.speed),
-                motor.limits?.speed
-              )
-              void motor
-                .runAngle(speedDeg, signedDelta, control.stopMode)
-                .catch(() => {})
+              recordIntent({
+                kind: "oneshot",
+                target,
+                execute: (motor) => {
+                  const signedDelta = target.inverted ? -delta : delta
+                  const speedDeg = resolveMotorSpeedDegPerSec(
+                    Math.abs(control.speed),
+                    motor.limits?.speed
+                  )
+                  void motor
+                    .runAngle(speedDeg, signedDelta, control.stopMode)
+                    .catch(() => {})
+                },
+              })
             }
           }
           break
         }
+      }
+    }
+
+    for (const [key, slot] of motorIntents) {
+      const chosen = slot.active ?? slot.neutral
+      if (!chosen) continue
+      if (chosen.kind === "oneshot") {
+        const motor = resolveMotor(hubsById, chosen.target)
+        if (motor) {
+          this.lastCommands.delete(key)
+          chosen.execute(motor)
+        }
+      } else if (chosen.kind === "track") {
+        this.dispatchTrackTarget(
+          hubsById,
+          chosen.target,
+          chosen.targetAngle,
+          now
+        )
+      } else {
+        this.dispatchContinuous(
+          hubsById,
+          chosen.target,
+          chosen.mode,
+          chosen.value,
+          chosen.stopMode,
+          now
+        )
       }
     }
 
@@ -668,17 +1069,20 @@ export class GamepadDriveEngine {
     }
     const key = `${target.hubId}:${target.port}`
     const prev = this.lastCommands.get(key)
+    const isExactCenter = targetAngle === 0 && prev?.value !== 0
     if (
       prev &&
       prev.kind === "track" &&
+      !isExactCenter &&
       Math.abs(prev.value - targetAngle) < 2
     ) {
       return
     }
-    if (prev && now - prev.sentAt < this.minIntervalMs) {
+    if (prev && !isExactCenter && now - prev.sentAt < this.minIntervalMs) {
       return
     }
-    motor.trackTarget(targetAngle)
+    const speed = resolveMotorSpeedDegPerSec(80, motor.limits?.speed)
+    motor.runTarget(speed, targetAngle, "hold", { delivery: "coalesce" })
     this.lastCommands.set(key, {
       kind: "track",
       value: targetAngle,

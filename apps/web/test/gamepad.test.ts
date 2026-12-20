@@ -1,6 +1,7 @@
-import { render, screen } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { createElement } from "react"
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it } from "vitest"
 import {
   connectHub,
   createSimulatedTransport,
@@ -11,6 +12,7 @@ import {
   GamepadDriveEngine,
   applyDeadzoneAndCurve,
   captureBaseline,
+  createEmptyInputFrame,
   createStepperRuntimeState,
   createTwoPositionRuntimeState,
   detectCapturedInput,
@@ -20,7 +22,10 @@ import {
   evaluateStepperControl,
   evaluateTwoPositionControl,
   resolveMotorSpeedDegPerSec,
+  stepDigitalRamp,
+  type ControlInputFrame,
   type GamepadSnapshot,
+  type OnScreenControlState,
 } from "../src/lib/gamepad/engine"
 import {
   createDefaultControl,
@@ -29,10 +34,26 @@ import {
   parseProfileBundle,
 } from "../src/lib/gamepad/db"
 import {
+  findMotorTargetConflicts,
+  formatKeyboardKey,
+  getControlInputSource,
+  profileNeedsGamepad,
+} from "../src/lib/gamepad/types"
+import { collectHubDevices } from "../src/components/device-grids"
+import { GamepadDriveProvider } from "../src/components/gamepad-drive-provider"
+import { GamepadPanel } from "../src/components/gamepad-panel"
+import { OnScreenControlWidget } from "../src/components/on-screen-controls"
+import {
   GamepadVisualizer,
   formatGamepadName,
 } from "../src/components/gamepad-visualizer"
-import type { HubEntry } from "../src/lib/hub-registry"
+import {
+  connectSimulatedHub,
+  disconnectAllHubs,
+  getHubRegistrySnapshot,
+  resetHubRegistryForTests,
+  type HubEntry,
+} from "../src/lib/hub-registry"
 
 function makeGamepad(
   axes: number[] = [0, 0, 0, 0],
@@ -289,5 +310,621 @@ describe("GamepadVisualizer", () => {
       container.querySelector('[transform="translate(12, -7.5)"]')
     ).not.toBeNull()
     expect(container.querySelector('[fill="var(--primary)"]')).not.toBeNull()
+  })
+})
+
+function makeInputFrame({
+  gamepad = null,
+  keys = [],
+  onScreen = new Map<string, OnScreenControlState>(),
+}: {
+  gamepad?: GamepadSnapshot | null
+  keys?: readonly string[]
+  onScreen?: Map<string, OnScreenControlState>
+} = {}): ControlInputFrame {
+  return {
+    gamepad,
+    pressedKeys: new Set(keys),
+    onScreen,
+  }
+}
+
+describe("keyboard, on-screen, and legacy profile compatibility", () => {
+  it("treats legacy controls without inputSource as gamepad controls", () => {
+    const legacy = createDefaultControl("p1", "speed", 0)
+    const { inputSource: _omitted, ...withoutSource } = legacy
+    expect(getControlInputSource(withoutSource)).toBe("gamepad")
+    expect(profileNeedsGamepad([withoutSource])).toBe(true)
+
+    const bundleJson = JSON.stringify({
+      version: 1,
+      profile: { name: "Legacy" },
+      controls: [withoutSource],
+    })
+    const parsed = parseProfileBundle(bundleJson)
+    expect(parsed.controls).toHaveLength(1)
+    expect(getControlInputSource(parsed.controls[0]!)).toBe("gamepad")
+  })
+
+  it("formats keyboard key bindings into readable labels", () => {
+    expect(formatKeyboardKey({ code: "KeyW" })).toBe("W")
+    expect(formatKeyboardKey({ code: "Digit5" })).toBe("5")
+    expect(formatKeyboardKey({ code: "ArrowUp" })).toBe("↑")
+    expect(formatKeyboardKey({ code: "Space" })).toBe("Space")
+    expect(formatKeyboardKey(undefined)).toBe("Unassigned")
+  })
+
+  it("evaluates keyboard controls including simultaneous keys for differential driving", () => {
+    const speed = createDefaultControl(
+      "p1",
+      "speed",
+      0,
+      undefined,
+      undefined,
+      "keyboard"
+    )
+    if (speed.type !== "speed") throw new Error("expected speed")
+
+    expect(
+      evaluateSpeedControl(speed, makeInputFrame({ keys: ["KeyW"] })).output
+    ).toBe(100)
+    expect(
+      evaluateSpeedControl(speed, makeInputFrame({ keys: ["KeyS"] })).output
+    ).toBe(-100)
+    // Opposite keys cancel cleanly to neutral
+    expect(
+      evaluateSpeedControl(speed, makeInputFrame({ keys: ["KeyW", "KeyS"] }))
+        .output
+    ).toBe(0)
+
+    const diff = createDefaultControl(
+      "p1",
+      "differential",
+      1,
+      undefined,
+      undefined,
+      "keyboard"
+    )
+    if (diff.type !== "differential") throw new Error("expected differential")
+
+    // Simultaneous forward + right turn
+    const arcade = evaluateDifferentialControl(
+      diff,
+      makeInputFrame({ keys: ["KeyW", "KeyD"] })
+    )
+    expect(arcade.leftSpeed).toBe(100)
+    expect(arcade.rightSpeed).toBe(20)
+
+    // Tank mode simultaneous left forward + right reverse
+    const tank = evaluateDifferentialControl(
+      { ...diff, driveStyle: "tank" },
+      makeInputFrame({ keys: ["KeyW", "ArrowDown"] })
+    )
+    expect(tank.leftSpeed).toBe(100)
+    expect(tank.rightSpeed).toBe(-100)
+
+    // Edge-triggered keyboard stepper does not repeat while held
+    const stepper = createDefaultControl(
+      "p1",
+      "stepper",
+      2,
+      undefined,
+      undefined,
+      "keyboard"
+    )
+    if (stepper.type !== "stepper") throw new Error("expected stepper")
+    const state = createStepperRuntimeState()
+    expect(
+      evaluateStepperControl(stepper, makeInputFrame({ keys: ["KeyE"] }), state)
+    ).toBe(90)
+    expect(
+      evaluateStepperControl(stepper, makeInputFrame({ keys: ["KeyE"] }), state)
+    ).toBeNull()
+  })
+
+  it("evaluates on-screen analog and pulse-triggered controls", () => {
+    const servo = createDefaultControl(
+      "p1",
+      "servo",
+      0,
+      undefined,
+      undefined,
+      "on-screen"
+    )
+    if (servo.type !== "servo") throw new Error("expected servo")
+
+    const onScreen = new Map<string, OnScreenControlState>([
+      [
+        servo.id,
+        { primary: -0.5, secondary: 0, triggerPrimary: 0, triggerSecondary: 0 },
+      ],
+    ])
+    expect(evaluateServoControl(servo, makeInputFrame({ onScreen }))).toEqual({
+      normalized: -0.5,
+      targetAngle: -30,
+    })
+
+    const twoPos = createDefaultControl(
+      "p1",
+      "two-position",
+      1,
+      undefined,
+      undefined,
+      "on-screen"
+    )
+    if (twoPos.type !== "two-position") throw new Error("expected two-position")
+    const twoPosState = createTwoPositionRuntimeState()
+
+    onScreen.set(twoPos.id, {
+      primary: 0,
+      secondary: 0,
+      triggerPrimary: 1,
+      triggerSecondary: 0,
+    })
+    expect(
+      evaluateTwoPositionControl(
+        twoPos,
+        makeInputFrame({ onScreen }),
+        twoPosState
+      )
+    ).toEqual({ triggered: true, extended: true })
+    // Same pulse count does not re-trigger
+    expect(
+      evaluateTwoPositionControl(
+        twoPos,
+        makeInputFrame({ onScreen }),
+        twoPosState
+      )
+    ).toEqual({ triggered: false, extended: true })
+  })
+
+  it("allows active control to drive a shared motor without neutral controls clobbering it", async () => {
+    const transport = createSimulatedTransport({
+      requireFlash: false,
+      writeLatencyMs: 1,
+      devices: [DEVICE_TYPE.MOTOR],
+    })
+    const hub = await connectHub({ transport, watchdogTimeoutMs: 1000 })
+    const entry: HubEntry = {
+      id: "sim-shared",
+      hub,
+      snapshot: hub.snapshot,
+      alias: null,
+      displayName: "Demo Hub",
+      color: "#3b82f6",
+      isSimulated: true,
+      programBusy: false,
+      flashProgress: null,
+      error: null,
+    }
+
+    const kbSpeed = createDefaultControl(
+      "p1",
+      "speed",
+      0,
+      createMotorTarget("sim-shared", "Demo Hub", "A"),
+      undefined,
+      "keyboard"
+    )
+    const osSpeed = createDefaultControl(
+      "p1",
+      "speed",
+      1,
+      createMotorTarget("sim-shared", "Demo Hub", "A"),
+      undefined,
+      "on-screen"
+    )
+
+    const engine = new GamepadDriveEngine(0)
+    // Keyboard is pressed while on-screen is neutral (0)
+    engine.tick(
+      makeInputFrame({ keys: ["KeyW"] }),
+      [kbSpeed, osSpeed],
+      [entry],
+      1000
+    )
+    engine.tick(
+      makeInputFrame({ keys: ["KeyW"] }),
+      [kbSpeed, osSpeed],
+      [entry],
+      1350
+    )
+    await new Promise((r) => setTimeout(r, 140))
+    expect(hub.motor("A").speed).toBeGreaterThan(200)
+
+    // Release keyboard -> both neutral -> motor stops
+    engine.tick(createEmptyInputFrame(), [kbSpeed, osSpeed], [entry], 1500)
+    await new Promise((r) => setTimeout(r, 120))
+    expect(hub.motor("A").speed).toBe(0)
+
+    await hub.disconnect()
+  })
+
+  it("defaults speed and differential to coast and ramps digital smooth inputs over time", () => {
+    const kbSpeed = createDefaultControl(
+      "p1",
+      "speed",
+      0,
+      undefined,
+      undefined,
+      "keyboard"
+    )
+    const kbDiff = createDefaultControl(
+      "p1",
+      "differential",
+      1,
+      undefined,
+      undefined,
+      "keyboard"
+    )
+    if (kbSpeed.type !== "speed" || kbDiff.type !== "differential") {
+      throw new Error("expected speed and differential")
+    }
+    expect(kbSpeed.stopMode).toBe("coast")
+    expect(kbSpeed.curve).toBe("exponential")
+    expect(kbDiff.stopMode).toBe("coast")
+    expect(kbDiff.curve).toBe("exponential")
+
+    // stepDigitalRamp starts at a gentle non-zero floor, ramps smoothly to 1, and drops immediately on release
+    const t0 = stepDigitalRamp(1, undefined, 1000, 300)
+    expect(t0.value).toBeCloseTo(0.15, 2)
+    const t1 = stepDigitalRamp(1, t0.nextState, 1150, 300)
+    expect(t1.value).toBeCloseTo(0.65, 2)
+    const t2 = stepDigitalRamp(1, t1.nextState, 1300, 300)
+    expect(t2.value).toBe(1)
+
+    // Reversing direction restarts the ramp cleanly from 0
+    const reversed = stepDigitalRamp(-1, t2.nextState, 1330, 300)
+    expect(reversed.value).toBeCloseTo(-0.15, 2)
+
+    // Releasing snaps immediately to 0
+    const released = stepDigitalRamp(0, reversed.nextState, 1350, 300)
+    expect(released.value).toBe(0)
+
+    // Engine applies smooth ramp to keyboard speed when curve is exponential, and instant output when linear
+    const engine = new GamepadDriveEngine(0)
+    const smoothStart = engine
+      .tick(makeInputFrame({ keys: ["KeyW"] }), [kbSpeed], [], 1000)
+      .get(kbSpeed.id)
+    expect(smoothStart?.label).toBe("15%")
+
+    const smoothFull = engine
+      .tick(makeInputFrame({ keys: ["KeyW"] }), [kbSpeed], [], 1350)
+      .get(kbSpeed.id)
+    expect(smoothFull?.label).toBe("100%")
+
+    const linearSpeed = { ...kbSpeed, curve: "linear" as const }
+    const linearStart = engine
+      .tick(makeInputFrame({ keys: ["KeyW"] }), [linearSpeed], [], 2000)
+      .get(linearSpeed.id)
+    expect(linearStart?.label).toBe("100%")
+  })
+})
+
+describe("OnScreenControlWidget pointer and touch lifecycle", () => {
+  it("returns held throttle slider to neutral on pointerup and pointercancel", () => {
+    const speed = createDefaultControl(
+      "p1",
+      "speed",
+      0,
+      undefined,
+      undefined,
+      "on-screen"
+    )
+    const values: number[] = []
+    let clearCount = 0
+
+    const view = render(
+      createElement(OnScreenControlWidget, {
+        control: speed,
+        onValuesChange: (primary) => values.push(primary),
+        onTrigger: () => {},
+        onClear: () => {
+          clearCount += 1
+        },
+      })
+    )
+
+    const slider = screen.getByRole("slider", { name: /throttle/i })
+    const track = view.container.querySelector(
+      '[data-slot="slider-track"]'
+    ) as HTMLElement
+    const control = view.container.querySelector(
+      '[data-slot="slider-control"]'
+    ) as HTMLElement
+    const rect = () => ({
+      left: 0,
+      top: 0,
+      width: 200,
+      height: 44,
+      right: 200,
+      bottom: 44,
+      x: 0,
+      y: 0,
+      toJSON: () => {},
+    })
+    track.getBoundingClientRect = rect
+    control.getBoundingClientRect = rect
+
+    fireEvent.pointerDown(control, { button: 0, pointerId: 1, clientX: 200 })
+    expect(values.at(-1)).toBeCloseTo(1, 3)
+
+    // Re-rendering with fresh callback identities (e.g. 30 Hz feedback updates) must not reset to neutral
+    view.rerender(
+      createElement(OnScreenControlWidget, {
+        control: speed,
+        onValuesChange: (primary) => values.push(primary),
+        onTrigger: () => {},
+        onClear: () => {
+          clearCount += 1
+        },
+      })
+    )
+    expect(clearCount).toBe(0)
+
+    fireEvent.pointerUp(control, { button: 0, pointerId: 1, clientX: 200 })
+    expect(clearCount).toBeGreaterThanOrEqual(1)
+    expect((slider as HTMLInputElement).value).toBe("0")
+
+    // Pointer cancel also clears to neutral
+    const clearsBeforeCancel = clearCount
+    fireEvent.pointerDown(control, { button: 0, pointerId: 2, clientX: 0 })
+    expect(values.at(-1)).toBeCloseTo(-1, 3)
+    fireEvent.pointerCancel(control, { pointerId: 2 })
+    expect(clearCount).toBeGreaterThan(clearsBeforeCancel)
+    expect((slider as HTMLInputElement).value).toBe("0")
+
+    view.unmount()
+  })
+})
+
+describe("Controls UI with keyboard and on-screen sources", () => {
+  afterEach(async () => {
+    await disconnectAllHubs()
+    resetHubRegistryForTests()
+  })
+
+  it("allows switching to Keyboard, driving without a gamepad, ignoring input fields/shortcuts, and stopping on blur", async () => {
+    const user = userEvent.setup()
+    await connectSimulatedHub(false)
+    const { hubs } = getHubRegistrySnapshot()
+    const hub = hubs[0]!.hub
+
+    render(
+      createElement(GamepadDriveProvider, {
+        hubs,
+        keyboardActive: true,
+        children: createElement(GamepadPanel, {
+          hubs,
+          devices: collectHubDevices(hubs),
+        }),
+      })
+    )
+
+    // Initially default control uses Gamepad, so Drive is disabled without a gamepad
+    const driveBtn = await screen.findByRole("button", { name: "Drive" })
+    expect(driveBtn).toBeDisabled()
+
+    // Open the default Speed Control in the drawer and switch to Keyboard
+    await user.click(screen.getByRole("button", { name: "Speed Control" }))
+    await user.click(screen.getByRole("radio", { name: "Keyboard" }))
+    await user.click(screen.getByRole("button", { name: "Save" }))
+
+    // Drive is now enabled without any gamepad connected
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Drive" })).toBeEnabled()
+    )
+    await user.click(screen.getByRole("button", { name: "Drive" }))
+    expect(screen.getByRole("button", { name: "Drive" })).toBeDisabled()
+
+    // Holding a modifier shortcut (Ctrl+W) does not drive the motor
+    fireEvent.keyDown(window, { code: "KeyW", key: "w", ctrlKey: true })
+    await new Promise((r) => setTimeout(r, 120))
+    expect(hub.motor("A").speed).toBe(0)
+
+    // Pressing bound key W drives motor A
+    fireEvent.keyDown(window, { code: "KeyW", key: "w" })
+    await waitFor(() => expect(hub.motor("A").speed).toBeGreaterThan(200), {
+      timeout: 1500,
+    })
+
+    // Window blur disarms driving, clears keys, and stops motor
+    fireEvent(window, new Event("blur"))
+    await waitFor(() => expect(hub.motor("A").speed).toBe(0), { timeout: 1500 })
+    expect(await screen.findByText(/window lost focus/i)).toBeInTheDocument()
+  })
+
+  it("allows switching to On-screen and triggering stepper widget without a gamepad", async () => {
+    const user = userEvent.setup()
+    await connectSimulatedHub(false)
+    const { hubs } = getHubRegistrySnapshot()
+
+    render(
+      createElement(GamepadDriveProvider, {
+        hubs,
+        keyboardActive: true,
+        children: createElement(GamepadPanel, {
+          hubs,
+          devices: collectHubDevices(hubs),
+        }),
+      })
+    )
+
+    // Open existing control and switch it to On-screen
+    await user.click(
+      await screen.findByRole("button", { name: "Speed Control" })
+    )
+    await user.click(screen.getByRole("radio", { name: "On-screen" }))
+    await user.click(screen.getByRole("button", { name: "Save" }))
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Drive" })).toBeEnabled()
+    )
+    await user.click(screen.getByRole("button", { name: "Drive" }))
+
+    // On-screen throttle slider appears in Drive mode
+    expect(
+      await screen.findByRole("slider", { name: /Speed Control throttle/i })
+    ).toBeInTheDocument()
+  })
+
+  it("shows per-control device availability and allows driving mixed profiles without a gamepad", async () => {
+    const user = userEvent.setup()
+    await connectSimulatedHub(false)
+    const { hubs } = getHubRegistrySnapshot()
+    const hub = hubs[0]!.hub
+
+    render(
+      createElement(GamepadDriveProvider, {
+        hubs,
+        keyboardActive: true,
+        children: createElement(GamepadPanel, {
+          hubs,
+          devices: collectHubDevices(hubs),
+        }),
+      })
+    )
+
+    // Switch the existing control back to Gamepad so only a Gamepad control is present
+    await user.click(
+      await screen.findByRole("button", { name: "Speed Control" })
+    )
+    await user.click(screen.getByRole("radio", { name: "Gamepad" }))
+    await user.click(screen.getByRole("button", { name: "Save" }))
+
+    // Gamepad-only profile shows "No controller" and keeps Drive disabled
+    expect(await screen.findByText("No controller")).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Drive" })).toBeDisabled()
+
+    // Add a second Speed control and switch it to Keyboard
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: "Save" })
+      ).not.toBeInTheDocument()
+    )
+    const addBtn = screen.getByRole("button", { name: "Add control" })
+    await user.click(addBtn)
+    await user.click(await screen.findByText("Speed"))
+    await user.click(await screen.findByRole("radio", { name: "Keyboard" }))
+    await user.click(screen.getByRole("button", { name: "Save" }))
+
+    // Only the Gamepad control shows "No controller" (with a tooltip); Drive is now enabled
+    expect(screen.getAllByText("No controller")).toHaveLength(1)
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Drive" })).toBeEnabled()
+    )
+
+    // Driving works via Keyboard while the Gamepad control stays marked "No controller"
+    await user.click(screen.getByRole("button", { name: "Drive" }))
+    expect(screen.getByText("No controller")).toBeInTheDocument()
+
+    fireEvent.keyDown(window, { code: "KeyW", key: "w" })
+    await waitFor(() => expect(hub.motor("B").speed).toBeGreaterThan(200), {
+      timeout: 1500,
+    })
+  })
+
+  it("detects duplicate motor target conflicts across enabled controls and differential sides", () => {
+    const targetA = createMotorTarget("hub-1", "Hub 1", "A")
+    const targetB = createMotorTarget("hub-1", "Hub 1", "B")
+    const targetAHub2 = createMotorTarget("hub-2", "Hub 2", "A")
+
+    const c1 = createDefaultControl("p1", "speed", 0, targetA)
+    const c2 = createDefaultControl("p1", "servo", 1, targetA)
+    expect(findMotorTargetConflicts([c1, c2])).toEqual([
+      expect.objectContaining({
+        key: "hub-1:A",
+        port: "A",
+        controlIds: [c1.id, c2.id],
+        sameControlOverlap: false,
+      }),
+    ])
+
+    // Pausing one of the conflicting controls resolves the conflict
+    expect(
+      findMotorTargetConflicts([c1, { ...c2, enabled: false }])
+    ).toHaveLength(0)
+
+    // Different ports or different hubs do not conflict
+    const c3 = createDefaultControl("p1", "servo", 1, targetB)
+    const c4 = createDefaultControl("p1", "servo", 2, targetAHub2)
+    expect(findMotorTargetConflicts([c1, c3, c4])).toHaveLength(0)
+
+    // Same motor assigned to both left and right of a differential control conflicts
+    const diff = createDefaultControl("p1", "differential", 0, targetA, targetA)
+    expect(findMotorTargetConflicts([diff])).toEqual([
+      expect.objectContaining({
+        key: "hub-1:A",
+        controlIds: [diff.id],
+        sameControlOverlap: true,
+      }),
+    ])
+  })
+
+  it("warns and blocks driving when two enabled controls target the same motor", async () => {
+    const user = userEvent.setup()
+    await connectSimulatedHub(false)
+    const { hubs } = getHubRegistrySnapshot()
+
+    render(
+      createElement(GamepadDriveProvider, {
+        hubs,
+        keyboardActive: true,
+        children: createElement(GamepadPanel, {
+          hubs,
+          devices: collectHubDevices(hubs),
+        }),
+      })
+    )
+
+    // Start from a fresh profile so controls from earlier tests do not interfere
+    await user.click(await screen.findByRole("button", { name: "New profile" }))
+    await user.click(screen.getByRole("button", { name: "Save" }))
+
+    // Add first Speed control (gets port A) from empty state and switch to Keyboard
+    await user.click(screen.getByRole("button", { name: /^Speed/i }))
+    await user.click(await screen.findByRole("radio", { name: "Keyboard" }))
+    await user.click(screen.getByRole("button", { name: "Save" }))
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Drive" })).toBeEnabled()
+    )
+
+    // Add a second Speed control; it defaults to the next unused motor (port B), so no conflict yet
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: "Save" })
+      ).not.toBeInTheDocument()
+    )
+    await user.click(screen.getByRole("button", { name: "Add control" }))
+    await user.click(await screen.findByText("Speed"))
+    await user.click(await screen.findByRole("radio", { name: "Keyboard" }))
+    // Also select port A to create a conflict with the first control
+    await user.click(screen.getByRole("button", { name: "A" }))
+    expect(
+      screen.getByText(/Port A is also assigned to Speed Control/i)
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Save" }))
+
+    // Conflict alert appears, both cards flag Conflict, and Drive is blocked
+    expect(
+      await screen.findByText("Duplicate motor assignments")
+    ).toBeInTheDocument()
+    expect(screen.getAllByText("Conflict")).toHaveLength(2)
+    expect(screen.getByRole("button", { name: "Drive" })).toBeDisabled()
+
+    // Deactivate the second control -> conflict clears and Drive is re-enabled
+    const menuButtons = screen.getAllByRole("button", {
+      name: /More actions for Speed Control/i,
+    })
+    await user.click(menuButtons[1]!)
+    await user.click(await screen.findByText("Deactivate"))
+
+    await waitFor(() => {
+      expect(
+        screen.queryByText("Duplicate motor assignments")
+      ).not.toBeInTheDocument()
+      expect(screen.getByRole("button", { name: "Drive" })).toBeEnabled()
+    })
   })
 })

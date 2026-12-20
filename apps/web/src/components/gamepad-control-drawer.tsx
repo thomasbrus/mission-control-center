@@ -39,10 +39,14 @@ import {
 import { Text } from "@workspace/ui/components/text"
 import { cn } from "@workspace/ui/lib/utils"
 import {
+  AlertTriangleIcon,
   ArrowLeftRightIcon,
   CheckIcon,
   ChevronDownIcon,
   CompassIcon,
+  Gamepad2Icon,
+  KeyboardIcon,
+  PointerIcon,
   XIcon,
 } from "lucide-react"
 
@@ -53,19 +57,25 @@ import {
 } from "../lib/gamepad/engine"
 import {
   CONTROL_TYPE_META,
+  getControlInputSource,
+  getControlTargets,
+  getMotorTargetKey,
+  type ControlInputSource,
   type GamepadControl,
   type MotorTarget,
 } from "../lib/gamepad/types"
 import { m } from "../paraglide/messages"
 import type { HubEntry } from "../lib/hub-registry"
 import type { CollectedDevices } from "./device-grids"
-import type { CaptureRequest } from "./gamepad-control-card"
+import type { CaptureRequest } from "./gamepad-drive-provider"
 import { GamepadInputPicker } from "./gamepad-input-picker"
+import { KeyboardInputPicker } from "./keyboard-input-picker"
 
 const STEP_PRESETS = [45, 90, 180, 360] as const
 
 export interface GamepadControlDrawerProps {
   control: GamepadControl | null
+  allControls: readonly GamepadControl[]
   open: boolean
   onOpenChange: (open: boolean) => void
   hubs: readonly HubEntry[]
@@ -77,17 +87,49 @@ export interface GamepadControlDrawerProps {
   onUpdate: (next: GamepadControl) => void
 }
 
+function buildUsedMotorsMap(
+  allControls: readonly GamepadControl[],
+  currentControlId: string,
+  oppositeSideTargets?: readonly MotorTarget[]
+): Map<string, string[]> {
+  const used = new Map<string, string[]>()
+  const add = (key: string, label: string) => {
+    const list = used.get(key) ?? []
+    if (!list.includes(label)) {
+      list.push(label)
+      used.set(key, list)
+    }
+  }
+  for (const other of allControls) {
+    if (other.id === currentControlId || !other.enabled) continue
+    const label = other.name || CONTROL_TYPE_META[other.type].label
+    for (const target of getControlTargets(other)) {
+      add(getMotorTargetKey(target), label)
+    }
+  }
+  if (oppositeSideTargets) {
+    for (const target of oppositeSideTargets) {
+      add(getMotorTargetKey(target), m.controls_drawer_opposite_side())
+    }
+  }
+  return used
+}
+
 function MotorSelector({
   label,
   targets,
   hubs,
   devices,
+  usedByOthers,
+  controlEnabled = true,
   onChange,
 }: {
   label: string
   targets: readonly MotorTarget[]
   hubs: readonly HubEntry[]
   devices: CollectedDevices
+  usedByOthers?: ReadonlyMap<string, readonly string[]>
+  controlEnabled?: boolean
   onChange: (next: MotorTarget[]) => void
 }) {
   const hubsById = new Map(hubs.map((h) => [h.id, h]))
@@ -177,26 +219,53 @@ function MotorSelector({
                   const selected = targets.find(
                     (t) => t.hubId === entry.id && t.port === port
                   )
-                  return (
-                    <div key={port} className="inline-flex items-center">
-                      <button
-                        type="button"
-                        onClick={() => toggleMotor(entry, port)}
-                        className={cn(
-                          "tactile-cap inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-sm font-medium transition-colors",
-                          selected
+                  const usedBy = usedByOthers?.get(`${entry.id}:${port}`)
+                  const conflicted = Boolean(
+                    selected && usedBy && controlEnabled
+                  )
+                  const motorButton = (
+                    <button
+                      type="button"
+                      onClick={() => toggleMotor(entry, port)}
+                      className={cn(
+                        "tactile-cap inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-sm font-medium transition-colors",
+                        conflicted
+                          ? "border-destructive bg-destructive/10 text-foreground"
+                          : selected
                             ? "border-primary bg-primary/15 text-foreground"
                             : "border-border bg-card text-foreground hover:bg-secondary",
-                          selected && "rounded-r-none border-r-0"
-                        )}
-                      >
-                        <span className="inline-flex size-5 items-center justify-center rounded-sm border border-border bg-secondary font-mono text-xs font-bold text-foreground">
-                          {port}
-                        </span>
-                        {selected && (
-                          <CheckIcon className="size-3.5 text-primary" />
-                        )}
-                      </button>
+                        selected && "rounded-r-none border-r-0"
+                      )}
+                    >
+                      <span className="inline-flex size-5 items-center justify-center rounded-sm border border-border bg-secondary font-mono text-xs font-bold text-foreground">
+                        {port}
+                      </span>
+                      {conflicted ? (
+                        <AlertTriangleIcon className="size-3.5 text-destructive" />
+                      ) : selected ? (
+                        <CheckIcon className="size-3.5 text-primary" />
+                      ) : usedBy ? (
+                        <span
+                          aria-hidden="true"
+                          className="size-1.5 rounded-full bg-amber-500"
+                        />
+                      ) : null}
+                    </button>
+                  )
+                  return (
+                    <div key={port} className="inline-flex items-center">
+                      {usedBy && !selected ? (
+                        <Tooltip>
+                          <TooltipTrigger render={motorButton} />
+                          <TooltipContent side="bottom" align="start">
+                            {m.controls_drawer_motor_in_use_tooltip({
+                              controls: usedBy.join(", "),
+                            })}
+                          </TooltipContent>
+                        </Tooltip>
+                      ) : (
+                        motorButton
+                      )}
                       {selected && (
                         <Tooltip>
                           <TooltipTrigger
@@ -209,15 +278,19 @@ function MotorSelector({
                                 className={cn(
                                   "tactile-cap inline-flex h-8 items-center justify-center rounded-r-md border px-2 transition-colors",
                                   selected.inverted
-                                    ? "border-primary bg-primary text-primary-foreground"
-                                    : "border-primary bg-card text-foreground hover:bg-secondary"
+                                    ? conflicted
+                                      ? "text-destructive-foreground border-destructive bg-destructive"
+                                      : "border-primary bg-primary text-primary-foreground"
+                                    : conflicted
+                                      ? "border-destructive bg-card text-foreground hover:bg-secondary"
+                                      : "border-primary bg-card text-foreground hover:bg-secondary"
                                 )}
                               />
                             }
                           >
                             <ArrowLeftRightIcon className="size-3.5" />
                           </TooltipTrigger>
-                          <TooltipContent>
+                          <TooltipContent side="bottom" align="end">
                             {selected.inverted
                               ? m.gamepad_drawer_reversed()
                               : m.gamepad_drawer_reverse_direction()}
@@ -232,6 +305,19 @@ function MotorSelector({
           ))}
         </div>
       )}
+
+      {controlEnabled &&
+        usedByOthers &&
+        targets
+          .filter((t) => usedByOthers.has(getMotorTargetKey(t)))
+          .map((t) => (
+            <Text key={t.id} variant="body" tone="destructive">
+              {m.controls_drawer_motor_conflict_hint({
+                port: t.port,
+                controls: usedByOthers.get(getMotorTargetKey(t))!.join(", "),
+              })}
+            </Text>
+          ))}
 
       {offlineTargets.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
@@ -444,6 +530,7 @@ function StopModeControl({
 
 export function GamepadControlDrawer({
   control,
+  allControls,
   open,
   onOpenChange,
   hubs,
@@ -500,6 +587,86 @@ export function GamepadControlDrawer({
     snapshotKeyRef.current = null
     onOpenChange(false)
   }
+
+  function switchInputSource(nextSource: ControlInputSource) {
+    onCancelCapture()
+    updateDraft((prev) => {
+      if (nextSource === "keyboard") {
+        switch (prev.type) {
+          case "speed":
+            return {
+              ...prev,
+              inputSource: nextSource,
+              curve: "exponential",
+              stopMode: "coast",
+              keyboardPositive: prev.keyboardPositive ?? { code: "KeyW" },
+              keyboardNegative: prev.keyboardNegative ?? { code: "KeyS" },
+            }
+          case "servo":
+            return {
+              ...prev,
+              inputSource: nextSource,
+              keyboardNegative: prev.keyboardNegative ?? { code: "KeyA" },
+              keyboardPositive: prev.keyboardPositive ?? { code: "KeyD" },
+            }
+          case "differential":
+            return {
+              ...prev,
+              inputSource: nextSource,
+              curve: "exponential",
+              stopMode: "coast",
+              keyboardForward: prev.keyboardForward ?? { code: "KeyW" },
+              keyboardBackward: prev.keyboardBackward ?? { code: "KeyS" },
+              keyboardTurnLeft: prev.keyboardTurnLeft ?? { code: "KeyA" },
+              keyboardTurnRight: prev.keyboardTurnRight ?? { code: "KeyD" },
+              keyboardLeftForward: prev.keyboardLeftForward ?? { code: "KeyW" },
+              keyboardLeftBackward: prev.keyboardLeftBackward ?? {
+                code: "KeyS",
+              },
+              keyboardRightForward: prev.keyboardRightForward ?? {
+                code: "ArrowUp",
+              },
+              keyboardRightBackward: prev.keyboardRightBackward ?? {
+                code: "ArrowDown",
+              },
+            }
+          case "two-position":
+            return {
+              ...prev,
+              inputSource: nextSource,
+              inputMode:
+                prev.inputMode === "axis" ? "single-button" : prev.inputMode,
+              keyboardToggle: prev.keyboardToggle ?? { code: "Space" },
+              keyboardExtended: prev.keyboardExtended ?? { code: "KeyE" },
+              keyboardCollapsed: prev.keyboardCollapsed ?? { code: "KeyQ" },
+            }
+          case "stepper":
+            return {
+              ...prev,
+              inputSource: nextSource,
+              keyboardStepUp: prev.keyboardStepUp ?? { code: "KeyE" },
+              keyboardStepDown: prev.keyboardStepDown ?? { code: "KeyQ" },
+            }
+        }
+      }
+      if (
+        nextSource === "on-screen" &&
+        prev.type === "two-position" &&
+        prev.inputMode === "axis"
+      ) {
+        return {
+          ...prev,
+          inputSource: nextSource,
+          inputMode: "single-button",
+        }
+      }
+      return { ...prev, inputSource: nextSource }
+    })
+  }
+
+  const activeInputSource = activeDraft
+    ? getControlInputSource(activeDraft)
+    : "gamepad"
 
   const isCapturingSlot = (slot: string) =>
     activeDraft !== null &&
@@ -618,118 +785,210 @@ export function GamepadControlDrawer({
 
               <Separator />
 
+              {/* Input source selector */}
+              <div className="flex flex-col gap-1.5">
+                <Text variant="label">{m.controls_source_label()}</Text>
+                <SegmentedControl
+                  aria-label={m.controls_source_label()}
+                  value={activeInputSource}
+                  onValueChange={(val) => {
+                    if (
+                      val === "gamepad" ||
+                      val === "keyboard" ||
+                      val === "on-screen"
+                    ) {
+                      switchInputSource(val)
+                    }
+                  }}
+                >
+                  <SegmentedControlIndicator />
+                  <SegmentedControlItem value="gamepad">
+                    <Gamepad2Icon className="size-3.5" />
+                    {m.controls_source_gamepad()}
+                  </SegmentedControlItem>
+                  <SegmentedControlItem value="keyboard">
+                    <KeyboardIcon className="size-3.5" />
+                    {m.controls_source_keyboard()}
+                  </SegmentedControlItem>
+                  <SegmentedControlItem value="on-screen">
+                    <PointerIcon className="size-3.5" />
+                    {m.controls_source_on_screen()}
+                  </SegmentedControlItem>
+                </SegmentedControl>
+              </div>
+
               {/* SPEED */}
               {activeDraft.type === "speed" && (
                 <>
-                  <div className="flex flex-col gap-3">
-                    <div className="flex flex-col gap-1.5">
-                      <Text variant="label">
-                        {m.gamepad_drawer_control_with()}
-                      </Text>
-                      <SegmentedControl
-                        aria-label={m.gamepad_drawer_control_with()}
-                        value={activeDraft.inputMode}
-                        onValueChange={(val) => {
-                          if (
-                            val === "axis" ||
-                            val === "triggers" ||
-                            val === "buttons"
-                          ) {
-                            setDraft({ ...activeDraft, inputMode: val })
-                          }
-                        }}
-                      >
-                        <SegmentedControlIndicator />
-                        <SegmentedControlItem value="triggers">
-                          {m.gamepad_drawer_triggers()}
-                        </SegmentedControlItem>
-                        <SegmentedControlItem value="axis">
-                          {m.gamepad_drawer_stick()}
-                        </SegmentedControlItem>
-                        <SegmentedControlItem value="buttons">
-                          {m.gamepad_drawer_buttons()}
-                        </SegmentedControlItem>
-                      </SegmentedControl>
-                    </div>
+                  {activeInputSource === "gamepad" && (
+                    <div className="flex flex-col gap-3">
+                      <div className="flex flex-col gap-1.5">
+                        <Text variant="label">
+                          {m.gamepad_drawer_control_with()}
+                        </Text>
+                        <SegmentedControl
+                          aria-label={m.gamepad_drawer_control_with()}
+                          value={activeDraft.inputMode}
+                          onValueChange={(val) => {
+                            if (
+                              val === "axis" ||
+                              val === "triggers" ||
+                              val === "buttons"
+                            ) {
+                              setDraft({ ...activeDraft, inputMode: val })
+                            }
+                          }}
+                        >
+                          <SegmentedControlIndicator />
+                          <SegmentedControlItem value="triggers">
+                            {m.gamepad_drawer_triggers()}
+                          </SegmentedControlItem>
+                          <SegmentedControlItem value="axis">
+                            {m.gamepad_drawer_stick()}
+                          </SegmentedControlItem>
+                          <SegmentedControlItem value="buttons">
+                            {m.gamepad_drawer_buttons()}
+                          </SegmentedControlItem>
+                        </SegmentedControl>
+                      </div>
 
-                    {activeDraft.inputMode === "axis" ? (
-                      <GamepadInputPicker
-                        label={m.gamepad_drawer_stick_axis()}
-                        value={activeDraft.axisInput}
-                        allowedKinds={["axis"]}
-                        capturing={isCapturingSlot("axisInput")}
-                        canCapture={canCapture}
+                      {activeDraft.inputMode === "axis" ? (
+                        <GamepadInputPicker
+                          label={m.gamepad_drawer_stick_axis()}
+                          value={activeDraft.axisInput}
+                          allowedKinds={["axis"]}
+                          capturing={isCapturingSlot("axisInput")}
+                          canCapture={canCapture}
+                          onStartCapture={() =>
+                            onRequestCapture({
+                              source: "gamepad",
+                              controlId: activeDraft.id,
+                              slot: "axisInput",
+                              allowedKinds: ["axis"],
+                              onCaptured: (input) =>
+                                updateDraft((prev) =>
+                                  prev.type === "speed"
+                                    ? { ...prev, axisInput: input }
+                                    : prev
+                                ),
+                            })
+                          }
+                          onCancelCapture={onCancelCapture}
+                          onChange={(axisInput) =>
+                            setDraft({ ...activeDraft, axisInput })
+                          }
+                        />
+                      ) : (
+                        <div className="flex flex-col gap-3">
+                          <GamepadInputPicker
+                            label={m.gamepad_drawer_forward()}
+                            value={activeDraft.positiveInput}
+                            allowedKinds={["button"]}
+                            capturing={isCapturingSlot("positiveInput")}
+                            canCapture={canCapture}
+                            onStartCapture={() =>
+                              onRequestCapture({
+                                source: "gamepad",
+                                controlId: activeDraft.id,
+                                slot: "positiveInput",
+                                allowedKinds: ["button"],
+                                onCaptured: (input) =>
+                                  updateDraft((prev) =>
+                                    prev.type === "speed"
+                                      ? { ...prev, positiveInput: input }
+                                      : prev
+                                  ),
+                              })
+                            }
+                            onCancelCapture={onCancelCapture}
+                            onChange={(positiveInput) =>
+                              setDraft({ ...activeDraft, positiveInput })
+                            }
+                          />
+                          <GamepadInputPicker
+                            label={m.gamepad_drawer_reverse()}
+                            value={activeDraft.negativeInput}
+                            allowedKinds={["button"]}
+                            capturing={isCapturingSlot("negativeInput")}
+                            canCapture={canCapture}
+                            onStartCapture={() =>
+                              onRequestCapture({
+                                source: "gamepad",
+                                controlId: activeDraft.id,
+                                slot: "negativeInput",
+                                allowedKinds: ["button"],
+                                onCaptured: (input) =>
+                                  updateDraft((prev) =>
+                                    prev.type === "speed"
+                                      ? { ...prev, negativeInput: input }
+                                      : prev
+                                  ),
+                              })
+                            }
+                            onCancelCapture={onCancelCapture}
+                            onChange={(negativeInput) =>
+                              setDraft({ ...activeDraft, negativeInput })
+                            }
+                          />
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {activeInputSource === "keyboard" && (
+                    <div className="flex flex-col gap-3">
+                      <KeyboardInputPicker
+                        label={m.gamepad_drawer_forward()}
+                        value={activeDraft.keyboardPositive}
+                        capturing={isCapturingSlot("keyboardPositive")}
                         onStartCapture={() =>
                           onRequestCapture({
+                            source: "keyboard",
                             controlId: activeDraft.id,
-                            slot: "axisInput",
-                            allowedKinds: ["axis"],
-                            onCaptured: (input) =>
+                            slot: "keyboardPositive",
+                            onCaptured: (binding) =>
                               updateDraft((prev) =>
                                 prev.type === "speed"
-                                  ? { ...prev, axisInput: input }
+                                  ? { ...prev, keyboardPositive: binding }
                                   : prev
                               ),
                           })
                         }
                         onCancelCapture={onCancelCapture}
-                        onChange={(axisInput) =>
-                          setDraft({ ...activeDraft, axisInput })
+                        onChange={(keyboardPositive) =>
+                          setDraft({ ...activeDraft, keyboardPositive })
                         }
                       />
-                    ) : (
-                      <div className="flex flex-col gap-3">
-                        <GamepadInputPicker
-                          label={m.gamepad_drawer_forward()}
-                          value={activeDraft.positiveInput}
-                          allowedKinds={["button"]}
-                          capturing={isCapturingSlot("positiveInput")}
-                          canCapture={canCapture}
-                          onStartCapture={() =>
-                            onRequestCapture({
-                              controlId: activeDraft.id,
-                              slot: "positiveInput",
-                              allowedKinds: ["button"],
-                              onCaptured: (input) =>
-                                updateDraft((prev) =>
-                                  prev.type === "speed"
-                                    ? { ...prev, positiveInput: input }
-                                    : prev
-                                ),
-                            })
-                          }
-                          onCancelCapture={onCancelCapture}
-                          onChange={(positiveInput) =>
-                            setDraft({ ...activeDraft, positiveInput })
-                          }
-                        />
-                        <GamepadInputPicker
-                          label={m.gamepad_drawer_reverse()}
-                          value={activeDraft.negativeInput}
-                          allowedKinds={["button"]}
-                          capturing={isCapturingSlot("negativeInput")}
-                          canCapture={canCapture}
-                          onStartCapture={() =>
-                            onRequestCapture({
-                              controlId: activeDraft.id,
-                              slot: "negativeInput",
-                              allowedKinds: ["button"],
-                              onCaptured: (input) =>
-                                updateDraft((prev) =>
-                                  prev.type === "speed"
-                                    ? { ...prev, negativeInput: input }
-                                    : prev
-                                ),
-                            })
-                          }
-                          onCancelCapture={onCancelCapture}
-                          onChange={(negativeInput) =>
-                            setDraft({ ...activeDraft, negativeInput })
-                          }
-                        />
-                      </div>
-                    )}
-                  </div>
+                      <KeyboardInputPicker
+                        label={m.gamepad_drawer_reverse()}
+                        value={activeDraft.keyboardNegative}
+                        capturing={isCapturingSlot("keyboardNegative")}
+                        onStartCapture={() =>
+                          onRequestCapture({
+                            source: "keyboard",
+                            controlId: activeDraft.id,
+                            slot: "keyboardNegative",
+                            onCaptured: (binding) =>
+                              updateDraft((prev) =>
+                                prev.type === "speed"
+                                  ? { ...prev, keyboardNegative: binding }
+                                  : prev
+                              ),
+                          })
+                        }
+                        onCancelCapture={onCancelCapture}
+                        onChange={(keyboardNegative) =>
+                          setDraft({ ...activeDraft, keyboardNegative })
+                        }
+                      />
+                    </div>
+                  )}
+
+                  {activeInputSource === "on-screen" && (
+                    <Text variant="muted">
+                      {m.controls_on_screen_speed_hint()}
+                    </Text>
+                  )}
 
                   <Separator />
 
@@ -738,6 +997,11 @@ export function GamepadControlDrawer({
                     targets={activeDraft.targets}
                     hubs={hubs}
                     devices={devices}
+                    usedByOthers={buildUsedMotorsMap(
+                      allControls,
+                      activeDraft.id
+                    )}
+                    controlEnabled={activeDraft.enabled}
                     onChange={(targets) =>
                       setDraft({ ...activeDraft, targets })
                     }
@@ -784,17 +1048,19 @@ export function GamepadControlDrawer({
                       />
                     </CollapsibleTrigger>
                     <CollapsiblePanel className="mt-3 flex flex-col gap-4 rounded-md border border-border p-3">
-                      <SliderField
-                        label={m.gamepad_drawer_deadzone()}
-                        value={Math.round(activeDraft.deadzone * 100)}
-                        min={0}
-                        max={35}
-                        step={1}
-                        formatValue={(v) => `${v}%`}
-                        onChange={(pct) =>
-                          setDraft({ ...activeDraft, deadzone: pct / 100 })
-                        }
-                      />
+                      {activeInputSource === "gamepad" && (
+                        <SliderField
+                          label={m.gamepad_drawer_deadzone()}
+                          value={Math.round(activeDraft.deadzone * 100)}
+                          min={0}
+                          max={35}
+                          step={1}
+                          formatValue={(v) => `${v}%`}
+                          onChange={(pct) =>
+                            setDraft({ ...activeDraft, deadzone: pct / 100 })
+                          }
+                        />
+                      )}
 
                       <div className="flex flex-col gap-1.5">
                         <Text variant="label">
@@ -862,30 +1128,88 @@ export function GamepadControlDrawer({
               {/* SERVO / STEERING */}
               {activeDraft.type === "servo" && (
                 <>
-                  <GamepadInputPicker
-                    label={m.gamepad_drawer_steering_stick()}
-                    value={activeDraft.axisInput}
-                    allowedKinds={["axis"]}
-                    capturing={isCapturingSlot("axisInput")}
-                    canCapture={canCapture}
-                    onStartCapture={() =>
-                      onRequestCapture({
-                        controlId: activeDraft.id,
-                        slot: "axisInput",
-                        allowedKinds: ["axis"],
-                        onCaptured: (input) =>
-                          updateDraft((prev) =>
-                            prev.type === "servo"
-                              ? { ...prev, axisInput: input }
-                              : prev
-                          ),
-                      })
-                    }
-                    onCancelCapture={onCancelCapture}
-                    onChange={(axisInput) =>
-                      setDraft({ ...activeDraft, axisInput })
-                    }
-                  />
+                  {activeInputSource === "gamepad" && (
+                    <GamepadInputPicker
+                      label={m.gamepad_drawer_steering_stick()}
+                      value={activeDraft.axisInput}
+                      allowedKinds={["axis"]}
+                      capturing={isCapturingSlot("axisInput")}
+                      canCapture={canCapture}
+                      onStartCapture={() =>
+                        onRequestCapture({
+                          source: "gamepad",
+                          controlId: activeDraft.id,
+                          slot: "axisInput",
+                          allowedKinds: ["axis"],
+                          onCaptured: (input) =>
+                            updateDraft((prev) =>
+                              prev.type === "servo"
+                                ? { ...prev, axisInput: input }
+                                : prev
+                            ),
+                        })
+                      }
+                      onCancelCapture={onCancelCapture}
+                      onChange={(axisInput) =>
+                        setDraft({ ...activeDraft, axisInput })
+                      }
+                    />
+                  )}
+
+                  {activeInputSource === "keyboard" && (
+                    <div className="flex flex-col gap-3">
+                      <KeyboardInputPicker
+                        label={m.controls_keyboard_steer_left()}
+                        value={activeDraft.keyboardNegative}
+                        capturing={isCapturingSlot("keyboardNegative")}
+                        onStartCapture={() =>
+                          onRequestCapture({
+                            source: "keyboard",
+                            controlId: activeDraft.id,
+                            slot: "keyboardNegative",
+                            onCaptured: (binding) =>
+                              updateDraft((prev) =>
+                                prev.type === "servo"
+                                  ? { ...prev, keyboardNegative: binding }
+                                  : prev
+                              ),
+                          })
+                        }
+                        onCancelCapture={onCancelCapture}
+                        onChange={(keyboardNegative) =>
+                          setDraft({ ...activeDraft, keyboardNegative })
+                        }
+                      />
+                      <KeyboardInputPicker
+                        label={m.controls_keyboard_steer_right()}
+                        value={activeDraft.keyboardPositive}
+                        capturing={isCapturingSlot("keyboardPositive")}
+                        onStartCapture={() =>
+                          onRequestCapture({
+                            source: "keyboard",
+                            controlId: activeDraft.id,
+                            slot: "keyboardPositive",
+                            onCaptured: (binding) =>
+                              updateDraft((prev) =>
+                                prev.type === "servo"
+                                  ? { ...prev, keyboardPositive: binding }
+                                  : prev
+                              ),
+                          })
+                        }
+                        onCancelCapture={onCancelCapture}
+                        onChange={(keyboardPositive) =>
+                          setDraft({ ...activeDraft, keyboardPositive })
+                        }
+                      />
+                    </div>
+                  )}
+
+                  {activeInputSource === "on-screen" && (
+                    <Text variant="muted">
+                      {m.controls_on_screen_servo_hint()}
+                    </Text>
+                  )}
 
                   <Separator />
 
@@ -894,6 +1218,11 @@ export function GamepadControlDrawer({
                     targets={activeDraft.targets}
                     hubs={hubs}
                     devices={devices}
+                    usedByOthers={buildUsedMotorsMap(
+                      allControls,
+                      activeDraft.id
+                    )}
+                    controlEnabled={activeDraft.enabled}
                     onChange={(targets) =>
                       setDraft({ ...activeDraft, targets })
                     }
@@ -955,17 +1284,19 @@ export function GamepadControlDrawer({
                           setDraft({ ...activeDraft, centerOffset })
                         }
                       />
-                      <SliderField
-                        label={m.gamepad_drawer_deadzone()}
-                        value={Math.round(activeDraft.deadzone * 100)}
-                        min={0}
-                        max={35}
-                        step={1}
-                        formatValue={(v) => `${v}%`}
-                        onChange={(pct) =>
-                          setDraft({ ...activeDraft, deadzone: pct / 100 })
-                        }
-                      />
+                      {activeInputSource === "gamepad" && (
+                        <SliderField
+                          label={m.gamepad_drawer_deadzone()}
+                          value={Math.round(activeDraft.deadzone * 100)}
+                          min={0}
+                          max={35}
+                          step={1}
+                          formatValue={(v) => `${v}%`}
+                          onChange={(pct) =>
+                            setDraft({ ...activeDraft, deadzone: pct / 100 })
+                          }
+                        />
+                      )}
                     </CollapsiblePanel>
                   </Collapsible>
                 </>
@@ -998,108 +1329,321 @@ export function GamepadControlDrawer({
                       </SegmentedControl>
                     </div>
 
-                    {activeDraft.driveStyle === "arcade" ? (
-                      <>
-                        <GamepadInputPicker
-                          label={m.gamepad_drawer_forward_reverse()}
-                          value={activeDraft.throttleInput}
-                          allowedKinds={["axis", "button"]}
-                          capturing={isCapturingSlot("throttleInput")}
-                          canCapture={canCapture}
-                          onStartCapture={() =>
-                            onRequestCapture({
-                              controlId: activeDraft.id,
-                              slot: "throttleInput",
-                              allowedKinds: ["axis", "button"],
-                              onCaptured: (input) =>
-                                updateDraft((prev) =>
-                                  prev.type === "differential"
-                                    ? { ...prev, throttleInput: input }
-                                    : prev
-                                ),
-                            })
-                          }
-                          onCancelCapture={onCancelCapture}
-                          onChange={(throttleInput) =>
-                            setDraft({ ...activeDraft, throttleInput })
-                          }
-                        />
-                        <GamepadInputPicker
-                          label={m.gamepad_drawer_turn_left_right()}
-                          value={activeDraft.turnInput}
-                          allowedKinds={["axis"]}
-                          capturing={isCapturingSlot("turnInput")}
-                          canCapture={canCapture}
-                          onStartCapture={() =>
-                            onRequestCapture({
-                              controlId: activeDraft.id,
-                              slot: "turnInput",
-                              allowedKinds: ["axis"],
-                              onCaptured: (input) =>
-                                updateDraft((prev) =>
-                                  prev.type === "differential"
-                                    ? { ...prev, turnInput: input }
-                                    : prev
-                                ),
-                            })
-                          }
-                          onCancelCapture={onCancelCapture}
-                          onChange={(turnInput) =>
-                            setDraft({ ...activeDraft, turnInput })
-                          }
-                        />
-                      </>
-                    ) : (
-                      <>
-                        <GamepadInputPicker
-                          label={m.gamepad_drawer_left_side_input()}
-                          value={activeDraft.leftInput}
-                          allowedKinds={["axis", "button"]}
-                          capturing={isCapturingSlot("leftInput")}
-                          canCapture={canCapture}
-                          onStartCapture={() =>
-                            onRequestCapture({
-                              controlId: activeDraft.id,
-                              slot: "leftInput",
-                              allowedKinds: ["axis", "button"],
-                              onCaptured: (input) =>
-                                updateDraft((prev) =>
-                                  prev.type === "differential"
-                                    ? { ...prev, leftInput: input }
-                                    : prev
-                                ),
-                            })
-                          }
-                          onCancelCapture={onCancelCapture}
-                          onChange={(leftInput) =>
-                            setDraft({ ...activeDraft, leftInput })
-                          }
-                        />
-                        <GamepadInputPicker
-                          label={m.gamepad_drawer_right_side_input()}
-                          value={activeDraft.rightInput}
-                          allowedKinds={["axis", "button"]}
-                          capturing={isCapturingSlot("rightInput")}
-                          canCapture={canCapture}
-                          onStartCapture={() =>
-                            onRequestCapture({
-                              controlId: activeDraft.id,
-                              slot: "rightInput",
-                              allowedKinds: ["axis", "button"],
-                              onCaptured: (input) =>
-                                updateDraft((prev) =>
-                                  prev.type === "differential"
-                                    ? { ...prev, rightInput: input }
-                                    : prev
-                                ),
-                            })
-                          }
-                          onCancelCapture={onCancelCapture}
-                          onChange={(rightInput) =>
-                            setDraft({ ...activeDraft, rightInput })
-                          }
-                        />
-                      </>
+                    {activeInputSource === "gamepad" &&
+                      (activeDraft.driveStyle === "arcade" ? (
+                        <>
+                          <GamepadInputPicker
+                            label={m.gamepad_drawer_forward_reverse()}
+                            value={activeDraft.throttleInput}
+                            allowedKinds={["axis", "button"]}
+                            capturing={isCapturingSlot("throttleInput")}
+                            canCapture={canCapture}
+                            onStartCapture={() =>
+                              onRequestCapture({
+                                source: "gamepad",
+                                controlId: activeDraft.id,
+                                slot: "throttleInput",
+                                allowedKinds: ["axis", "button"],
+                                onCaptured: (input) =>
+                                  updateDraft((prev) =>
+                                    prev.type === "differential"
+                                      ? { ...prev, throttleInput: input }
+                                      : prev
+                                  ),
+                              })
+                            }
+                            onCancelCapture={onCancelCapture}
+                            onChange={(throttleInput) =>
+                              setDraft({ ...activeDraft, throttleInput })
+                            }
+                          />
+                          <GamepadInputPicker
+                            label={m.gamepad_drawer_turn_left_right()}
+                            value={activeDraft.turnInput}
+                            allowedKinds={["axis"]}
+                            capturing={isCapturingSlot("turnInput")}
+                            canCapture={canCapture}
+                            onStartCapture={() =>
+                              onRequestCapture({
+                                source: "gamepad",
+                                controlId: activeDraft.id,
+                                slot: "turnInput",
+                                allowedKinds: ["axis"],
+                                onCaptured: (input) =>
+                                  updateDraft((prev) =>
+                                    prev.type === "differential"
+                                      ? { ...prev, turnInput: input }
+                                      : prev
+                                  ),
+                              })
+                            }
+                            onCancelCapture={onCancelCapture}
+                            onChange={(turnInput) =>
+                              setDraft({ ...activeDraft, turnInput })
+                            }
+                          />
+                        </>
+                      ) : (
+                        <>
+                          <GamepadInputPicker
+                            label={m.gamepad_drawer_left_side_input()}
+                            value={activeDraft.leftInput}
+                            allowedKinds={["axis", "button"]}
+                            capturing={isCapturingSlot("leftInput")}
+                            canCapture={canCapture}
+                            onStartCapture={() =>
+                              onRequestCapture({
+                                source: "gamepad",
+                                controlId: activeDraft.id,
+                                slot: "leftInput",
+                                allowedKinds: ["axis", "button"],
+                                onCaptured: (input) =>
+                                  updateDraft((prev) =>
+                                    prev.type === "differential"
+                                      ? { ...prev, leftInput: input }
+                                      : prev
+                                  ),
+                              })
+                            }
+                            onCancelCapture={onCancelCapture}
+                            onChange={(leftInput) =>
+                              setDraft({ ...activeDraft, leftInput })
+                            }
+                          />
+                          <GamepadInputPicker
+                            label={m.gamepad_drawer_right_side_input()}
+                            value={activeDraft.rightInput}
+                            allowedKinds={["axis", "button"]}
+                            capturing={isCapturingSlot("rightInput")}
+                            canCapture={canCapture}
+                            onStartCapture={() =>
+                              onRequestCapture({
+                                source: "gamepad",
+                                controlId: activeDraft.id,
+                                slot: "rightInput",
+                                allowedKinds: ["axis", "button"],
+                                onCaptured: (input) =>
+                                  updateDraft((prev) =>
+                                    prev.type === "differential"
+                                      ? { ...prev, rightInput: input }
+                                      : prev
+                                  ),
+                              })
+                            }
+                            onCancelCapture={onCancelCapture}
+                            onChange={(rightInput) =>
+                              setDraft({ ...activeDraft, rightInput })
+                            }
+                          />
+                        </>
+                      ))}
+
+                    {activeInputSource === "keyboard" &&
+                      (activeDraft.driveStyle === "arcade" ? (
+                        <div className="flex flex-col gap-3">
+                          <KeyboardInputPicker
+                            label={m.gamepad_drawer_forward()}
+                            value={activeDraft.keyboardForward}
+                            capturing={isCapturingSlot("keyboardForward")}
+                            onStartCapture={() =>
+                              onRequestCapture({
+                                source: "keyboard",
+                                controlId: activeDraft.id,
+                                slot: "keyboardForward",
+                                onCaptured: (binding) =>
+                                  updateDraft((prev) =>
+                                    prev.type === "differential"
+                                      ? { ...prev, keyboardForward: binding }
+                                      : prev
+                                  ),
+                              })
+                            }
+                            onCancelCapture={onCancelCapture}
+                            onChange={(keyboardForward) =>
+                              setDraft({ ...activeDraft, keyboardForward })
+                            }
+                          />
+                          <KeyboardInputPicker
+                            label={m.gamepad_drawer_reverse()}
+                            value={activeDraft.keyboardBackward}
+                            capturing={isCapturingSlot("keyboardBackward")}
+                            onStartCapture={() =>
+                              onRequestCapture({
+                                source: "keyboard",
+                                controlId: activeDraft.id,
+                                slot: "keyboardBackward",
+                                onCaptured: (binding) =>
+                                  updateDraft((prev) =>
+                                    prev.type === "differential"
+                                      ? { ...prev, keyboardBackward: binding }
+                                      : prev
+                                  ),
+                              })
+                            }
+                            onCancelCapture={onCancelCapture}
+                            onChange={(keyboardBackward) =>
+                              setDraft({ ...activeDraft, keyboardBackward })
+                            }
+                          />
+                          <KeyboardInputPicker
+                            label={m.controls_keyboard_turn_left()}
+                            value={activeDraft.keyboardTurnLeft}
+                            capturing={isCapturingSlot("keyboardTurnLeft")}
+                            onStartCapture={() =>
+                              onRequestCapture({
+                                source: "keyboard",
+                                controlId: activeDraft.id,
+                                slot: "keyboardTurnLeft",
+                                onCaptured: (binding) =>
+                                  updateDraft((prev) =>
+                                    prev.type === "differential"
+                                      ? { ...prev, keyboardTurnLeft: binding }
+                                      : prev
+                                  ),
+                              })
+                            }
+                            onCancelCapture={onCancelCapture}
+                            onChange={(keyboardTurnLeft) =>
+                              setDraft({ ...activeDraft, keyboardTurnLeft })
+                            }
+                          />
+                          <KeyboardInputPicker
+                            label={m.controls_keyboard_turn_right()}
+                            value={activeDraft.keyboardTurnRight}
+                            capturing={isCapturingSlot("keyboardTurnRight")}
+                            onStartCapture={() =>
+                              onRequestCapture({
+                                source: "keyboard",
+                                controlId: activeDraft.id,
+                                slot: "keyboardTurnRight",
+                                onCaptured: (binding) =>
+                                  updateDraft((prev) =>
+                                    prev.type === "differential"
+                                      ? { ...prev, keyboardTurnRight: binding }
+                                      : prev
+                                  ),
+                              })
+                            }
+                            onCancelCapture={onCancelCapture}
+                            onChange={(keyboardTurnRight) =>
+                              setDraft({ ...activeDraft, keyboardTurnRight })
+                            }
+                          />
+                        </div>
+                      ) : (
+                        <div className="flex flex-col gap-3">
+                          <KeyboardInputPicker
+                            label={m.controls_keyboard_left_forward()}
+                            value={activeDraft.keyboardLeftForward}
+                            capturing={isCapturingSlot("keyboardLeftForward")}
+                            onStartCapture={() =>
+                              onRequestCapture({
+                                source: "keyboard",
+                                controlId: activeDraft.id,
+                                slot: "keyboardLeftForward",
+                                onCaptured: (binding) =>
+                                  updateDraft((prev) =>
+                                    prev.type === "differential"
+                                      ? {
+                                          ...prev,
+                                          keyboardLeftForward: binding,
+                                        }
+                                      : prev
+                                  ),
+                              })
+                            }
+                            onCancelCapture={onCancelCapture}
+                            onChange={(keyboardLeftForward) =>
+                              setDraft({ ...activeDraft, keyboardLeftForward })
+                            }
+                          />
+                          <KeyboardInputPicker
+                            label={m.controls_keyboard_left_reverse()}
+                            value={activeDraft.keyboardLeftBackward}
+                            capturing={isCapturingSlot("keyboardLeftBackward")}
+                            onStartCapture={() =>
+                              onRequestCapture({
+                                source: "keyboard",
+                                controlId: activeDraft.id,
+                                slot: "keyboardLeftBackward",
+                                onCaptured: (binding) =>
+                                  updateDraft((prev) =>
+                                    prev.type === "differential"
+                                      ? {
+                                          ...prev,
+                                          keyboardLeftBackward: binding,
+                                        }
+                                      : prev
+                                  ),
+                              })
+                            }
+                            onCancelCapture={onCancelCapture}
+                            onChange={(keyboardLeftBackward) =>
+                              setDraft({ ...activeDraft, keyboardLeftBackward })
+                            }
+                          />
+                          <KeyboardInputPicker
+                            label={m.controls_keyboard_right_forward()}
+                            value={activeDraft.keyboardRightForward}
+                            capturing={isCapturingSlot("keyboardRightForward")}
+                            onStartCapture={() =>
+                              onRequestCapture({
+                                source: "keyboard",
+                                controlId: activeDraft.id,
+                                slot: "keyboardRightForward",
+                                onCaptured: (binding) =>
+                                  updateDraft((prev) =>
+                                    prev.type === "differential"
+                                      ? {
+                                          ...prev,
+                                          keyboardRightForward: binding,
+                                        }
+                                      : prev
+                                  ),
+                              })
+                            }
+                            onCancelCapture={onCancelCapture}
+                            onChange={(keyboardRightForward) =>
+                              setDraft({ ...activeDraft, keyboardRightForward })
+                            }
+                          />
+                          <KeyboardInputPicker
+                            label={m.controls_keyboard_right_reverse()}
+                            value={activeDraft.keyboardRightBackward}
+                            capturing={isCapturingSlot("keyboardRightBackward")}
+                            onStartCapture={() =>
+                              onRequestCapture({
+                                source: "keyboard",
+                                controlId: activeDraft.id,
+                                slot: "keyboardRightBackward",
+                                onCaptured: (binding) =>
+                                  updateDraft((prev) =>
+                                    prev.type === "differential"
+                                      ? {
+                                          ...prev,
+                                          keyboardRightBackward: binding,
+                                        }
+                                      : prev
+                                  ),
+                              })
+                            }
+                            onCancelCapture={onCancelCapture}
+                            onChange={(keyboardRightBackward) =>
+                              setDraft({
+                                ...activeDraft,
+                                keyboardRightBackward,
+                              })
+                            }
+                          />
+                        </div>
+                      ))}
+
+                    {activeInputSource === "on-screen" && (
+                      <Text variant="muted">
+                        {activeDraft.driveStyle === "arcade"
+                          ? m.controls_on_screen_differential_arcade_hint()
+                          : m.controls_on_screen_differential_tank_hint()}
+                      </Text>
                     )}
                   </div>
 
@@ -1110,6 +1654,12 @@ export function GamepadControlDrawer({
                     targets={activeDraft.leftTargets}
                     hubs={hubs}
                     devices={devices}
+                    usedByOthers={buildUsedMotorsMap(
+                      allControls,
+                      activeDraft.id,
+                      activeDraft.rightTargets
+                    )}
+                    controlEnabled={activeDraft.enabled}
                     onChange={(leftTargets) =>
                       setDraft({ ...activeDraft, leftTargets })
                     }
@@ -1120,6 +1670,12 @@ export function GamepadControlDrawer({
                     targets={activeDraft.rightTargets}
                     hubs={hubs}
                     devices={devices}
+                    usedByOthers={buildUsedMotorsMap(
+                      allControls,
+                      activeDraft.id,
+                      activeDraft.leftTargets
+                    )}
+                    controlEnabled={activeDraft.enabled}
                     onChange={(rightTargets) =>
                       setDraft({ ...activeDraft, rightTargets })
                     }
@@ -1171,17 +1727,41 @@ export function GamepadControlDrawer({
                           }
                         />
                       )}
-                      <SliderField
-                        label={m.gamepad_drawer_deadzone()}
-                        value={Math.round(activeDraft.deadzone * 100)}
-                        min={0}
-                        max={35}
-                        step={1}
-                        formatValue={(v) => `${v}%`}
-                        onChange={(pct) =>
-                          setDraft({ ...activeDraft, deadzone: pct / 100 })
-                        }
-                      />
+                      {activeInputSource === "gamepad" && (
+                        <SliderField
+                          label={m.gamepad_drawer_deadzone()}
+                          value={Math.round(activeDraft.deadzone * 100)}
+                          min={0}
+                          max={35}
+                          step={1}
+                          formatValue={(v) => `${v}%`}
+                          onChange={(pct) =>
+                            setDraft({ ...activeDraft, deadzone: pct / 100 })
+                          }
+                        />
+                      )}
+                      <div className="flex flex-col gap-1.5">
+                        <Text variant="label">
+                          {m.gamepad_drawer_response_feel()}
+                        </Text>
+                        <SegmentedControl
+                          aria-label={m.gamepad_drawer_response_feel()}
+                          value={activeDraft.curve}
+                          onValueChange={(val) => {
+                            if (val === "linear" || val === "exponential") {
+                              setDraft({ ...activeDraft, curve: val })
+                            }
+                          }}
+                        >
+                          <SegmentedControlIndicator />
+                          <SegmentedControlItem value="linear">
+                            {m.gamepad_drawer_response_linear()}
+                          </SegmentedControlItem>
+                          <SegmentedControlItem value="exponential">
+                            {m.gamepad_drawer_response_smooth()}
+                          </SegmentedControlItem>
+                        </SegmentedControl>
+                      </div>
                       <StopModeControl
                         value={activeDraft.stopMode}
                         onChange={(stopMode) =>
@@ -1203,7 +1783,12 @@ export function GamepadControlDrawer({
                       </Text>
                       <SegmentedControl
                         aria-label={m.gamepad_drawer_trigger_with()}
-                        value={activeDraft.inputMode}
+                        value={
+                          activeInputSource !== "gamepad" &&
+                          activeDraft.inputMode === "axis"
+                            ? "single-button"
+                            : activeDraft.inputMode
+                        }
                         onValueChange={(val) => {
                           if (
                             val === "single-button" ||
@@ -1216,122 +1801,217 @@ export function GamepadControlDrawer({
                       >
                         <SegmentedControlIndicator />
                         <SegmentedControlItem value="single-button">
-                          {m.gamepad_drawer_one_button()}
+                          {activeInputSource === "keyboard"
+                            ? m.controls_keyboard_one_key()
+                            : m.gamepad_drawer_one_button()}
                         </SegmentedControlItem>
                         <SegmentedControlItem value="two-buttons">
-                          {m.gamepad_drawer_two_buttons()}
+                          {activeInputSource === "keyboard"
+                            ? m.controls_keyboard_two_keys()
+                            : m.gamepad_drawer_two_buttons()}
                         </SegmentedControlItem>
-                        <SegmentedControlItem value="axis">
-                          {m.gamepad_drawer_stick()}
-                        </SegmentedControlItem>
+                        {activeInputSource === "gamepad" && (
+                          <SegmentedControlItem value="axis">
+                            {m.gamepad_drawer_stick()}
+                          </SegmentedControlItem>
+                        )}
                       </SegmentedControl>
                     </div>
 
-                    {activeDraft.inputMode === "single-button" && (
-                      <GamepadInputPicker
-                        label={m.gamepad_drawer_toggle_button()}
-                        value={activeDraft.toggleInput}
-                        allowedKinds={["button"]}
-                        capturing={isCapturingSlot("toggleInput")}
-                        canCapture={canCapture}
-                        onStartCapture={() =>
-                          onRequestCapture({
-                            controlId: activeDraft.id,
-                            slot: "toggleInput",
-                            allowedKinds: ["button"],
-                            onCaptured: (input) =>
-                              updateDraft((prev) =>
-                                prev.type === "two-position"
-                                  ? { ...prev, toggleInput: input }
-                                  : prev
-                              ),
-                          })
-                        }
-                        onCancelCapture={onCancelCapture}
-                        onChange={(toggleInput) =>
-                          setDraft({ ...activeDraft, toggleInput })
-                        }
-                      />
-                    )}
-
-                    {activeDraft.inputMode === "two-buttons" && (
-                      <>
+                    {activeInputSource === "gamepad" &&
+                      activeDraft.inputMode === "single-button" && (
                         <GamepadInputPicker
-                          label={m.gamepad_drawer_extend()}
-                          value={activeDraft.extendedInput}
+                          label={m.gamepad_drawer_toggle_button()}
+                          value={activeDraft.toggleInput}
                           allowedKinds={["button"]}
-                          capturing={isCapturingSlot("extendedInput")}
+                          capturing={isCapturingSlot("toggleInput")}
                           canCapture={canCapture}
                           onStartCapture={() =>
                             onRequestCapture({
+                              source: "gamepad",
                               controlId: activeDraft.id,
-                              slot: "extendedInput",
+                              slot: "toggleInput",
                               allowedKinds: ["button"],
                               onCaptured: (input) =>
                                 updateDraft((prev) =>
                                   prev.type === "two-position"
-                                    ? { ...prev, extendedInput: input }
+                                    ? { ...prev, toggleInput: input }
                                     : prev
                                 ),
                             })
                           }
                           onCancelCapture={onCancelCapture}
-                          onChange={(extendedInput) =>
-                            setDraft({ ...activeDraft, extendedInput })
+                          onChange={(toggleInput) =>
+                            setDraft({ ...activeDraft, toggleInput })
                           }
                         />
+                      )}
+
+                    {activeInputSource === "gamepad" &&
+                      activeDraft.inputMode === "two-buttons" && (
+                        <>
+                          <GamepadInputPicker
+                            label={m.gamepad_drawer_extend()}
+                            value={activeDraft.extendedInput}
+                            allowedKinds={["button"]}
+                            capturing={isCapturingSlot("extendedInput")}
+                            canCapture={canCapture}
+                            onStartCapture={() =>
+                              onRequestCapture({
+                                source: "gamepad",
+                                controlId: activeDraft.id,
+                                slot: "extendedInput",
+                                allowedKinds: ["button"],
+                                onCaptured: (input) =>
+                                  updateDraft((prev) =>
+                                    prev.type === "two-position"
+                                      ? { ...prev, extendedInput: input }
+                                      : prev
+                                  ),
+                              })
+                            }
+                            onCancelCapture={onCancelCapture}
+                            onChange={(extendedInput) =>
+                              setDraft({ ...activeDraft, extendedInput })
+                            }
+                          />
+                          <GamepadInputPicker
+                            label={m.gamepad_drawer_collapse()}
+                            value={activeDraft.collapsedInput}
+                            allowedKinds={["button"]}
+                            capturing={isCapturingSlot("collapsedInput")}
+                            canCapture={canCapture}
+                            onStartCapture={() =>
+                              onRequestCapture({
+                                source: "gamepad",
+                                controlId: activeDraft.id,
+                                slot: "collapsedInput",
+                                allowedKinds: ["button"],
+                                onCaptured: (input) =>
+                                  updateDraft((prev) =>
+                                    prev.type === "two-position"
+                                      ? { ...prev, collapsedInput: input }
+                                      : prev
+                                  ),
+                              })
+                            }
+                            onCancelCapture={onCancelCapture}
+                            onChange={(collapsedInput) =>
+                              setDraft({ ...activeDraft, collapsedInput })
+                            }
+                          />
+                        </>
+                      )}
+
+                    {activeInputSource === "gamepad" &&
+                      activeDraft.inputMode === "axis" && (
                         <GamepadInputPicker
-                          label={m.gamepad_drawer_collapse()}
-                          value={activeDraft.collapsedInput}
-                          allowedKinds={["button"]}
-                          capturing={isCapturingSlot("collapsedInput")}
+                          label={m.gamepad_drawer_two_position_stick_axis()}
+                          value={activeDraft.axisInput}
+                          allowedKinds={["axis"]}
+                          capturing={isCapturingSlot("axisInput")}
                           canCapture={canCapture}
                           onStartCapture={() =>
                             onRequestCapture({
+                              source: "gamepad",
                               controlId: activeDraft.id,
-                              slot: "collapsedInput",
-                              allowedKinds: ["button"],
+                              slot: "axisInput",
+                              allowedKinds: ["axis"],
                               onCaptured: (input) =>
                                 updateDraft((prev) =>
                                   prev.type === "two-position"
-                                    ? { ...prev, collapsedInput: input }
+                                    ? { ...prev, axisInput: input }
                                     : prev
                                 ),
                             })
                           }
                           onCancelCapture={onCancelCapture}
-                          onChange={(collapsedInput) =>
-                            setDraft({ ...activeDraft, collapsedInput })
+                          onChange={(axisInput) =>
+                            setDraft({ ...activeDraft, axisInput })
                           }
                         />
-                      </>
-                    )}
+                      )}
 
-                    {activeDraft.inputMode === "axis" && (
-                      <GamepadInputPicker
-                        label={m.gamepad_drawer_two_position_stick_axis()}
-                        value={activeDraft.axisInput}
-                        allowedKinds={["axis"]}
-                        capturing={isCapturingSlot("axisInput")}
-                        canCapture={canCapture}
-                        onStartCapture={() =>
-                          onRequestCapture({
-                            controlId: activeDraft.id,
-                            slot: "axisInput",
-                            allowedKinds: ["axis"],
-                            onCaptured: (input) =>
-                              updateDraft((prev) =>
-                                prev.type === "two-position"
-                                  ? { ...prev, axisInput: input }
-                                  : prev
-                              ),
-                          })
-                        }
-                        onCancelCapture={onCancelCapture}
-                        onChange={(axisInput) =>
-                          setDraft({ ...activeDraft, axisInput })
-                        }
-                      />
+                    {activeInputSource === "keyboard" &&
+                      activeDraft.inputMode !== "two-buttons" && (
+                        <KeyboardInputPicker
+                          label={m.controls_keyboard_toggle_key()}
+                          value={activeDraft.keyboardToggle}
+                          capturing={isCapturingSlot("keyboardToggle")}
+                          onStartCapture={() =>
+                            onRequestCapture({
+                              source: "keyboard",
+                              controlId: activeDraft.id,
+                              slot: "keyboardToggle",
+                              onCaptured: (binding) =>
+                                updateDraft((prev) =>
+                                  prev.type === "two-position"
+                                    ? { ...prev, keyboardToggle: binding }
+                                    : prev
+                                ),
+                            })
+                          }
+                          onCancelCapture={onCancelCapture}
+                          onChange={(keyboardToggle) =>
+                            setDraft({ ...activeDraft, keyboardToggle })
+                          }
+                        />
+                      )}
+
+                    {activeInputSource === "keyboard" &&
+                      activeDraft.inputMode === "two-buttons" && (
+                        <>
+                          <KeyboardInputPicker
+                            label={m.controls_keyboard_extend_key()}
+                            value={activeDraft.keyboardExtended}
+                            capturing={isCapturingSlot("keyboardExtended")}
+                            onStartCapture={() =>
+                              onRequestCapture({
+                                source: "keyboard",
+                                controlId: activeDraft.id,
+                                slot: "keyboardExtended",
+                                onCaptured: (binding) =>
+                                  updateDraft((prev) =>
+                                    prev.type === "two-position"
+                                      ? { ...prev, keyboardExtended: binding }
+                                      : prev
+                                  ),
+                              })
+                            }
+                            onCancelCapture={onCancelCapture}
+                            onChange={(keyboardExtended) =>
+                              setDraft({ ...activeDraft, keyboardExtended })
+                            }
+                          />
+                          <KeyboardInputPicker
+                            label={m.controls_keyboard_collapse_key()}
+                            value={activeDraft.keyboardCollapsed}
+                            capturing={isCapturingSlot("keyboardCollapsed")}
+                            onStartCapture={() =>
+                              onRequestCapture({
+                                source: "keyboard",
+                                controlId: activeDraft.id,
+                                slot: "keyboardCollapsed",
+                                onCaptured: (binding) =>
+                                  updateDraft((prev) =>
+                                    prev.type === "two-position"
+                                      ? { ...prev, keyboardCollapsed: binding }
+                                      : prev
+                                  ),
+                              })
+                            }
+                            onCancelCapture={onCancelCapture}
+                            onChange={(keyboardCollapsed) =>
+                              setDraft({ ...activeDraft, keyboardCollapsed })
+                            }
+                          />
+                        </>
+                      )}
+
+                    {activeInputSource === "on-screen" && (
+                      <Text variant="muted">
+                        {m.controls_on_screen_two_position_hint()}
+                      </Text>
                     )}
                   </div>
 
@@ -1342,6 +2022,11 @@ export function GamepadControlDrawer({
                     targets={activeDraft.targets}
                     hubs={hubs}
                     devices={devices}
+                    usedByOthers={buildUsedMotorsMap(
+                      allControls,
+                      activeDraft.id
+                    )}
+                    controlEnabled={activeDraft.enabled}
                     onChange={(targets) =>
                       setDraft({ ...activeDraft, targets })
                     }
@@ -1443,64 +2128,132 @@ export function GamepadControlDrawer({
                       >
                         <SegmentedControlIndicator />
                         <SegmentedControlItem value="two-buttons">
-                          {m.gamepad_drawer_stepper_two_buttons()}
+                          {activeInputSource === "keyboard"
+                            ? m.controls_keyboard_stepper_two_keys()
+                            : m.gamepad_drawer_stepper_two_buttons()}
                         </SegmentedControlItem>
                         <SegmentedControlItem value="single-button">
-                          {m.gamepad_drawer_stepper_one_button()}
+                          {activeInputSource === "keyboard"
+                            ? m.controls_keyboard_stepper_one_key()
+                            : m.gamepad_drawer_stepper_one_button()}
                         </SegmentedControlItem>
                       </SegmentedControl>
                     </div>
 
-                    <GamepadInputPicker
-                      label={m.gamepad_drawer_step_forward()}
-                      value={activeDraft.stepUpInput}
-                      allowedKinds={["button"]}
-                      capturing={isCapturingSlot("stepUpInput")}
-                      canCapture={canCapture}
-                      onStartCapture={() =>
-                        onRequestCapture({
-                          controlId: activeDraft.id,
-                          slot: "stepUpInput",
-                          allowedKinds: ["button"],
-                          onCaptured: (input) =>
-                            updateDraft((prev) =>
-                              prev.type === "stepper"
-                                ? { ...prev, stepUpInput: input }
-                                : prev
-                            ),
-                        })
-                      }
-                      onCancelCapture={onCancelCapture}
-                      onChange={(stepUpInput) =>
-                        setDraft({ ...activeDraft, stepUpInput })
-                      }
-                    />
+                    {activeInputSource === "gamepad" && (
+                      <>
+                        <GamepadInputPicker
+                          label={m.gamepad_drawer_step_forward()}
+                          value={activeDraft.stepUpInput}
+                          allowedKinds={["button"]}
+                          capturing={isCapturingSlot("stepUpInput")}
+                          canCapture={canCapture}
+                          onStartCapture={() =>
+                            onRequestCapture({
+                              source: "gamepad",
+                              controlId: activeDraft.id,
+                              slot: "stepUpInput",
+                              allowedKinds: ["button"],
+                              onCaptured: (input) =>
+                                updateDraft((prev) =>
+                                  prev.type === "stepper"
+                                    ? { ...prev, stepUpInput: input }
+                                    : prev
+                                ),
+                            })
+                          }
+                          onCancelCapture={onCancelCapture}
+                          onChange={(stepUpInput) =>
+                            setDraft({ ...activeDraft, stepUpInput })
+                          }
+                        />
 
-                    {activeDraft.inputMode === "two-buttons" && (
-                      <GamepadInputPicker
-                        label={m.gamepad_drawer_step_backward()}
-                        value={activeDraft.stepDownInput}
-                        allowedKinds={["button"]}
-                        capturing={isCapturingSlot("stepDownInput")}
-                        canCapture={canCapture}
-                        onStartCapture={() =>
-                          onRequestCapture({
-                            controlId: activeDraft.id,
-                            slot: "stepDownInput",
-                            allowedKinds: ["button"],
-                            onCaptured: (input) =>
-                              updateDraft((prev) =>
-                                prev.type === "stepper"
-                                  ? { ...prev, stepDownInput: input }
-                                  : prev
-                              ),
-                          })
-                        }
-                        onCancelCapture={onCancelCapture}
-                        onChange={(stepDownInput) =>
-                          setDraft({ ...activeDraft, stepDownInput })
-                        }
-                      />
+                        {activeDraft.inputMode === "two-buttons" && (
+                          <GamepadInputPicker
+                            label={m.gamepad_drawer_step_backward()}
+                            value={activeDraft.stepDownInput}
+                            allowedKinds={["button"]}
+                            capturing={isCapturingSlot("stepDownInput")}
+                            canCapture={canCapture}
+                            onStartCapture={() =>
+                              onRequestCapture({
+                                source: "gamepad",
+                                controlId: activeDraft.id,
+                                slot: "stepDownInput",
+                                allowedKinds: ["button"],
+                                onCaptured: (input) =>
+                                  updateDraft((prev) =>
+                                    prev.type === "stepper"
+                                      ? { ...prev, stepDownInput: input }
+                                      : prev
+                                  ),
+                              })
+                            }
+                            onCancelCapture={onCancelCapture}
+                            onChange={(stepDownInput) =>
+                              setDraft({ ...activeDraft, stepDownInput })
+                            }
+                          />
+                        )}
+                      </>
+                    )}
+
+                    {activeInputSource === "keyboard" && (
+                      <>
+                        <KeyboardInputPicker
+                          label={m.controls_keyboard_step_forward_key()}
+                          value={activeDraft.keyboardStepUp}
+                          capturing={isCapturingSlot("keyboardStepUp")}
+                          onStartCapture={() =>
+                            onRequestCapture({
+                              source: "keyboard",
+                              controlId: activeDraft.id,
+                              slot: "keyboardStepUp",
+                              onCaptured: (binding) =>
+                                updateDraft((prev) =>
+                                  prev.type === "stepper"
+                                    ? { ...prev, keyboardStepUp: binding }
+                                    : prev
+                                ),
+                            })
+                          }
+                          onCancelCapture={onCancelCapture}
+                          onChange={(keyboardStepUp) =>
+                            setDraft({ ...activeDraft, keyboardStepUp })
+                          }
+                        />
+
+                        {activeDraft.inputMode === "two-buttons" && (
+                          <KeyboardInputPicker
+                            label={m.controls_keyboard_step_backward_key()}
+                            value={activeDraft.keyboardStepDown}
+                            capturing={isCapturingSlot("keyboardStepDown")}
+                            onStartCapture={() =>
+                              onRequestCapture({
+                                source: "keyboard",
+                                controlId: activeDraft.id,
+                                slot: "keyboardStepDown",
+                                onCaptured: (binding) =>
+                                  updateDraft((prev) =>
+                                    prev.type === "stepper"
+                                      ? { ...prev, keyboardStepDown: binding }
+                                      : prev
+                                  ),
+                              })
+                            }
+                            onCancelCapture={onCancelCapture}
+                            onChange={(keyboardStepDown) =>
+                              setDraft({ ...activeDraft, keyboardStepDown })
+                            }
+                          />
+                        )}
+                      </>
+                    )}
+
+                    {activeInputSource === "on-screen" && (
+                      <Text variant="muted">
+                        {m.controls_on_screen_stepper_hint()}
+                      </Text>
                     )}
                   </div>
 
@@ -1511,6 +2264,11 @@ export function GamepadControlDrawer({
                     targets={activeDraft.targets}
                     hubs={hubs}
                     devices={devices}
+                    usedByOthers={buildUsedMotorsMap(
+                      allControls,
+                      activeDraft.id
+                    )}
+                    controlEnabled={activeDraft.enabled}
                     onChange={(targets) =>
                       setDraft({ ...activeDraft, targets })
                     }

@@ -11,6 +11,7 @@ import type { PortName } from "@workspace/client"
 
 import {
   CONTROL_TYPE_META,
+  type ControlInputSource,
   type ControlType,
   type GamepadControl,
   type GamepadProfile,
@@ -204,12 +205,14 @@ export function createDefaultControl(
   type: ControlType,
   order: number,
   defaultTarget?: MotorTarget,
-  secondTarget?: MotorTarget
+  secondTarget?: MotorTarget,
+  inputSource: ControlInputSource = "gamepad"
 ): GamepadControl {
   const base = {
     id: createId("control"),
     profileId,
     name: defaultControlName(type),
+    inputSource,
     enabled: true,
     order,
     createdAt: Date.now(),
@@ -223,18 +226,22 @@ export function createDefaultControl(
         inputMode: "triggers",
         positiveInput: { kind: "button", index: 7 },
         negativeInput: { kind: "button", index: 6 },
+        keyboardPositive: { code: "KeyW" },
+        keyboardNegative: { code: "KeyS" },
         targets: defaultTarget ? [defaultTarget] : [],
         controlMode: "speed",
         maxSpeed: 100,
         deadzone: 0.1,
-        curve: "linear",
-        stopMode: "brake",
+        curve: inputSource === "keyboard" ? "exponential" : "linear",
+        stopMode: "coast",
       }
     case "servo":
       return {
         ...base,
         type: "servo",
         axisInput: { kind: "axis", index: 0 },
+        keyboardNegative: { code: "KeyA" },
+        keyboardPositive: { code: "KeyD" },
         targets: defaultTarget ? [defaultTarget] : [],
         maxAngle: 60,
         centerOffset: 0,
@@ -249,13 +256,21 @@ export function createDefaultControl(
         turnInput: { kind: "axis", index: 0 },
         leftInput: { kind: "axis", index: 1, inverted: true },
         rightInput: { kind: "axis", index: 3, inverted: true },
+        keyboardForward: { code: "KeyW" },
+        keyboardBackward: { code: "KeyS" },
+        keyboardTurnLeft: { code: "KeyA" },
+        keyboardTurnRight: { code: "KeyD" },
+        keyboardLeftForward: { code: "KeyW" },
+        keyboardLeftBackward: { code: "KeyS" },
+        keyboardRightForward: { code: "ArrowUp" },
+        keyboardRightBackward: { code: "ArrowDown" },
         leftTargets: defaultTarget ? [defaultTarget] : [],
         rightTargets: secondTarget ? [secondTarget] : [],
         maxSpeed: 100,
         turnRate: 0.8,
         deadzone: 0.1,
-        curve: "linear",
-        stopMode: "brake",
+        curve: inputSource === "keyboard" ? "exponential" : "linear",
+        stopMode: "coast",
       }
     case "two-position":
       return {
@@ -263,6 +278,9 @@ export function createDefaultControl(
         type: "two-position",
         inputMode: "single-button",
         toggleInput: { kind: "button", index: 0 },
+        keyboardToggle: { code: "Space" },
+        keyboardExtended: { code: "KeyE" },
+        keyboardCollapsed: { code: "KeyQ" },
         targets: defaultTarget ? [defaultTarget] : [],
         mode: "angle",
         extendedAngle: 180,
@@ -277,6 +295,8 @@ export function createDefaultControl(
         inputMode: "two-buttons",
         stepUpInput: { kind: "button", index: 5 },
         stepDownInput: { kind: "button", index: 4 },
+        keyboardStepUp: { code: "KeyE" },
+        keyboardStepDown: { code: "KeyQ" },
         targets: defaultTarget ? [defaultTarget] : [],
         stepAngle: 90,
         speed: 50,

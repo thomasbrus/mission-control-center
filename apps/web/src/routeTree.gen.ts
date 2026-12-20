@@ -11,7 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ConsoleRouteImport } from './routes/console'
-import { Route as GamepadRouteImport } from './routes/gamepad'
+import { Route as ControlsRouteImport } from './routes/controls'
 import { Route as HubsRouteImport } from './routes/hubs'
 import { Route as MotorsSensorsRouteImport } from './routes/motors-sensors'
 import { Route as SetupRouteImport } from './routes/setup'
@@ -26,9 +26,9 @@ const ConsoleRoute = ConsoleRouteImport.update({
   path: '/console',
   getParentRoute: () => rootRouteImport,
 } as any)
-const GamepadRoute = GamepadRouteImport.update({
-  id: '/gamepad',
-  path: '/gamepad',
+const ControlsRoute = ControlsRouteImport.update({
+  id: '/controls',
+  path: '/controls',
   getParentRoute: () => rootRouteImport,
 } as any)
 const HubsRoute = HubsRouteImport.update({
@@ -50,7 +50,7 @@ const SetupRoute = SetupRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/console': typeof ConsoleRoute
-  '/gamepad': typeof GamepadRoute
+  '/controls': typeof ControlsRoute
   '/hubs': typeof HubsRoute
   '/motors-sensors': typeof MotorsSensorsRoute
   '/setup': typeof SetupRoute
@@ -58,7 +58,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/console': typeof ConsoleRoute
-  '/gamepad': typeof GamepadRoute
+  '/controls': typeof ControlsRoute
   '/hubs': typeof HubsRoute
   '/motors-sensors': typeof MotorsSensorsRoute
   '/setup': typeof SetupRoute
@@ -67,7 +67,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/console': typeof ConsoleRoute
-  '/gamepad': typeof GamepadRoute
+  '/controls': typeof ControlsRoute
   '/hubs': typeof HubsRoute
   '/motors-sensors': typeof MotorsSensorsRoute
   '/setup': typeof SetupRoute
@@ -75,14 +75,14 @@ export interface FileRoutesById {
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/console' | '/gamepad' | '/hubs' | '/motors-sensors' | '/setup'
+    '/' | '/console' | '/controls' | '/hubs' | '/motors-sensors' | '/setup'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/console' | '/gamepad' | '/hubs' | '/motors-sensors' | '/setup'
+  to: '/' | '/console' | '/controls' | '/hubs' | '/motors-sensors' | '/setup'
   id:
     | '__root__'
     | '/'
     | '/console'
-    | '/gamepad'
+    | '/controls'
     | '/hubs'
     | '/motors-sensors'
     | '/setup'
@@ -91,7 +91,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ConsoleRoute: typeof ConsoleRoute
-  GamepadRoute: typeof GamepadRoute
+  ControlsRoute: typeof ControlsRoute
   HubsRoute: typeof HubsRoute
   MotorsSensorsRoute: typeof MotorsSensorsRoute
   SetupRoute: typeof SetupRoute
@@ -113,11 +113,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConsoleRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/gamepad': {
-      id: '/gamepad'
-      path: '/gamepad'
-      fullPath: '/gamepad'
-      preLoaderRoute: typeof GamepadRouteImport
+    '/controls': {
+      id: '/controls'
+      path: '/controls'
+      fullPath: '/controls'
+      preLoaderRoute: typeof ControlsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/hubs': {
@@ -147,7 +147,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ConsoleRoute: ConsoleRoute,
-  GamepadRoute: GamepadRoute,
+  ControlsRoute: ControlsRoute,
   HubsRoute: HubsRoute,
   MotorsSensorsRoute: MotorsSensorsRoute,
   SetupRoute: SetupRoute,

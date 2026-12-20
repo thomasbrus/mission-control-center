@@ -84,6 +84,7 @@ function WorkspaceHeaderActions(
 export function ControlCenterPage() {
   const { hubs, connecting, error } = useHubRegistry()
   const router = useRouter()
+  const pathname = useLocation({ select: (location) => location.pathname })
   const histories = useMultiHubTelemetryHistory(hubs)
   const [darkMode, setDarkMode] = useState(true)
   const [deviceFilter, setDeviceFilter] = useState<DeviceFilter>("all")
@@ -117,7 +118,7 @@ export function ControlCenterPage() {
   const allDeviceCount = allDevices.motors.length + allDevices.totalSensors
 
   return (
-    <GamepadDriveProvider hubs={hubs}>
+    <GamepadDriveProvider hubs={hubs} keyboardActive={pathname === "/controls"}>
       <div className="flex min-h-svh w-full flex-col lg:flex-row">
         <aside
           aria-label={m.nav_workspace_aria()}
@@ -186,7 +187,7 @@ export function ControlCenterPage() {
               </Link>
 
               <Link
-                to="/gamepad"
+                to="/controls"
                 activeOptions={{ exact: true }}
                 activeProps={{ className: "bg-secondary text-foreground" }}
                 inactiveProps={{
@@ -197,11 +198,13 @@ export function ControlCenterPage() {
               >
                 <span className="flex items-center gap-2">
                   <Gamepad2Icon className="size-4" />
-                  {m.nav_gamepad()}
+                  {m.nav_controls()}
                 </span>
-                <Badge variant="outline" className="font-mono">
-                  {connectedGamepadCount}
-                </Badge>
+                {connectedGamepadCount > 0 && (
+                  <Badge variant="outline" className="font-mono">
+                    {connectedGamepadCount}
+                  </Badge>
+                )}
               </Link>
 
               <Link
@@ -385,7 +388,7 @@ export function ConsolePage() {
   return <HubConsolePanel hubs={hubs} />
 }
 
-export function GamepadPage() {
+export function ControlsPage() {
   const { hubs, allDevices } = useWorkspace()
   return <GamepadPanel hubs={hubs} devices={allDevices} />
 }

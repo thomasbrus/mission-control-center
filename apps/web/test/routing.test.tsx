@@ -51,7 +51,7 @@ it("renders onboarding at the setup route without a hub", async () => {
   ).not.toBeInTheDocument()
 })
 
-it.each(["/", "/hubs", "/motors-sensors", "/console", "/gamepad"])(
+it.each(["/", "/hubs", "/motors-sensors", "/console", "/controls"])(
   "redirects %s to setup without a hub",
   async (path) => {
     const router = createRouter({
@@ -149,7 +149,7 @@ it.each([
   ["/hubs", "Demo Technic Hub"],
   ["/motors-sensors", "All Motors & Sensors"],
   ["/console", "Demo Technic Hub Console"],
-  ["/gamepad", "Press any button on your controller"],
+  ["/controls", "Press any button on your controller"],
 ])(
   "renders the %s route and marks its sidebar link active",
   async (path, content) => {
@@ -166,7 +166,7 @@ it.each([
     const activeLink = links.find((link) => link.getAttribute("href") === path)
     expect(activeLink).toHaveAttribute("aria-current", "page")
 
-    for (const href of ["/hubs", "/motors-sensors", "/console", "/gamepad"]) {
+    for (const href of ["/hubs", "/motors-sensors", "/console", "/controls"]) {
       expect(
         links.some((link) => link.getAttribute("href") === href),
         href
@@ -242,7 +242,7 @@ it("keeps driving with a controller while viewing other sections", async () => {
     value: () => [gamepad],
   })
   await connectSimulatedHub(false)
-  const { router } = renderApp("/gamepad")
+  const { router } = renderApp("/controls")
 
   await waitFor(() =>
     expect(screen.getByRole("button", { name: "Drive" })).toBeEnabled()
@@ -265,7 +265,7 @@ it("keeps driving with a controller while viewing other sections", async () => {
   ).not.toBeInTheDocument()
   expect(screen.getByRole("button", { name: "Stop" })).toBeInTheDocument()
 
-  await user.click(screen.getByRole("link", { name: /Gamepad/i }))
+  await user.click(screen.getByRole("link", { name: /Controls/i }))
   expect(await screen.findByRole("button", { name: "Drive" })).toBeEnabled()
 })
 

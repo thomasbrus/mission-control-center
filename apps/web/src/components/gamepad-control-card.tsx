@@ -16,15 +16,17 @@ import {
 import { Text } from "@workspace/ui/components/text"
 import { cn } from "@workspace/ui/lib/utils"
 import {
+  AlertTriangleIcon,
   ArrowLeftRightIcon,
   ArrowRightIcon,
+  CircleCheckIcon,
+  CircleOffIcon,
   CogIcon,
   CompassIcon,
   EllipsisVerticalIcon,
   GaugeIcon,
   GitForkIcon,
-  PauseIcon,
-  PlayIcon,
+  PointerIcon,
   SlidersHorizontalIcon,
   ToggleLeftIcon,
   Trash2Icon,
@@ -34,31 +36,39 @@ import type { ControlLiveFeedback } from "../lib/gamepad/engine"
 import {
   CONTROL_TYPE_META,
   formatInputSource,
+  formatKeyboardKey,
+  formatOnScreenWidgetLabel,
+  getControlInputSource,
+  getMotorTargetKey,
+  isControlDeviceAvailable,
   type ControlType,
   type GamepadControl,
   type GamepadInputSource,
+  type KeyboardKeyBinding,
   type MotorTarget,
 } from "../lib/gamepad/types"
 import type { HubEntry } from "../lib/hub-registry"
 import { m } from "../paraglide/messages"
+import { OnScreenControlWidget } from "./on-screen-controls"
 
-export interface CaptureRequest {
-  readonly controlId: string
-  readonly slot: string
-  readonly allowedKinds: readonly ("axis" | "button")[]
-  readonly onCaptured: (input: GamepadInputSource) => void
-}
+export type { CaptureRequest } from "./gamepad-drive-provider"
 
 export interface GamepadControlCardProps {
   control: GamepadControl
   driving: boolean
+  gamepadConnected: boolean
   selected?: boolean
   hubs: readonly HubEntry[]
+  conflictingMotorKeys?: ReadonlySet<string>
   feedback?: ControlLiveFeedback
+  pressedKeys?: ReadonlySet<string>
   onConfigure: () => void
   onDelete: () => void
   onToggleEnabled: (enabled: boolean) => void
   onHoverChange?: (hovered: boolean) => void
+  onScreenValuesChange?: (primary: number, secondary?: number) => void
+  onScreenTrigger?: (channel: "primary" | "secondary") => void
+  onScreenClear?: () => void
 }
 
 export function ControlTypeIcon({
@@ -82,9 +92,14 @@ export function ControlTypeIcon({
   }
 }
 
+type WiringInputChip =
+  | { readonly kind: "gamepad"; readonly input?: GamepadInputSource }
+  | { readonly kind: "keyboard"; readonly binding?: KeyboardKeyBinding }
+  | { readonly kind: "on-screen"; readonly label: string }
+
 interface WiringRow {
   readonly key: string
-  readonly inputs: readonly (GamepadInputSource | undefined)[]
+  readonly inputs: readonly WiringInputChip[]
   readonly outputs: readonly {
     readonly prefix?: string
     readonly targets: readonly MotorTarget[]
@@ -92,6 +107,125 @@ interface WiringRow {
 }
 
 function wiringRows(control: GamepadControl): WiringRow[] {
+  const source = getControlInputSource(control)
+
+  if (source === "on-screen") {
+    const chip: WiringInputChip = {
+      kind: "on-screen",
+      label: formatOnScreenWidgetLabel(control),
+    }
+    if (control.type === "differential") {
+      return [
+        {
+          key: "main",
+          inputs: [chip],
+          outputs: [
+            { prefix: "L", targets: control.leftTargets },
+            { prefix: "R", targets: control.rightTargets },
+          ],
+        },
+      ]
+    }
+    return [
+      {
+        key: "main",
+        inputs: [chip],
+        outputs: [{ targets: control.targets }],
+      },
+    ]
+  }
+
+  if (source === "keyboard") {
+    switch (control.type) {
+      case "speed":
+        return [
+          {
+            key: "main",
+            inputs: [
+              { kind: "keyboard", binding: control.keyboardPositive },
+              { kind: "keyboard", binding: control.keyboardNegative },
+            ],
+            outputs: [{ targets: control.targets }],
+          },
+        ]
+      case "servo":
+        return [
+          {
+            key: "main",
+            inputs: [
+              { kind: "keyboard", binding: control.keyboardNegative },
+              { kind: "keyboard", binding: control.keyboardPositive },
+            ],
+            outputs: [{ targets: control.targets }],
+          },
+        ]
+      case "differential":
+        if (control.driveStyle === "arcade") {
+          return [
+            {
+              key: "main",
+              inputs: [
+                { kind: "keyboard", binding: control.keyboardForward },
+                { kind: "keyboard", binding: control.keyboardBackward },
+                { kind: "keyboard", binding: control.keyboardTurnLeft },
+                { kind: "keyboard", binding: control.keyboardTurnRight },
+              ],
+              outputs: [
+                { prefix: "L", targets: control.leftTargets },
+                { prefix: "R", targets: control.rightTargets },
+              ],
+            },
+          ]
+        }
+        return [
+          {
+            key: "left",
+            inputs: [
+              { kind: "keyboard", binding: control.keyboardLeftForward },
+              { kind: "keyboard", binding: control.keyboardLeftBackward },
+            ],
+            outputs: [{ prefix: "L", targets: control.leftTargets }],
+          },
+          {
+            key: "right",
+            inputs: [
+              { kind: "keyboard", binding: control.keyboardRightForward },
+              { kind: "keyboard", binding: control.keyboardRightBackward },
+            ],
+            outputs: [{ prefix: "R", targets: control.rightTargets }],
+          },
+        ]
+      case "two-position":
+        return [
+          {
+            key: "main",
+            inputs:
+              control.inputMode === "two-buttons"
+                ? [
+                    { kind: "keyboard", binding: control.keyboardExtended },
+                    { kind: "keyboard", binding: control.keyboardCollapsed },
+                  ]
+                : [{ kind: "keyboard", binding: control.keyboardToggle }],
+            outputs: [{ targets: control.targets }],
+          },
+        ]
+      case "stepper":
+        return [
+          {
+            key: "main",
+            inputs:
+              control.inputMode === "two-buttons"
+                ? [
+                    { kind: "keyboard", binding: control.keyboardStepUp },
+                    { kind: "keyboard", binding: control.keyboardStepDown },
+                  ]
+                : [{ kind: "keyboard", binding: control.keyboardStepUp }],
+            outputs: [{ targets: control.targets }],
+          },
+        ]
+    }
+  }
+
   switch (control.type) {
     case "speed":
       return [
@@ -99,8 +233,11 @@ function wiringRows(control: GamepadControl): WiringRow[] {
           key: "main",
           inputs:
             control.inputMode === "axis"
-              ? [control.axisInput]
-              : [control.positiveInput, control.negativeInput],
+              ? [{ kind: "gamepad", input: control.axisInput }]
+              : [
+                  { kind: "gamepad", input: control.positiveInput },
+                  { kind: "gamepad", input: control.negativeInput },
+                ],
           outputs: [{ targets: control.targets }],
         },
       ]
@@ -108,7 +245,7 @@ function wiringRows(control: GamepadControl): WiringRow[] {
       return [
         {
           key: "main",
-          inputs: [control.axisInput],
+          inputs: [{ kind: "gamepad", input: control.axisInput }],
           outputs: [{ targets: control.targets }],
         },
       ]
@@ -117,7 +254,10 @@ function wiringRows(control: GamepadControl): WiringRow[] {
         return [
           {
             key: "main",
-            inputs: [control.throttleInput, control.turnInput],
+            inputs: [
+              { kind: "gamepad", input: control.throttleInput },
+              { kind: "gamepad", input: control.turnInput },
+            ],
             outputs: [
               { prefix: "L", targets: control.leftTargets },
               { prefix: "R", targets: control.rightTargets },
@@ -128,12 +268,12 @@ function wiringRows(control: GamepadControl): WiringRow[] {
       return [
         {
           key: "left",
-          inputs: [control.leftInput],
+          inputs: [{ kind: "gamepad", input: control.leftInput }],
           outputs: [{ prefix: "L", targets: control.leftTargets }],
         },
         {
           key: "right",
-          inputs: [control.rightInput],
+          inputs: [{ kind: "gamepad", input: control.rightInput }],
           outputs: [{ prefix: "R", targets: control.rightTargets }],
         },
       ]
@@ -143,10 +283,13 @@ function wiringRows(control: GamepadControl): WiringRow[] {
           key: "main",
           inputs:
             control.inputMode === "single-button"
-              ? [control.toggleInput]
+              ? [{ kind: "gamepad", input: control.toggleInput }]
               : control.inputMode === "two-buttons"
-                ? [control.extendedInput, control.collapsedInput]
-                : [control.axisInput],
+                ? [
+                    { kind: "gamepad", input: control.extendedInput },
+                    { kind: "gamepad", input: control.collapsedInput },
+                  ]
+                : [{ kind: "gamepad", input: control.axisInput }],
           outputs: [{ targets: control.targets }],
         },
       ]
@@ -156,16 +299,55 @@ function wiringRows(control: GamepadControl): WiringRow[] {
           key: "main",
           inputs:
             control.inputMode === "two-buttons"
-              ? [control.stepUpInput, control.stepDownInput]
-              : [control.stepUpInput],
+              ? [
+                  { kind: "gamepad", input: control.stepUpInput },
+                  { kind: "gamepad", input: control.stepDownInput },
+                ]
+              : [{ kind: "gamepad", input: control.stepUpInput }],
           outputs: [{ targets: control.targets }],
         },
       ]
   }
 }
 
-function InputChip({ input }: { input: GamepadInputSource | undefined }) {
-  const label = formatInputSource(input)
+function InputChip({
+  chip,
+  pressedKeys,
+}: {
+  chip: WiringInputChip
+  pressedKeys?: ReadonlySet<string>
+}) {
+  if (chip.kind === "on-screen") {
+    return (
+      <span className="inline-flex w-fit items-center gap-1.5 rounded-sm border border-primary/35 bg-primary/10 px-2 py-0.5 text-xs font-semibold text-foreground">
+        <PointerIcon className="size-3" aria-hidden="true" />
+        {chip.label}
+      </span>
+    )
+  }
+
+  if (chip.kind === "keyboard") {
+    const label = formatKeyboardKey(chip.binding)
+    const isPressed = Boolean(
+      chip.binding?.code && pressedKeys?.has(chip.binding.code)
+    )
+    return (
+      <kbd
+        className={cn(
+          "inline-flex w-fit items-center rounded-sm border px-2 py-0.5 font-mono text-xs font-semibold transition-colors",
+          !chip.binding
+            ? "border-dashed border-border bg-card text-foreground"
+            : isPressed
+              ? "border-primary bg-primary text-primary-foreground"
+              : "border-primary/35 bg-primary/10 text-foreground"
+        )}
+      >
+        {label}
+      </kbd>
+    )
+  }
+
+  const label = formatInputSource(chip.input)
   return (
     <span
       className={cn(
@@ -183,17 +365,27 @@ function InputChip({ input }: { input: GamepadInputSource | undefined }) {
 function WiringStrip({
   control,
   hubsById,
+  pressedKeys,
+  conflictingMotorKeys,
 }: {
   control: GamepadControl
   hubsById: ReadonlyMap<string, HubEntry>
+  pressedKeys?: ReadonlySet<string>
+  conflictingMotorKeys?: ReadonlySet<string>
 }) {
+  const source = getControlInputSource(control)
   return (
     <div className="recessed-well grid grid-cols-[auto_auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 rounded-md px-3 py-2.5">
       {wiringRows(control).map((row) => (
         <div key={row.key} className="col-span-full grid grid-cols-subgrid">
-          <div className="flex flex-col gap-1.5">
-            {row.inputs.map((input, idx) => (
-              <InputChip key={idx} input={input} />
+          <div
+            className={cn(
+              "flex gap-1.5",
+              source === "keyboard" ? "flex-wrap items-center" : "flex-col"
+            )}
+          >
+            {row.inputs.map((chip, idx) => (
+              <InputChip key={idx} chip={chip} pressedKeys={pressedKeys} />
             ))}
           </div>
           <ArrowRightIcon
@@ -207,6 +399,7 @@ function WiringStrip({
                 targets={output.targets}
                 hubsById={hubsById}
                 prefix={output.prefix}
+                conflictingMotorKeys={conflictingMotorKeys}
               />
             ))}
           </div>
@@ -220,10 +413,12 @@ function MotorChips({
   targets,
   hubsById,
   prefix,
+  conflictingMotorKeys,
 }: {
   targets: readonly MotorTarget[]
   hubsById: ReadonlyMap<string, HubEntry>
   prefix?: string
+  conflictingMotorKeys?: ReadonlySet<string>
 }) {
   if (targets.length === 0) {
     return (
@@ -248,10 +443,17 @@ function MotorChips({
           hub !== undefined &&
           hub.snapshot.connectionState === "connected" &&
           Boolean(hub.snapshot.motors[target.port])
+        const conflicted =
+          conflictingMotorKeys?.has(getMotorTargetKey(target)) ?? false
         return (
           <span
             key={target.id}
-            className="inline-flex items-center gap-1.5 rounded-sm border border-border bg-card px-2 py-0.5 text-xs font-medium text-foreground"
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-sm border px-2 py-0.5 text-xs font-medium text-foreground",
+              conflicted
+                ? "border-destructive bg-destructive/10"
+                : "border-border bg-card"
+            )}
           >
             <span
               aria-hidden="true"
@@ -271,6 +473,17 @@ function MotorChips({
                 className="size-3 text-primary"
                 aria-label={m.gamepad_control_reversed_aria()}
               />
+            )}
+            {conflicted && (
+              <>
+                <AlertTriangleIcon
+                  className="size-3 text-destructive"
+                  aria-hidden="true"
+                />
+                <Text variant="mono" tone="destructive" weight="semibold">
+                  {m.controls_conflict_chip_badge()}
+                </Text>
+              </>
             )}
             {!online && (
               <Text variant="mono" tone="destructive" weight="semibold">
@@ -357,21 +570,56 @@ function BidirectionalBar({ value, label }: { value: number; label?: string }) {
   )
 }
 
+function NoControllerBadge() {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Badge
+            variant="outline"
+            tabIndex={0}
+            aria-label={m.gamepad_control_no_controller()}
+            className="shrink-0 cursor-help gap-1.5 text-foreground"
+          />
+        }
+      >
+        <span
+          aria-hidden="true"
+          className="size-1.5 rounded-full bg-amber-500"
+        />
+        {m.gamepad_control_no_controller()}
+      </TooltipTrigger>
+      <TooltipContent side="bottom" align="end">
+        {m.gamepad_control_no_controller_tooltip()}
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
 export function GamepadControlCard({
   control,
   driving,
+  gamepadConnected,
   selected = false,
   hubs,
+  conflictingMotorKeys,
   feedback,
+  pressedKeys,
   onConfigure,
   onDelete,
   onToggleEnabled,
   onHoverChange,
+  onScreenValuesChange,
+  onScreenTrigger,
+  onScreenClear,
 }: GamepadControlCardProps) {
   const hubsById = new Map(hubs.map((h) => [h.id, h]))
   const meta = CONTROL_TYPE_META[control.type]
   const displayName = control.name || meta.label
-  const isActiveOutput = Boolean(feedback?.active && control.enabled)
+  const inputSource = getControlInputSource(control)
+  const deviceAvailable = isControlDeviceAvailable(control, gamepadConnected)
+  const readyToDrive = control.enabled && deviceAvailable
+  const isActiveOutput = Boolean(feedback?.active && readyToDrive)
 
   function handleMenuAction(value: string) {
     if (value === "configure") {
@@ -390,7 +638,7 @@ export function GamepadControlCard({
       className={cn(
         "relative transition-all",
         !driving && "cursor-pointer hover:border-primary/40",
-        !control.enabled && "opacity-60",
+        (!control.enabled || !deviceAvailable) && "opacity-60",
         selected && "ring-2 ring-primary/50",
         driving &&
           isActiveOutput &&
@@ -432,19 +680,29 @@ export function GamepadControlCard({
           </div>
 
           {driving ? (
-            <Badge
-              variant={isActiveOutput ? "default" : "outline"}
-              className="shrink-0 font-mono text-xs tabular-nums"
-            >
-              {control.enabled
-                ? (feedback?.label ?? m.common_idle())
-                : m.gamepad_control_paused()}
-            </Badge>
+            !control.enabled ? (
+              <Badge variant="outline" className="shrink-0 text-foreground">
+                {m.gamepad_control_inactive()}
+              </Badge>
+            ) : !deviceAvailable ? (
+              <NoControllerBadge />
+            ) : (
+              <Badge
+                variant={isActiveOutput ? "default" : "outline"}
+                className="shrink-0 font-mono text-xs tabular-nums"
+              >
+                {feedback?.label ?? m.common_idle()}
+              </Badge>
+            )
           ) : (
             <div className="relative z-10 flex shrink-0 items-center gap-2">
-              {!control.enabled && (
-                <Badge variant="outline">{m.gamepad_control_paused()}</Badge>
-              )}
+              {!control.enabled ? (
+                <Badge variant="outline" className="text-foreground">
+                  {m.gamepad_control_inactive()}
+                </Badge>
+              ) : !deviceAvailable ? (
+                <NoControllerBadge />
+              ) : null}
               <Menu onAction={handleMenuAction}>
                 <Tooltip>
                   <TooltipTrigger
@@ -473,10 +731,10 @@ export function GamepadControlCard({
                     {m.gamepad_control_configure()}
                   </MenuItem>
                   <MenuItem value="toggle-enabled">
-                    {control.enabled ? <PauseIcon /> : <PlayIcon />}
+                    {control.enabled ? <CircleOffIcon /> : <CircleCheckIcon />}
                     {control.enabled
-                      ? m.gamepad_control_pause()
-                      : m.gamepad_control_resume()}
+                      ? m.gamepad_control_deactivate()
+                      : m.gamepad_control_activate()}
                   </MenuItem>
                   <MenuSeparator />
                   <MenuItem value="delete" className="text-destructive">
@@ -489,12 +747,28 @@ export function GamepadControlCard({
           )}
         </div>
 
-        <WiringStrip control={control} hubsById={hubsById} />
+        <WiringStrip
+          control={control}
+          hubsById={hubsById}
+          pressedKeys={driving ? pressedKeys : undefined}
+          conflictingMotorKeys={conflictingMotorKeys}
+        />
 
-        {/* Live output meter in Drive mode */}
-        {driving && control.enabled && (
+        {/* Interactive on-screen widget or live output meter in Drive mode */}
+        {driving && readyToDrive && (
           <div className="flex flex-col gap-1.5">
-            {control.type === "differential" ? (
+            {inputSource === "on-screen" &&
+            onScreenValuesChange &&
+            onScreenTrigger &&
+            onScreenClear ? (
+              <OnScreenControlWidget
+                control={control}
+                feedback={feedback}
+                onValuesChange={onScreenValuesChange}
+                onTrigger={onScreenTrigger}
+                onClear={onScreenClear}
+              />
+            ) : control.type === "differential" ? (
               <>
                 <BidirectionalBar value={feedback?.value ?? 0} label="L" />
                 <BidirectionalBar

@@ -22,13 +22,37 @@ import {
   type CaptureBaseline,
   type ControlLiveFeedback,
   type GamepadSnapshot,
+  type OnScreenControlState,
 } from "../lib/gamepad/engine"
-import type { GamepadControl, GamepadProfile } from "../lib/gamepad/types"
+import {
+  findMotorTargetConflicts,
+  getBoundKeyboardCodes,
+  profileHasReadyControls,
+  profileNeedsGamepad,
+  type GamepadControl,
+  type GamepadInputSource,
+  type GamepadProfile,
+  type KeyboardKeyBinding,
+} from "../lib/gamepad/types"
 import type { HubEntry } from "../lib/hub-registry"
 import { m } from "../paraglide/messages"
-import type { CaptureRequest } from "./gamepad-control-card"
 
 export type DriveMode = "edit" | "drive"
+
+export type CaptureRequest =
+  | {
+      readonly source: "gamepad"
+      readonly controlId: string
+      readonly slot: string
+      readonly allowedKinds: readonly ("axis" | "button")[]
+      readonly onCaptured: (input: GamepadInputSource) => void
+    }
+  | {
+      readonly source: "keyboard"
+      readonly controlId: string
+      readonly slot: string
+      readonly onCaptured: (binding: KeyboardKeyBinding) => void
+    }
 
 interface GamepadDriveContextValue {
   db: GamepadDbHandle | null
@@ -45,18 +69,30 @@ interface GamepadDriveContextValue {
   activeCapture: CaptureRequest | null
   requestCapture: (request: CaptureRequest) => void
   cancelCapture: () => void
+  setOnScreenValues: (
+    controlId: string,
+    primary: number,
+    secondary?: number
+  ) => void
+  triggerOnScreenAction: (
+    controlId: string,
+    channel: "primary" | "secondary"
+  ) => void
+  clearOnScreenControl: (controlId: string) => void
   watchLive: () => () => void
 }
 
 interface GamepadLiveContextValue {
   gamepads: GamepadSnapshot[]
   liveFeedback: Map<string, ControlLiveFeedback>
+  pressedKeys: ReadonlySet<string>
 }
 
 const GamepadDriveContext = createContext<GamepadDriveContextValue | null>(null)
 const GamepadLiveContext = createContext<GamepadLiveContextValue>({
   gamepads: [],
   liveFeedback: new Map(),
+  pressedKeys: new Set(),
 })
 
 export function useGamepadDrive() {
@@ -67,7 +103,7 @@ export function useGamepadDrive() {
   return context
 }
 
-/** Subscribes to ~30 Hz controller snapshots; polling pauses without watchers unless driving. */
+/** Subscribes to ~30 Hz controller and live feedback snapshots; polling pauses without watchers unless driving. */
 export function useGamepadLive() {
   const { watchLive } = useGamepadDrive()
   useEffect(() => watchLive(), [watchLive])
@@ -76,14 +112,52 @@ export function useGamepadLive() {
 
 const UI_UPDATE_INTERVAL_MS = 33
 
+const IGNORED_CAPTURE_CODES = new Set([
+  "ControlLeft",
+  "ControlRight",
+  "MetaLeft",
+  "MetaRight",
+  "AltLeft",
+  "AltRight",
+  "OSLeft",
+  "OSRight",
+  "CapsLock",
+])
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) {
+    return false
+  }
+  const tag = target.tagName
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") {
+    return true
+  }
+  if (target.isContentEditable) {
+    return true
+  }
+  return Boolean(target.closest('[contenteditable="true"]'))
+}
+
+function emptyOnScreenState(): OnScreenControlState {
+  return {
+    primary: 0,
+    secondary: 0,
+    triggerPrimary: 0,
+    triggerSecondary: 0,
+  }
+}
+
 export function GamepadDriveProvider({
   hubs,
+  keyboardActive = true,
   children,
 }: {
   hubs: readonly HubEntry[]
+  keyboardActive?: boolean
   children: ReactNode
 }) {
   const db = useGamepadDb()
+
   const { data: profilesData = [] } = useLiveQuery({
     query: (q) => (db ? q.from({ profiles: db.profiles }) : undefined),
   })
@@ -107,9 +181,14 @@ export function GamepadDriveProvider({
   const [liveFeedback, setLiveFeedback] = useState<
     Map<string, ControlLiveFeedback>
   >(() => new Map())
+  const [pressedKeys, setPressedKeys] = useState<ReadonlySet<string>>(
+    () => new Set()
+  )
 
   const engineRef = useRef(new GamepadDriveEngine(40))
   const captureBaselineRef = useRef<CaptureBaseline | null>(null)
+  const pressedKeysRef = useRef(new Set<string>())
+  const onScreenStatesRef = useRef(new Map<string, OnScreenControlState>())
 
   const profiles = [...profilesData].sort((a, b) => a.createdAt - b.createdAt)
   const activeProfile =
@@ -139,8 +218,26 @@ export function GamepadDriveProvider({
   activeCaptureRef.current = activeCapture
   const watcherCountRef = useRef(watcherCount)
   watcherCountRef.current = watcherCount
+  const keyboardActiveRef = useRef(keyboardActive)
+  keyboardActiveRef.current = keyboardActive
+
+  function clearTransientInputs() {
+    pressedKeysRef.current.clear()
+    onScreenStatesRef.current.clear()
+    setPressedKeys(new Set())
+  }
+
+  // Clear held keyboard/on-screen inputs when leaving the Controls page
+  useEffect(() => {
+    if (!keyboardActive) {
+      pressedKeysRef.current.clear()
+      onScreenStatesRef.current.clear()
+      setPressedKeys(new Set())
+    }
+  }, [keyboardActive])
 
   function stopDriving(reason?: string) {
+    clearTransientInputs()
     engineRef.current.stopProfileMotors(
       activeControlsRef.current,
       hubsRef.current,
@@ -163,12 +260,18 @@ export function GamepadDriveProvider({
   }
 
   function startDriving() {
-    if (snapshotGamepads().length === 0) {
+    const controls = activeControlsRef.current
+    if (
+      !profileHasReadyControls(controls, snapshotGamepads().length > 0) ||
+      findMotorTargetConflicts(controls).length > 0
+    ) {
       return
     }
     cancelCapture()
+    clearTransientInputs()
     setFailsafeReason(null)
     engineRef.current.reset()
+    modeRef.current = "drive"
     setMode("drive")
   }
 
@@ -185,13 +288,62 @@ export function GamepadDriveProvider({
     setActiveCapture(request)
   }
 
+  function setOnScreenValues(
+    controlId: string,
+    primary: number,
+    secondary = 0
+  ) {
+    if (modeRef.current !== "drive") {
+      return
+    }
+    const prev =
+      onScreenStatesRef.current.get(controlId) ?? emptyOnScreenState()
+    onScreenStatesRef.current.set(controlId, {
+      ...prev,
+      primary,
+      secondary,
+    })
+  }
+
+  function triggerOnScreenAction(
+    controlId: string,
+    channel: "primary" | "secondary"
+  ) {
+    if (modeRef.current !== "drive") {
+      return
+    }
+    const prev =
+      onScreenStatesRef.current.get(controlId) ?? emptyOnScreenState()
+    onScreenStatesRef.current.set(controlId, {
+      ...prev,
+      triggerPrimary:
+        channel === "primary" ? prev.triggerPrimary + 1 : prev.triggerPrimary,
+      triggerSecondary:
+        channel === "secondary"
+          ? prev.triggerSecondary + 1
+          : prev.triggerSecondary,
+    })
+  }
+
+  function clearOnScreenControl(controlId: string) {
+    const prev = onScreenStatesRef.current.get(controlId)
+    if (!prev) {
+      return
+    }
+    onScreenStatesRef.current.set(controlId, {
+      ...prev,
+      primary: 0,
+      secondary: 0,
+    })
+  }
+
   // Stable identity so useGamepadLive subscribes once per mount
   const [watchLive] = useState(() => () => {
     setWatcherCount((count) => count + 1)
     return () => setWatcherCount((count) => count - 1)
   })
 
-  // Tab hidden, window blur, page hide, controller disconnect, and app unmount failsafes
+  // Tab hidden, window blur, page hide, controller disconnect, keyboard events, and app unmount failsafes
   useEffect(() => {
     const disarm = (reason: string) => {
       if (modeRef.current === "drive") {
@@ -206,14 +358,66 @@ export function GamepadDriveProvider({
     const handleBlur = () => disarm(m.gamepad_failsafe_window_blur())
     const handlePageHide = () => disarm(m.gamepad_failsafe_page_hide())
     const handleGamepadDisconnected = (event: GamepadEvent) => {
-      if (event.gamepad.index === selectedGamepadIndexRef.current) {
+      if (
+        event.gamepad.index === selectedGamepadIndexRef.current &&
+        profileNeedsGamepad(activeControlsRef.current)
+      ) {
         disarm(m.gamepad_failsafe_disconnected())
       }
     }
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && activeCaptureRef.current) {
-        setActiveCapture(null)
-        captureBaselineRef.current = null
+      const capture = activeCaptureRef.current
+      if (capture) {
+        if (event.key === "Escape") {
+          event.preventDefault()
+          setActiveCapture(null)
+          captureBaselineRef.current = null
+          return
+        }
+        if (capture.source === "keyboard") {
+          if (
+            event.repeat ||
+            event.ctrlKey ||
+            event.metaKey ||
+            event.altKey ||
+            IGNORED_CAPTURE_CODES.has(event.code)
+          ) {
+            return
+          }
+          event.preventDefault()
+          event.stopPropagation()
+          capture.onCaptured({ code: event.code })
+          setActiveCapture(null)
+          captureBaselineRef.current = null
+          return
+        }
+      }
+
+      if (modeRef.current !== "drive" || !keyboardActiveRef.current) {
+        return
+      }
+      if (event.ctrlKey || event.metaKey || event.altKey) {
+        return
+      }
+      if (isEditableTarget(event.target)) {
+        return
+      }
+
+      const boundCodes = getBoundKeyboardCodes(activeControlsRef.current)
+      if (!boundCodes.has(event.code)) {
+        return
+      }
+
+      event.preventDefault()
+      if (event.repeat) {
+        return
+      }
+      pressedKeysRef.current.add(event.code)
+    }
+
+    const handleKeyUp = (event: KeyboardEvent) => {
+      if (pressedKeysRef.current.has(event.code)) {
+        pressedKeysRef.current.delete(event.code)
       }
     }
 
@@ -222,6 +426,7 @@ export function GamepadDriveProvider({
     window.addEventListener("pagehide", handlePageHide)
     window.addEventListener("gamepaddisconnected", handleGamepadDisconnected)
     window.addEventListener("keydown", handleKeyDown)
+    window.addEventListener("keyup", handleKeyUp)
 
     return () => {
       document.removeEventListener("visibilitychange", handleVisibility)
@@ -232,6 +437,9 @@ export function GamepadDriveProvider({
         handleGamepadDisconnected
       )
       window.removeEventListener("keydown", handleKeyDown)
+      window.removeEventListener("keyup", handleKeyUp)
+      pressedKeysRef.current.clear()
+      onScreenStatesRef.current.clear()
       engineRef.current.stopProfileMotors(
         activeControlsRef.current,
         hubsRef.current,
@@ -264,13 +472,16 @@ export function GamepadDriveProvider({
         setSelectedGamepadIndex(chosen.index)
       } else if (!chosen && activeIdx !== null) {
         setSelectedGamepadIndex(null)
-        if (modeRef.current === "drive") {
+        if (
+          modeRef.current === "drive" &&
+          profileNeedsGamepad(activeControlsRef.current)
+        ) {
           stopDrivingRef.current(m.gamepad_failsafe_no_controller())
         }
       }
 
       const captureReq = activeCaptureRef.current
-      if (captureReq && chosen) {
+      if (captureReq && captureReq.source === "gamepad" && chosen) {
         if (!captureBaselineRef.current) {
           captureBaselineRef.current = captureBaseline(chosen)
         }
@@ -286,15 +497,23 @@ export function GamepadDriveProvider({
         }
       }
 
-      if (modeRef.current === "drive" && chosen) {
-        const feedback = engineRef.current.tick(
-          chosen,
-          activeControlsRef.current,
-          hubsRef.current,
-          Date.now()
-        )
-        if (uiDue && watched) {
-          setLiveFeedback(new Map(feedback))
+      if (modeRef.current === "drive") {
+        if (
+          profileHasReadyControls(activeControlsRef.current, chosen !== null)
+        ) {
+          const feedback = engineRef.current.tick(
+            {
+              gamepad: chosen,
+              pressedKeys: pressedKeysRef.current,
+              onScreen: onScreenStatesRef.current,
+            },
+            activeControlsRef.current,
+            hubsRef.current,
+            Date.now()
+          )
+          if (uiDue && watched) {
+            setLiveFeedback(new Map(feedback))
+          }
         }
       }
 
@@ -302,6 +521,7 @@ export function GamepadDriveProvider({
         lastUiUpdateAt = now
         if (watched) {
           setGamepads(snaps)
+          setPressedKeys(new Set(pressedKeysRef.current))
         }
       }
 
@@ -331,10 +551,15 @@ export function GamepadDriveProvider({
         activeCapture,
         requestCapture,
         cancelCapture,
+        setOnScreenValues,
+        triggerOnScreenAction,
+        clearOnScreenControl,
         watchLive,
       }}
     >
-      <GamepadLiveContext.Provider value={{ gamepads, liveFeedback }}>
+      <GamepadLiveContext.Provider
+        value={{ gamepads, liveFeedback, pressedKeys }}
+      >
         {children}
       </GamepadLiveContext.Provider>
     </GamepadDriveContext.Provider>
