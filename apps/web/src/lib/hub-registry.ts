@@ -15,19 +15,19 @@ import { useSyncExternalStore } from "react"
 import { m } from "../paraglide/messages"
 
 /**
- * Proportional connection & flashing delays for demo mode (~2s total on first connect),
- * matching the relative pacing of a real BLE hub without slowing down runtime commands.
+ * Short connection & flashing delays for demo mode (~0.6s total on first connect),
+ * keeping the setup steps visible without slowing down runtime commands.
  */
 const DEMO_LIFECYCLE_TIMING: SimulatedLifecycleTiming = {
-  connectMs: 300,
-  checkMs: 180,
-  stopMs: 110,
-  metaWriteMs: 80,
-  uploadChunkMs: 22,
-  startMs: 280,
+  connectMs: 120,
+  checkMs: 80,
+  stopMs: 50,
+  metaWriteMs: 30,
+  uploadChunkMs: 0,
+  startMs: 120,
 }
 
-const DEMO_READY_SETTLE_MS = 140
+const DEMO_READY_SETTLE_MS = 60
 
 export const HUB_ACCENT_COLORS = [
   "#3b82f6",
@@ -322,6 +322,7 @@ async function connectWithTransport(
         name: presetName,
         requireFlash,
         writeLatencyMs: 6,
+        maxWriteSize: 512,
         lifecycleTiming: useDemoTiming ? DEMO_LIFECYCLE_TIMING : undefined,
         devices: preset.devices,
         forceSource: () => simulatedForceByHub.get(hubId) ?? null,
