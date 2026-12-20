@@ -26,7 +26,7 @@ export function SensorColorReadout({ port, h, s, v }: SensorColorReadoutProps) {
           })}
           style={{ backgroundColor: hsvToCss(h, s, v) }}
         />
-        <div className="grid min-w-0 flex-1 grid-cols-3 gap-2">
+        <div className="flex min-w-0 flex-1 items-start justify-between gap-2">
           <div className="flex flex-col">
             <Text variant="caption">{m.sensor_color_metric_hue()}</Text>
             <Text variant="metric">{h}°</Text>

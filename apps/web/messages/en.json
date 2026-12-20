@@ -272,7 +272,7 @@
 
   "sensor_color_description": "Color & reflection",
   "sensor_color_metric_hue": "Hue",
-  "sensor_color_metric_sat": "Sat",
+  "sensor_color_metric_sat": "Saturation",
   "sensor_color_metric_value": "Value",
   "sensor_color_swatch_aria": "Port {port} measured color: hue {hue} degrees, saturation {sat}%, value {value}%",
   "sensor_color_hue_chart_aria": "Port {port} hue scale: {hue} degrees",
@@ -281,8 +281,8 @@
   "sensor_color_meter_value_aria": "{value}% surface reflection",
 
   "sensor_color_distance_description": "Color & distance",
-  "sensor_color_distance_readout": "{distance}% dist",
-  "sensor_color_distance_metric_dist": "Dist",
+  "sensor_color_distance_readout": "{distance}% distance",
+  "sensor_color_distance_metric_dist": "Distance",
   "sensor_color_distance_meter_label": "Proximity",
   "sensor_color_distance_meter_value_aria": "{distance}% distance",
 

@@ -110,7 +110,7 @@ export function ColorSensorCard({
                   <MeterValue>{sensor.reflection}%</MeterValue>
                 </div>
                 <MeterTrack className="h-3">
-                  <MeterIndicator />
+                  <MeterIndicator className="bg-gradient-to-r from-neutral-700 to-neutral-400 dark:from-neutral-500 dark:to-neutral-100" />
                 </MeterTrack>
               </Meter>
             </div>

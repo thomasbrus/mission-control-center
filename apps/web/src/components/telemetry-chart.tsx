@@ -308,7 +308,7 @@ interface ReflectionTelemetryChartProps {
 export function ReflectionTelemetryChart({
   samples,
   port,
-  accent = "var(--chart-1)",
+  accent = "var(--muted-foreground)",
 }: ReflectionTelemetryChartProps) {
   const rows = useMemo(() => {
     if (samples.length >= 2) {
