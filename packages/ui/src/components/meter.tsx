@@ -1,12 +1,12 @@
-import type * as React from "react"
 import {
-  Meter as MeterRoot,
   MeterIndicator as MeterIndicatorPrimitive,
   MeterLabel as MeterLabelPrimitive,
+  Meter as MeterRoot,
   MeterTrack as MeterTrackPrimitive,
   MeterValue as MeterValuePrimitive,
 } from "@ui-sdk/react/meter"
 import { cn } from "cn"
+import type * as React from "react"
 
 function Meter({
   className,
@@ -26,7 +26,7 @@ function MeterLabel({
 }: React.ComponentProps<typeof MeterLabelPrimitive>) {
   return (
     <MeterLabelPrimitive
-      className={cn("text-xs font-medium text-muted-foreground", className)}
+      className={cn("text-xs text-foreground", className)}
       {...props}
     />
   )

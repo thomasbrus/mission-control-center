@@ -155,7 +155,8 @@ export function HubPorts({ hubId, snapshot }: HubPortsProps) {
               <div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5">
                 <Text
                   as="span"
-                  variant={hasDeviceCard ? "label" : "muted"}
+                  variant={hasDeviceCard ? "label" : "body"}
+                  tone={hasDeviceCard ? "default" : "muted"}
                   className="truncate leading-tight"
                 >
                   {connected ? label : m.port_empty()}

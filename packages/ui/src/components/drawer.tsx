@@ -56,7 +56,7 @@ function DrawerDescription({
 }: React.ComponentProps<typeof DrawerDescriptionPrimitive>) {
   return (
     <DrawerDescriptionPrimitive
-      className={cn(textVariants({ variant: "muted" }), className)}
+      className={cn(textVariants({ tone: "muted" }), className)}
       {...props}
     />
   )

@@ -606,9 +606,10 @@ function GamepadWorkspace({
               >
                 <Button
                   type="button"
+                  variant="success"
                   size="lg"
                   disabled
-                  className="min-w-28 border-emerald-600 bg-emerald-600 px-5 font-semibold text-white dark:border-emerald-500/80 dark:bg-emerald-600"
+                  className="min-w-28 px-5 font-semibold"
                 >
                   <PlayIcon
                     data-icon="inline-start"
@@ -624,10 +625,11 @@ function GamepadWorkspace({
           ) : (
             <Button
               type="button"
+              variant="success"
               size="lg"
               disabled={mode === "drive"}
               onClick={handleStartDriving}
-              className="min-w-28 border-emerald-600 bg-emerald-600 px-5 font-semibold text-white shadow-sm shadow-emerald-600/25 transition-all hover:bg-emerald-700 hover:shadow-md hover:shadow-emerald-600/30 focus-visible:border-emerald-600 focus-visible:ring-emerald-600/30 dark:border-emerald-500/80 dark:bg-emerald-600 dark:shadow-emerald-500/20 dark:hover:bg-emerald-500"
+              className="min-w-28 px-5 font-semibold"
             >
               <PlayIcon
                 data-icon="inline-start"
@@ -768,7 +770,7 @@ function GamepadWorkspace({
                   <Text variant="heading">
                     {m.gamepad_empty_controls_title()}
                   </Text>
-                  <Text variant="muted">
+                  <Text tone="muted">
                     {m.gamepad_empty_controls_description()}
                   </Text>
                 </div>
@@ -922,7 +924,7 @@ function GamepadWorkspace({
                 </div>
               )}
               {mode === "edit" && activeGamepad && (
-                <Text variant="muted">
+                <Text tone="muted">
                   {m.gamepad_edit_ready_prefix()}
                   <strong className="text-foreground">
                     {m.gamepad_drive_button()}
@@ -931,7 +933,7 @@ function GamepadWorkspace({
                 </Text>
               )}
               {mode === "edit" && !activeGamepad && !driveDisabledReason && (
-                <Text variant="muted">
+                <Text tone="muted">
                   {m.gamepad_edit_ready_general_prefix()}
                   <strong className="text-foreground">
                     {m.gamepad_drive_button()}

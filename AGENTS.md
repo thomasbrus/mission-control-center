@@ -18,8 +18,8 @@
 
 ## Typography & Contrast
 
-- Render text with `Text` from `@workspace/ui/components/text` (`variant`: `title`, `heading`, `label`, `body`, `muted`, `eyebrow`, `caption`, `metric`, `mono`; plus `tone`, `weight`, and `as`) instead of repeating typography classes. Use `textVariants()` to style other components' text slots, and add a variant rather than repeating a new class combination.
-- Never combine very small text (`text-xs`, `text-[11px]`, `text-[10px]`) with muted colors (`text-muted-foreground` or low opacity) — the combined size and low contrast makes text hard to read. The only exception is the `Text` `eyebrow` variant for short uppercase section headings.
+- Render text with `Text` from `@workspace/ui/components/text` (`variant`: `title`, `heading`, `label`, `body`, `eyebrow`, `caption`, `metric`, `mono`; plus `tone`, `weight`, and `as`) instead of repeating typography classes. Use `textVariants()` to style other components' text slots, and add a variant rather than repeating a new class combination.
+- Never combine very small text (`text-xs`, `text-[11px]`, `text-[10px]`) with muted colors (`text-muted-foreground` or low opacity) — the combined size and low contrast makes text hard to read.
 - Use at least `text-sm` for body copy, checklists, descriptions, and any `text-muted-foreground` text.
 - When compact `text-xs` labels or metadata are needed, pair them with full-contrast `text-foreground`.
 - Give icon-only buttons a tooltip describing their action, and an accessible name.

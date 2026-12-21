@@ -58,7 +58,7 @@ export function BatteryPackGauge({
         }
       >
         <div className="flex items-baseline justify-between gap-2">
-          <MeterLabel className={textVariants({ variant: "eyebrow" })}>
+          <MeterLabel className={textVariants({ variant: "caption" })}>
             {m.battery_label()}
           </MeterLabel>
           <MeterValue

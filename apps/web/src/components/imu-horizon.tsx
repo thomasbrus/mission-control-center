@@ -13,7 +13,7 @@ export function ImuHorizon({ imu }: ImuHorizonProps) {
   return (
     <div className="instrument-screen flex flex-col justify-between gap-2 rounded-md p-3">
       <div className="flex items-baseline justify-between gap-2">
-        <Text variant="eyebrow">{m.imu_label()}</Text>
+        <Text variant="caption">{m.imu_label()}</Text>
       </div>
 
       <div className="flex items-center gap-3">

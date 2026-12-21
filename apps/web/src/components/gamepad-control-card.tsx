@@ -675,7 +675,7 @@ export function GamepadControlCard({
                   </button>
                 </Text>
               )}
-              <Text variant="muted">{summarizeBehavior(control)}</Text>
+              <Text tone="muted">{summarizeBehavior(control)}</Text>
             </div>
           </div>
 

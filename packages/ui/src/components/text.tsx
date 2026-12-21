@@ -1,20 +1,18 @@
-import type * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
+import type * as React from "react"
 
 const textVariants = cva("", {
   variants: {
     variant: {
-      title: "text-base font-semibold text-foreground",
-      heading: "text-sm font-semibold text-foreground",
-      label: "text-sm font-medium text-foreground",
-      body: "text-sm text-foreground",
-      muted: "text-sm text-muted-foreground",
-      eyebrow:
-        "text-[11px] font-medium tracking-wider text-muted-foreground uppercase",
-      caption: "text-xs text-foreground uppercase",
-      metric: "text-base font-semibold text-foreground",
-      mono: "font-mono text-xs text-foreground tabular-nums",
+      title: "text-base font-semibold",
+      heading: "text-sm font-semibold",
+      label: "text-sm font-medium",
+      body: "text-sm",
+      eyebrow: "text-[11px] font-medium tracking-wider uppercase",
+      caption: "text-xs",
+      metric: "text-base font-semibold tabular-nums",
+      mono: "font-mono text-xs tabular-nums",
     },
     tone: {
       default: "text-foreground",
@@ -32,6 +30,7 @@ const textVariants = cva("", {
   },
   defaultVariants: {
     variant: "body",
+    tone: "default",
   },
 })
 
@@ -42,7 +41,6 @@ const defaultElement = {
   heading: "h3",
   label: "span",
   body: "p",
-  muted: "p",
   eyebrow: "span",
   caption: "span",
   metric: "span",

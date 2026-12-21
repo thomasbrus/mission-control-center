@@ -66,7 +66,7 @@ function AlertDialogDescription({
 }: React.ComponentProps<typeof AlertDialogDescriptionPrimitive>) {
   return (
     <AlertDialogDescriptionPrimitive
-      className={cn(textVariants({ variant: "muted" }), className)}
+      className={cn(textVariants({ tone: "muted" }), className)}
       {...props}
     />
   )

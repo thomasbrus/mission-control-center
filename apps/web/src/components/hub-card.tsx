@@ -142,6 +142,8 @@ export function HubCard({
   const handleMenuAction = (value: string) => {
     if (value === "rename") {
       openRenameDrawer()
+    } else if (value === "stop") {
+      void stopHubProgram(entry.id)
     } else if (value === "disconnect") {
       void disconnectHub(entry.id)
     } else if (value === "shutdown") {
@@ -233,17 +235,7 @@ export function HubCard({
 
       <div className="flex shrink-0 items-center gap-1.5">
         {!isDisconnected ? (
-          isProgramRunning ? (
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={entry.programBusy}
-              onClick={() => void stopHubProgram(entry.id)}
-            >
-              <SquareIcon data-icon="inline-start" />
-              {m.common_stop()}
-            </Button>
-          ) : (
+          !isProgramRunning && (
             <Button
               size="sm"
               disabled={entry.programBusy}
@@ -283,6 +275,12 @@ export function HubCard({
             </MenuItem>
             {!isDisconnected ? (
               <>
+                {isProgramRunning && (
+                  <MenuItem value="stop" disabled={entry.programBusy}>
+                    <SquareIcon />
+                    {m.common_stop()}
+                  </MenuItem>
+                )}
                 <MenuItem value="disconnect" disabled={entry.programBusy}>
                   <UnplugIcon />
                   {m.common_disconnect()}

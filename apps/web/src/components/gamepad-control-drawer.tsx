@@ -447,7 +447,7 @@ function SliderField({
         }}
       />
       {description && (
-        <Text variant="muted" className="tabular-nums">
+        <Text tone="muted" className="tabular-nums">
           {description}
         </Text>
       )}
@@ -985,7 +985,7 @@ export function GamepadControlDrawer({
                   )}
 
                   {activeInputSource === "on-screen" && (
-                    <Text variant="muted">
+                    <Text tone="muted">
                       {m.controls_on_screen_speed_hint()}
                     </Text>
                   )}
@@ -1116,7 +1116,7 @@ export function GamepadControlDrawer({
                             {m.gamepad_drawer_motor_control_dc()}
                           </SegmentedControlItem>
                         </SegmentedControl>
-                        <Text variant="muted">
+                        <Text tone="muted">
                           {m.gamepad_drawer_motor_control_dc_hint()}
                         </Text>
                       </div>
@@ -1206,7 +1206,7 @@ export function GamepadControlDrawer({
                   )}
 
                   {activeInputSource === "on-screen" && (
-                    <Text variant="muted">
+                    <Text tone="muted">
                       {m.controls_on_screen_servo_hint()}
                     </Text>
                   )}
@@ -1255,7 +1255,7 @@ export function GamepadControlDrawer({
                         : m.gamepad_drawer_auto_center()}
                     </Button>
                     {calibrationNote && (
-                      <Text variant="muted">{calibrationNote}</Text>
+                      <Text tone="muted">{calibrationNote}</Text>
                     )}
                   </div>
 
@@ -1639,7 +1639,7 @@ export function GamepadControlDrawer({
                       ))}
 
                     {activeInputSource === "on-screen" && (
-                      <Text variant="muted">
+                      <Text tone="muted">
                         {activeDraft.driveStyle === "arcade"
                           ? m.controls_on_screen_differential_arcade_hint()
                           : m.controls_on_screen_differential_tank_hint()}
@@ -2009,7 +2009,7 @@ export function GamepadControlDrawer({
                       )}
 
                     {activeInputSource === "on-screen" && (
-                      <Text variant="muted">
+                      <Text tone="muted">
                         {m.controls_on_screen_two_position_hint()}
                       </Text>
                     )}
@@ -2251,7 +2251,7 @@ export function GamepadControlDrawer({
                     )}
 
                     {activeInputSource === "on-screen" && (
-                      <Text variant="muted">
+                      <Text tone="muted">
                         {m.controls_on_screen_stepper_hint()}
                       </Text>
                     )}

@@ -63,7 +63,7 @@ function StopSplitButton({
                   <Button
                     variant="destructive"
                     size="icon-sm"
-                    className="-ml-px rounded-l-none"
+                    className="-ml-px rounded-l-none border-l-white/25"
                   />
                 }
                 disabled={disabled}

@@ -97,7 +97,7 @@ function TableCaption({
   return (
     <caption
       data-slot="table-caption"
-      className={cn(textVariants({ variant: "muted" }), "mt-4", className)}
+      className={cn(textVariants({ tone: "muted" }), "mt-4", className)}
       {...props}
     />
   )
