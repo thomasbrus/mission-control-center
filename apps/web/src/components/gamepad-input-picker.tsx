@@ -17,13 +17,15 @@ import { ArrowLeftRightIcon, RadioIcon, XIcon } from "lucide-react"
 import {
   getStandardAxes,
   getStandardButtons,
-  type GamepadInputSource,
-} from "../lib/gamepad/types"
+  type GamepadLayout,
+} from "../lib/gamepad/labels"
+import type { GamepadInputSource } from "../lib/gamepad/types"
 import { m } from "../paraglide/messages"
 
 export interface GamepadInputPickerProps {
   label: string
   value?: GamepadInputSource
+  layout?: GamepadLayout
   allowedKinds: readonly ("axis" | "button")[]
   capturing: boolean
   canCapture: boolean
@@ -63,6 +65,7 @@ function decodeOption(
 export function GamepadInputPicker({
   label,
   value,
+  layout,
   allowedKinds,
   capturing,
   canCapture,
@@ -79,7 +82,7 @@ export function GamepadInputPicker({
         }))
       : []),
     ...(allowedKinds.includes("button")
-      ? getStandardButtons().map((b) => ({
+      ? getStandardButtons(layout).map((b) => ({
           value: `button:${b.index}`,
           label: b.label,
         }))

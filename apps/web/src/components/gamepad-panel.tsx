@@ -80,7 +80,8 @@ import { ControlTypeIcon, GamepadControlCard } from "./gamepad-control-card"
 import { GamepadControlDrawer } from "./gamepad-control-drawer"
 import { useGamepadDrive, useGamepadLive } from "./gamepad-drive-provider"
 import { m } from "../paraglide/messages"
-import { GamepadVisualizer, formatGamepadName } from "./gamepad-visualizer"
+import { detectGamepadLayout, formatGamepadName } from "../lib/gamepad/labels"
+import { GamepadVisualizer } from "./gamepad-visualizer"
 
 const CONTROL_TYPES: readonly ControlType[] = [
   "speed",
@@ -164,6 +165,7 @@ function GamepadWorkspace({
     gamepads.find((g) => g.index === selectedGamepadIndex) ??
     gamepads[0] ??
     null
+  const gamepadLayout = detectGamepadLayout(activeGamepad?.id)
 
   const allMappedInputs = useMemo(
     () =>
@@ -807,6 +809,7 @@ function GamepadWorkspace({
                   control={control}
                   driving={mode === "drive"}
                   gamepadConnected={gamepadConnected}
+                  gamepadLayout={gamepadLayout}
                   selected={editingControlId === control.id}
                   hubs={hubs}
                   conflictingMotorKeys={
@@ -1014,6 +1017,7 @@ function GamepadWorkspace({
         devices={devices}
         activeCapture={activeCapture}
         canCapture={gamepads.length > 0}
+        gamepadLayout={gamepadLayout}
         onRequestCapture={requestCapture}
         onCancelCapture={cancelCapture}
         onUpdate={handleUpdateControl}

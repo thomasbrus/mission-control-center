@@ -4,8 +4,17 @@ import { cn } from "@workspace/ui/lib/utils"
 import { Gamepad2Icon, RadioIcon } from "lucide-react"
 
 import type { GamepadSnapshot } from "../lib/gamepad/engine"
+import {
+  detectGamepadLayout,
+  formatGamepadName,
+  getGamepadButtonLabel,
+  getGamepadButtonShortLabel,
+  type GamepadLayout,
+} from "../lib/gamepad/labels"
 import type { GamepadInputSource } from "../lib/gamepad/types"
 import { m } from "../paraglide/messages"
+
+export { formatGamepadName }
 
 export interface GamepadVisualizerProps {
   gamepad: GamepadSnapshot | null
@@ -14,15 +23,6 @@ export interface GamepadVisualizerProps {
   capturing?: boolean
   driving?: boolean
   className?: string
-}
-
-export function formatGamepadName(rawId: string): string {
-  const cleaned = rawId
-    .replace(/\s*\([^)]*Vendor:[^)]*\)/gi, "")
-    .replace(/\s*\(STANDARD GAMEPAD[^)]*\)/gi, "")
-    .replace(/\s*-\s*STANDARD GAMEPAD/gi, "")
-    .trim()
-  return cleaned || rawId
 }
 
 function getButtonValue(
@@ -52,6 +52,69 @@ function hasInput(
   return list.some((item) => item.kind === kind && item.index === index)
 }
 
+function FaceButtonGlyph({
+  index,
+  layout,
+  color,
+}: {
+  index: 0 | 1 | 2 | 3
+  layout: GamepadLayout
+  color: string
+}) {
+  if (layout === "playstation") {
+    const ariaLabel = getGamepadButtonLabel(index, layout)
+    const strokeProps = {
+      fill: "none",
+      stroke: color,
+      strokeWidth: 1.85,
+      strokeLinecap: "round" as const,
+      strokeLinejoin: "round" as const,
+    }
+    switch (index) {
+      case 0:
+        return (
+          <g role="img" aria-label={ariaLabel} {...strokeProps}>
+            <line x1="-5.2" y1="-5.2" x2="5.2" y2="5.2" />
+            <line x1="5.2" y1="-5.2" x2="-5.2" y2="5.2" />
+          </g>
+        )
+      case 1:
+        return (
+          <g role="img" aria-label={ariaLabel} {...strokeProps}>
+            <circle cx="0" cy="0" r="5.6" />
+          </g>
+        )
+      case 2:
+        return (
+          <g role="img" aria-label={ariaLabel} {...strokeProps}>
+            <rect x="-5" y="-5" width="10" height="10" rx="0.8" />
+          </g>
+        )
+      case 3:
+        return (
+          <g role="img" aria-label={ariaLabel} {...strokeProps}>
+            <polygon points="0,-6.1 5.7,4.3 -5.7,4.3" />
+          </g>
+        )
+    }
+  }
+
+  return (
+    <text
+      x="0"
+      y="0.5"
+      textAnchor="middle"
+      dominantBaseline="central"
+      fontSize="12.5"
+      fontWeight="700"
+      fontFamily="ui-sans-serif, system-ui, -apple-system, sans-serif"
+      fill={color}
+    >
+      {getGamepadButtonShortLabel(index, layout)}
+    </text>
+  )
+}
+
 export function GamepadVisualizer({
   gamepad,
   mappedInputs,
@@ -62,6 +125,11 @@ export function GamepadVisualizer({
 }: GamepadVisualizerProps) {
   const idPrefix = useId()
   const connected = gamepad !== null
+  const layout = detectGamepadLayout(gamepad?.id)
+  const ltLabel = getGamepadButtonShortLabel(6, layout)
+  const rtLabel = getGamepadButtonShortLabel(7, layout)
+  const lbLabel = getGamepadButtonShortLabel(4, layout)
+  const rbLabel = getGamepadButtonShortLabel(5, layout)
 
   const lx = gamepad?.axes[0] ?? 0
   const ly = gamepad?.axes[1] ?? 0
@@ -216,7 +284,9 @@ export function GamepadVisualizer({
                 ltVal > 0.55 ? "var(--primary-foreground)" : "var(--foreground)"
               }
             >
-              {ltVal > 0.02 ? `LT ${Math.round(ltVal * 100)}%` : "LT"}
+              {ltVal > 0.02
+                ? `${ltLabel} ${Math.round(ltVal * 100)}%`
+                : ltLabel}
             </text>
           </g>
 
@@ -260,7 +330,9 @@ export function GamepadVisualizer({
                 rtVal > 0.55 ? "var(--primary-foreground)" : "var(--foreground)"
               }
             >
-              {rtVal > 0.02 ? `RT ${Math.round(rtVal * 100)}%` : "RT"}
+              {rtVal > 0.02
+                ? `${rtLabel} ${Math.round(rtVal * 100)}%`
+                : rtLabel}
             </text>
           </g>
 
@@ -282,7 +354,7 @@ export function GamepadVisualizer({
               fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
               fill={buttonText(lbPressed)}
             >
-              LB
+              {lbLabel}
             </text>
           </g>
 
@@ -304,7 +376,7 @@ export function GamepadVisualizer({
               fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
               fill={buttonText(rbPressed)}
             >
-              RB
+              {rbLabel}
             </text>
           </g>
 
@@ -622,16 +694,11 @@ export function GamepadVisualizer({
                 stroke={buttonStroke(btnY, isFocusedBtn(3), isMappedBtn(3))}
                 strokeWidth={btnY || isFocusedBtn(3) ? 2 : 1.5}
               />
-              <text
-                x="0"
-                y="4.5"
-                textAnchor="middle"
-                fontSize="12"
-                fontWeight="700"
-                fill={buttonText(btnY)}
-              >
-                Y
-              </text>
+              <FaceButtonGlyph
+                index={3}
+                layout={layout}
+                color={buttonText(btnY)}
+              />
             </g>
             {/* B (1) - Right */}
             <g transform="translate(26, 0)">
@@ -643,16 +710,11 @@ export function GamepadVisualizer({
                 stroke={buttonStroke(btnB, isFocusedBtn(1), isMappedBtn(1))}
                 strokeWidth={btnB || isFocusedBtn(1) ? 2 : 1.5}
               />
-              <text
-                x="0"
-                y="4.5"
-                textAnchor="middle"
-                fontSize="12"
-                fontWeight="700"
-                fill={buttonText(btnB)}
-              >
-                B
-              </text>
+              <FaceButtonGlyph
+                index={1}
+                layout={layout}
+                color={buttonText(btnB)}
+              />
             </g>
             {/* A (0) - Bottom */}
             <g transform="translate(0, 26)">
@@ -680,16 +742,11 @@ export function GamepadVisualizer({
                 }
                 strokeWidth={btnA || isFocusedBtn(0) || !connected ? 2 : 1.5}
               />
-              <text
-                x="0"
-                y="4.5"
-                textAnchor="middle"
-                fontSize="12"
-                fontWeight="700"
-                fill={buttonText(btnA)}
-              >
-                A
-              </text>
+              <FaceButtonGlyph
+                index={0}
+                layout={layout}
+                color={buttonText(btnA)}
+              />
             </g>
             {/* X (2) - Left */}
             <g transform="translate(-26, 0)">
@@ -701,16 +758,11 @@ export function GamepadVisualizer({
                 stroke={buttonStroke(btnX, isFocusedBtn(2), isMappedBtn(2))}
                 strokeWidth={btnX || isFocusedBtn(2) ? 2 : 1.5}
               />
-              <text
-                x="0"
-                y="4.5"
-                textAnchor="middle"
-                fontSize="12"
-                fontWeight="700"
-                fill={buttonText(btnX)}
-              >
-                X
-              </text>
+              <FaceButtonGlyph
+                index={2}
+                layout={layout}
+                color={buttonText(btnX)}
+              />
             </g>
           </g>
         </svg>

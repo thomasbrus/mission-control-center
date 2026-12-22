@@ -33,9 +33,9 @@ import {
 } from "lucide-react"
 
 import type { ControlLiveFeedback } from "../lib/gamepad/engine"
+import { formatInputSource, type GamepadLayout } from "../lib/gamepad/labels"
 import {
   CONTROL_TYPE_META,
-  formatInputSource,
   formatKeyboardKey,
   formatOnScreenWidgetLabel,
   getControlInputSource,
@@ -57,6 +57,7 @@ export interface GamepadControlCardProps {
   control: GamepadControl
   driving: boolean
   gamepadConnected: boolean
+  gamepadLayout?: GamepadLayout
   selected?: boolean
   hubs: readonly HubEntry[]
   conflictingMotorKeys?: ReadonlySet<string>
@@ -313,9 +314,11 @@ function wiringRows(control: GamepadControl): WiringRow[] {
 function InputChip({
   chip,
   pressedKeys,
+  gamepadLayout,
 }: {
   chip: WiringInputChip
   pressedKeys?: ReadonlySet<string>
+  gamepadLayout?: GamepadLayout
 }) {
   if (chip.kind === "on-screen") {
     return (
@@ -347,7 +350,7 @@ function InputChip({
     )
   }
 
-  const label = formatInputSource(chip.input)
+  const label = formatInputSource(chip.input, gamepadLayout)
   return (
     <span
       className={cn(
@@ -366,11 +369,13 @@ function WiringStrip({
   control,
   hubsById,
   pressedKeys,
+  gamepadLayout,
   conflictingMotorKeys,
 }: {
   control: GamepadControl
   hubsById: ReadonlyMap<string, HubEntry>
   pressedKeys?: ReadonlySet<string>
+  gamepadLayout?: GamepadLayout
   conflictingMotorKeys?: ReadonlySet<string>
 }) {
   const source = getControlInputSource(control)
@@ -385,7 +390,12 @@ function WiringStrip({
             )}
           >
             {row.inputs.map((chip, idx) => (
-              <InputChip key={idx} chip={chip} pressedKeys={pressedKeys} />
+              <InputChip
+                key={idx}
+                chip={chip}
+                pressedKeys={pressedKeys}
+                gamepadLayout={gamepadLayout}
+              />
             ))}
           </div>
           <ArrowRightIcon
@@ -600,6 +610,7 @@ export function GamepadControlCard({
   control,
   driving,
   gamepadConnected,
+  gamepadLayout,
   selected = false,
   hubs,
   conflictingMotorKeys,
@@ -751,6 +762,7 @@ export function GamepadControlCard({
           control={control}
           hubsById={hubsById}
           pressedKeys={driving ? pressedKeys : undefined}
+          gamepadLayout={gamepadLayout}
           conflictingMotorKeys={conflictingMotorKeys}
         />
 

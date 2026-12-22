@@ -34,6 +34,12 @@ import {
   parseProfileBundle,
 } from "../src/lib/gamepad/db"
 import {
+  detectGamepadLayout,
+  formatInputSource,
+  getGamepadButtonShortLabel,
+  getStandardButtons,
+} from "../src/lib/gamepad/labels"
+import {
   findMotorTargetConflicts,
   formatKeyboardKey,
   getControlInputSource,
@@ -280,17 +286,83 @@ describe("GamepadDriveEngine with simulated hub", () => {
   })
 })
 
+describe("gamepad layout detection and labels", () => {
+  it("defaults to Xbox when gamepad.id is absent or unrecognized", () => {
+    expect(detectGamepadLayout(undefined)).toBe("xbox")
+    expect(detectGamepadLayout(null)).toBe("xbox")
+    expect(detectGamepadLayout("")).toBe("xbox")
+    expect(detectGamepadLayout("Generic USB Gamepad")).toBe("xbox")
+  })
+
+  it("detects Xbox, PlayStation, and Nintendo controllers from vendor IDs and names", () => {
+    expect(
+      detectGamepadLayout(
+        "Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)"
+      )
+    ).toBe("xbox")
+    expect(detectGamepadLayout("045e-02ea-Xbox One S Controller")).toBe("xbox")
+    expect(
+      detectGamepadLayout(
+        "DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)"
+      )
+    ).toBe("playstation")
+    expect(detectGamepadLayout("054c-09cc-Wireless Controller")).toBe(
+      "playstation"
+    )
+    expect(detectGamepadLayout("Wireless Controller (STANDARD GAMEPAD)")).toBe(
+      "playstation"
+    )
+    expect(
+      detectGamepadLayout(
+        "Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)"
+      )
+    ).toBe("nintendo")
+    expect(detectGamepadLayout("Nintendo Switch Joy-Con (L+R)")).toBe(
+      "nintendo"
+    )
+  })
+
+  it("formats button labels and short visualizer labels per layout", () => {
+    expect(formatInputSource({ kind: "button", index: 7 })).toBe("RT")
+    expect(formatInputSource({ kind: "button", index: 6 })).toBe("LT")
+    expect(formatInputSource({ kind: "button", index: 0 })).toBe("A")
+
+    expect(formatInputSource({ kind: "button", index: 7 }, "playstation")).toBe(
+      "R2"
+    )
+    expect(formatInputSource({ kind: "button", index: 6 }, "playstation")).toBe(
+      "L2"
+    )
+    expect(formatInputSource({ kind: "button", index: 0 }, "playstation")).toBe(
+      "Cross"
+    )
+    expect(getGamepadButtonShortLabel(0, "playstation")).toBe("×")
+
+    expect(formatInputSource({ kind: "button", index: 7 }, "nintendo")).toBe(
+      "ZR"
+    )
+    expect(formatInputSource({ kind: "button", index: 0 }, "nintendo")).toBe(
+      "B"
+    )
+    expect(
+      getStandardButtons("playstation").find((b) => b.index === 7)?.label
+    ).toBe("R2")
+  })
+})
+
 describe("GamepadVisualizer", () => {
-  it("shows wake-up prompt when disconnected and reflects live sticks, triggers, and buttons when connected", () => {
+  it("shows wake-up prompt with Xbox defaults when disconnected and adapts labels to connected controller", () => {
     const empty = render(createElement(GamepadVisualizer, { gamepad: null }))
     expect(
       screen.getByText(/Press any button on your controller/i)
     ).toBeInTheDocument()
+    expect(screen.getByText("RT")).toBeInTheDocument()
+    expect(screen.getByText("LT")).toBeInTheDocument()
     empty.unmount()
 
     const buttons = Array(17).fill(0)
-    buttons[0] = 1 // A pressed
-    buttons[7] = 0.75 // RT 75%
+    buttons[0] = 1 // Cross pressed
+    buttons[7] = 0.75 // R2 75%
     const gp: GamepadSnapshot = {
       index: 0,
       id: "DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)",
@@ -306,7 +378,12 @@ describe("GamepadVisualizer", () => {
     expect(
       screen.queryByText(/Press any button on your controller/i)
     ).not.toBeInTheDocument()
-    expect(screen.getByText("RT 75%")).toBeInTheDocument()
+    expect(screen.getByText("R2 75%")).toBeInTheDocument()
+    expect(screen.getByText("L2")).toBeInTheDocument()
+    expect(screen.getByRole("img", { name: "Cross" })).toBeInTheDocument()
+    expect(screen.getByRole("img", { name: "Circle" })).toBeInTheDocument()
+    expect(screen.getByRole("img", { name: "Square" })).toBeInTheDocument()
+    expect(screen.getByRole("img", { name: "Triangle" })).toBeInTheDocument()
     expect(
       container.querySelector('[transform="translate(12, -7.5)"]')
     ).not.toBeNull()

@@ -194,66 +194,17 @@ export const CONTROL_TYPE_META: Record<
   },
 }
 
-const STANDARD_AXIS_LABELS: Partial<Record<number, () => string>> = {
-  0: m.gamepad_axis_left_x,
-  1: m.gamepad_axis_left_y,
-  2: m.gamepad_axis_right_x,
-  3: m.gamepad_axis_right_y,
-}
-
-const STANDARD_BUTTON_LABELS: Partial<Record<number, () => string>> = {
-  0: m.gamepad_button_a,
-  1: m.gamepad_button_b,
-  2: m.gamepad_button_x,
-  3: m.gamepad_button_y,
-  4: m.gamepad_button_lb,
-  5: m.gamepad_button_rb,
-  6: m.gamepad_button_lt,
-  7: m.gamepad_button_rt,
-  8: m.gamepad_button_view,
-  9: m.gamepad_button_menu,
-  10: m.gamepad_button_l3,
-  11: m.gamepad_button_r3,
-  12: m.gamepad_button_dpad_up,
-  13: m.gamepad_button_dpad_down,
-  14: m.gamepad_button_dpad_left,
-  15: m.gamepad_button_dpad_right,
-  16: m.gamepad_button_home,
-}
-
-export function getStandardAxes(): ReadonlyArray<{
-  index: number
-  label: string
-}> {
-  return Object.entries(STANDARD_AXIS_LABELS).flatMap(([index, label]) =>
-    label ? [{ index: Number(index), label: label() }] : []
-  )
-}
-
-export function getStandardButtons(): ReadonlyArray<{
-  index: number
-  label: string
-}> {
-  return Object.entries(STANDARD_BUTTON_LABELS).flatMap(([index, label]) =>
-    label ? [{ index: Number(index), label: label() }] : []
-  )
-}
-
-export function formatInputSource(input?: GamepadInputSource): string {
-  if (!input) {
-    return m.gamepad_input_unassigned()
-  }
-  if (input.kind === "axis") {
-    const base =
-      STANDARD_AXIS_LABELS[input.index]?.() ??
-      m.gamepad_input_axis_fallback({ index: input.index })
-    return input.inverted ? m.gamepad_input_inverted({ label: base }) : base
-  }
-  return (
-    STANDARD_BUTTON_LABELS[input.index]?.() ??
-    m.gamepad_input_button_fallback({ index: input.index })
-  )
-}
+export {
+  DEFAULT_GAMEPAD_LAYOUT,
+  detectGamepadLayout,
+  formatGamepadName,
+  formatInputSource,
+  getGamepadButtonLabel,
+  getGamepadButtonShortLabel,
+  getStandardAxes,
+  getStandardButtons,
+  type GamepadLayout,
+} from "./labels"
 
 export function getControlInputSource(
   control: Pick<GamepadControl, "inputSource">

@@ -65,6 +65,7 @@ import {
   type MotorTarget,
 } from "../lib/gamepad/types"
 import { m } from "../paraglide/messages"
+import type { GamepadLayout } from "../lib/gamepad/labels"
 import type { HubEntry } from "../lib/hub-registry"
 import type { CollectedDevices } from "./device-grids"
 import type { CaptureRequest } from "./gamepad-drive-provider"
@@ -82,6 +83,7 @@ export interface GamepadControlDrawerProps {
   devices: CollectedDevices
   activeCapture: CaptureRequest | null
   canCapture: boolean
+  gamepadLayout?: GamepadLayout
   onRequestCapture: (req: CaptureRequest) => void
   onCancelCapture: () => void
   onUpdate: (next: GamepadControl) => void
@@ -537,6 +539,7 @@ export function GamepadControlDrawer({
   devices,
   activeCapture,
   canCapture,
+  gamepadLayout,
   onRequestCapture,
   onCancelCapture,
   onUpdate,
@@ -854,6 +857,7 @@ export function GamepadControlDrawer({
 
                       {activeDraft.inputMode === "axis" ? (
                         <GamepadInputPicker
+                          layout={gamepadLayout}
                           label={m.gamepad_drawer_stick_axis()}
                           value={activeDraft.axisInput}
                           allowedKinds={["axis"]}
@@ -881,6 +885,7 @@ export function GamepadControlDrawer({
                       ) : (
                         <div className="flex flex-col gap-3">
                           <GamepadInputPicker
+                            layout={gamepadLayout}
                             label={m.gamepad_drawer_forward()}
                             value={activeDraft.positiveInput}
                             allowedKinds={["button"]}
@@ -906,6 +911,7 @@ export function GamepadControlDrawer({
                             }
                           />
                           <GamepadInputPicker
+                            layout={gamepadLayout}
                             label={m.gamepad_drawer_reverse()}
                             value={activeDraft.negativeInput}
                             allowedKinds={["button"]}
@@ -1130,6 +1136,7 @@ export function GamepadControlDrawer({
                 <>
                   {activeInputSource === "gamepad" && (
                     <GamepadInputPicker
+                      layout={gamepadLayout}
                       label={m.gamepad_drawer_steering_stick()}
                       value={activeDraft.axisInput}
                       allowedKinds={["axis"]}
@@ -1333,6 +1340,7 @@ export function GamepadControlDrawer({
                       (activeDraft.driveStyle === "arcade" ? (
                         <>
                           <GamepadInputPicker
+                            layout={gamepadLayout}
                             label={m.gamepad_drawer_forward_reverse()}
                             value={activeDraft.throttleInput}
                             allowedKinds={["axis", "button"]}
@@ -1358,6 +1366,7 @@ export function GamepadControlDrawer({
                             }
                           />
                           <GamepadInputPicker
+                            layout={gamepadLayout}
                             label={m.gamepad_drawer_turn_left_right()}
                             value={activeDraft.turnInput}
                             allowedKinds={["axis"]}
@@ -1386,6 +1395,7 @@ export function GamepadControlDrawer({
                       ) : (
                         <>
                           <GamepadInputPicker
+                            layout={gamepadLayout}
                             label={m.gamepad_drawer_left_side_input()}
                             value={activeDraft.leftInput}
                             allowedKinds={["axis", "button"]}
@@ -1411,6 +1421,7 @@ export function GamepadControlDrawer({
                             }
                           />
                           <GamepadInputPicker
+                            layout={gamepadLayout}
                             label={m.gamepad_drawer_right_side_input()}
                             value={activeDraft.rightInput}
                             allowedKinds={["axis", "button"]}
@@ -1821,6 +1832,7 @@ export function GamepadControlDrawer({
                     {activeInputSource === "gamepad" &&
                       activeDraft.inputMode === "single-button" && (
                         <GamepadInputPicker
+                          layout={gamepadLayout}
                           label={m.gamepad_drawer_toggle_button()}
                           value={activeDraft.toggleInput}
                           allowedKinds={["button"]}
@@ -1851,6 +1863,7 @@ export function GamepadControlDrawer({
                       activeDraft.inputMode === "two-buttons" && (
                         <>
                           <GamepadInputPicker
+                            layout={gamepadLayout}
                             label={m.gamepad_drawer_extend()}
                             value={activeDraft.extendedInput}
                             allowedKinds={["button"]}
@@ -1876,6 +1889,7 @@ export function GamepadControlDrawer({
                             }
                           />
                           <GamepadInputPicker
+                            layout={gamepadLayout}
                             label={m.gamepad_drawer_collapse()}
                             value={activeDraft.collapsedInput}
                             allowedKinds={["button"]}
@@ -1906,6 +1920,7 @@ export function GamepadControlDrawer({
                     {activeInputSource === "gamepad" &&
                       activeDraft.inputMode === "axis" && (
                         <GamepadInputPicker
+                          layout={gamepadLayout}
                           label={m.gamepad_drawer_two_position_stick_axis()}
                           value={activeDraft.axisInput}
                           allowedKinds={["axis"]}
@@ -2143,6 +2158,7 @@ export function GamepadControlDrawer({
                     {activeInputSource === "gamepad" && (
                       <>
                         <GamepadInputPicker
+                          layout={gamepadLayout}
                           label={m.gamepad_drawer_step_forward()}
                           value={activeDraft.stepUpInput}
                           allowedKinds={["button"]}
@@ -2170,6 +2186,7 @@ export function GamepadControlDrawer({
 
                         {activeDraft.inputMode === "two-buttons" && (
                           <GamepadInputPicker
+                            layout={gamepadLayout}
                             label={m.gamepad_drawer_step_backward()}
                             value={activeDraft.stepDownInput}
                             allowedKinds={["button"]}
