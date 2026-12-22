@@ -3,12 +3,14 @@ import { resolve } from "node:path"
 import { describe, expect, it } from "vitest"
 import {
   ACK_STATUS,
+  DEVICE_TYPE,
   HubCommandCancelledError,
   PYBRICKS_COMMAND,
   PYBRICKS_EVENT,
   PYBRICKS_STATUS_FLAG,
   connectHub,
   createSimulatedTransport,
+  encodeTelemetryPacket,
   type FlashProgress,
   type HubSnapshot,
 } from "../src"
@@ -119,6 +121,83 @@ describe("connectHub end-to-end", () => {
     expect(hub.snapshot.motors.C?.speed).toBe(-250)
     expect(hub.snapshot.motors.C?.busy).toBe(false)
     expect(hub.motor("C").port).toBe("C")
+
+    // Unplugging Port C via native telemetry clears motor state and handle
+    const unplugMsg = new Uint8Array(1 + 2 + 6)
+    const unplugView = new DataView(unplugMsg.buffer)
+    unplugView.setUint8(0, 0x03) // PYBRICKS_EVENT.WRITE_TELEMETRY
+    unplugView.setUint16(1, 6, true)
+    unplugView.setUint8(3, 1) // LEGO
+    unplugView.setUint16(4, 0, true) // NONE
+    unplugView.setUint16(6, 2, true) // Port C
+    unplugView.setUint8(8, 0)
+    transport.emitNotification(unplugMsg)
+
+    expect(hub.snapshot.ports.C).toBe(DEVICE_TYPE.NONE)
+    expect(hub.snapshot.motors.C).toBeUndefined()
+    expect(() => hub.motor("C")).toThrow(/No Motor detected on port C/)
+
+    await hub.disconnect()
+  })
+
+  it("handles runtime PORT_STATE hot-plug, swap, and unplug on an initially empty hub", async () => {
+    const transport = createSimulatedTransport({
+      requireFlash: false,
+      writeLatencyMs: 0,
+      devices: [
+        DEVICE_TYPE.NONE,
+        DEVICE_TYPE.NONE,
+        DEVICE_TYPE.NONE,
+        DEVICE_TYPE.NONE,
+      ],
+    })
+    const hub = await connectHub({ transport })
+
+    expect(hub.snapshot.motors.A).toBeUndefined()
+    expect(() => hub.motor("A")).toThrow(/No Motor detected on port A/)
+
+    const emitAppPacket = (payload: Uint8Array) => {
+      const frame = new Uint8Array(1 + payload.length)
+      frame[0] = PYBRICKS_EVENT.WRITE_APP_DATA
+      frame.set(payload, 1)
+      transport.emitNotification(frame)
+    }
+
+    // Plug in a motor on Port A
+    emitAppPacket(
+      encodeTelemetryPacket({
+        type: "port_state",
+        port: 0,
+        deviceType: DEVICE_TYPE.MOTOR,
+      })
+    )
+    expect(hub.snapshot.ports.A).toBe(DEVICE_TYPE.MOTOR)
+    expect(hub.snapshot.motors.A).toBeDefined()
+    expect(hub.motor("A").port).toBe("A")
+
+    // Swap Port A to a Color Sensor
+    emitAppPacket(
+      encodeTelemetryPacket({
+        type: "port_state",
+        port: 0,
+        deviceType: DEVICE_TYPE.COLOR_SENSOR,
+      })
+    )
+    expect(hub.snapshot.ports.A).toBe(DEVICE_TYPE.COLOR_SENSOR)
+    expect(hub.snapshot.motors.A).toBeUndefined()
+    expect(hub.snapshot.colorSensors.A).toBeDefined()
+    expect(() => hub.motor("A")).toThrow(/No Motor detected on port A/)
+
+    // Unplug Port A
+    emitAppPacket(
+      encodeTelemetryPacket({
+        type: "port_state",
+        port: 0,
+        deviceType: DEVICE_TYPE.NONE,
+      })
+    )
+    expect(hub.snapshot.ports.A).toBe(DEVICE_TYPE.NONE)
+    expect(hub.snapshot.colorSensors.A).toBeUndefined()
 
     await hub.disconnect()
   })

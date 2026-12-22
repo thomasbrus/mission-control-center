@@ -122,6 +122,17 @@ describe("Telemetry codecs", () => {
       busy: true,
     })
 
+    const portState = encodeTelemetryPacket({
+      type: "port_state",
+      port: 2,
+      deviceType: DEVICE_TYPE.MOTOR,
+    })
+    expect(decodeTelemetryPacket(portState)).toEqual({
+      type: "port_state",
+      port: 2,
+      deviceType: DEVICE_TYPE.MOTOR,
+    })
+
     const runAngle = encodeMotorRunAnglePayload(0, 500, 90_000, "hold")
     const view = new DataView(runAngle.buffer)
     expect(view.getUint8(0)).toBe(0)

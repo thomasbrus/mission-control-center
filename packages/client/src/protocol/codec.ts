@@ -54,6 +54,12 @@ export interface HubImuPacket {
   heading: number
 }
 
+export interface PortStatePacket {
+  type: "port_state"
+  port: number
+  deviceType: DeviceTypeCode
+}
+
 export interface MotorLimitsPacket {
   type: "motor_limits"
   port: number
@@ -116,6 +122,7 @@ export type TelemetryPacket =
   | WatchdogTrippedPacket
   | HubBatteryPacket
   | HubImuPacket
+  | PortStatePacket
   | MotorLimitsPacket
   | MotorStatePacket
   | ForceSensorStatePacket
@@ -402,6 +409,17 @@ export function decodeTelemetryPacket(
       }
     }
 
+    case TELEMETRY_PACKET.PORT_STATE: {
+      if (data.length < 3) {
+        return null
+      }
+      return {
+        type: "port_state",
+        port: view.getUint8(1),
+        deviceType: view.getUint8(2) as DeviceTypeCode,
+      }
+    }
+
     case TELEMETRY_PACKET.MOTOR_LIMITS: {
       if (data.length < 8) {
         return null
@@ -542,6 +560,14 @@ export function encodeTelemetryPacket(packet: TelemetryPacket): Uint8Array {
       view.setInt16(3, clampInt16(packet.roll), true)
       view.setInt16(5, clampInt16(packet.heading), true)
       return new Uint8Array(buf)
+    }
+
+    case "port_state": {
+      const buf = new Uint8Array(3)
+      buf[0] = TELEMETRY_PACKET.PORT_STATE
+      buf[1] = packet.port & 0xff
+      buf[2] = packet.deviceType & 0xff
+      return buf
     }
 
     case "motor_limits": {

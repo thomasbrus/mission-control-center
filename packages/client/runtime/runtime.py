@@ -36,6 +36,7 @@ PKT_ACK = 0x02
 PKT_WATCHDOG = 0x03
 PKT_BATTERY = 0x10
 PKT_IMU = 0x11
+PKT_PORT_STATE = 0x12
 PKT_MOTOR_LIMITS = 0x20
 PKT_MOTOR_STATE = 0x21
 PKT_FORCE_SENSOR_STATE = 0x30
@@ -282,6 +283,10 @@ def send_imu(hub):
         pass
 
 
+def send_port_state(port_idx, device_type):
+    send_app_data(ustruct.pack("<BBB", PKT_PORT_STATE, port_idx, device_type))
+
+
 def send_motor_limits(port_idx, motor):
     try:
         speed, accel, torque = motor.control.limits()
@@ -314,8 +319,11 @@ def send_motor_state(port_idx, motor, is_busy):
         send_app_data(
             ustruct.pack("<BBihhB", PKT_MOTOR_STATE, port_idx, angle, speed, load, flags)
         )
+        return True
+    except OSError:
+        return False
     except Exception:
-        pass
+        return True
 
 
 def send_force_sensor_state(port_idx, sensor):
@@ -337,8 +345,11 @@ def send_force_sensor_state(port_idx, sensor):
                 flags,
             )
         )
+        return True
+    except OSError:
+        return False
     except Exception:
-        pass
+        return True
 
 
 def send_color_sensor_state(port_idx, sensor):
@@ -361,8 +372,11 @@ def send_color_sensor_state(port_idx, sensor):
                 color_code,
             )
         )
+        return True
+    except OSError:
+        return False
     except Exception:
-        pass
+        return True
 
 
 def send_ultrasonic_sensor_state(port_idx, sensor):
@@ -377,8 +391,11 @@ def send_ultrasonic_sensor_state(port_idx, sensor):
                 0,
             )
         )
+        return True
+    except OSError:
+        return False
     except Exception:
-        pass
+        return True
 
 
 def send_color_distance_sensor_state(port_idx, sensor):
@@ -403,8 +420,11 @@ def send_color_distance_sensor_state(port_idx, sensor):
                 color_code,
             )
         )
+        return True
+    except OSError:
+        return False
     except Exception:
-        pass
+        return True
 
 
 def main():
@@ -428,6 +448,8 @@ def main():
     last_rx_ms = watch.time()
     last_hot_ms = 0
     last_sensor_ms = 0
+    last_port_scan_ms = 0
+    scan_port_idx = 0
     last_battery_ms = 0
     watchdog_tripped = False
 
@@ -437,6 +459,23 @@ def main():
             active_seq[port_idx] = 0
             stall_tasks[port_idx] = None
             send_ack(prev, STATUS_CANCELLED, 0)
+
+    def clear_port(port_idx):
+        if device_types[port_idx] == DEV_NONE and devices[port_idx] is None:
+            return
+        preempt_port(port_idx)
+        devices[port_idx] = None
+        device_types[port_idx] = DEV_NONE
+        send_port_state(port_idx, DEV_NONE)
+
+    def set_port_device(port_idx, dev, dtype):
+        prev_type = device_types[port_idx]
+        devices[port_idx] = dev
+        device_types[port_idx] = dtype
+        if dtype != prev_type:
+            send_port_state(port_idx, dtype)
+        if dtype == DEV_MOTOR and dev is not None:
+            send_motor_limits(port_idx, dev)
 
     def ensure_device(port_idx, require_motor):
         if port_idx >= len(devices):
@@ -449,21 +488,17 @@ def main():
         p = ports[port_idx]
         try:
             dev = Motor(p)
-            devices[port_idx] = dev
-            device_types[port_idx] = DEV_MOTOR
-            send_motor_limits(port_idx, dev)
+            set_port_device(port_idx, dev, DEV_MOTOR)
             return dev
         except Exception:
             if not require_motor:
                 try:
                     dev = DCMotor(p)
-                    devices[port_idx] = dev
-                    device_types[port_idx] = DEV_DCMOTOR
+                    set_port_device(port_idx, dev, DEV_DCMOTOR)
                     return dev
                 except Exception:
                     pass
-        devices[port_idx] = None
-        device_types[port_idx] = DEV_NONE
+        clear_port(port_idx)
         return None
 
     def invoke_device(port_idx, require_motor, fn):
@@ -476,7 +511,6 @@ def main():
         except OSError:
             # Device may have been unplugged and re-plugged; re-probe once
             devices[port_idx] = None
-            device_types[port_idx] = DEV_NONE
             dev = ensure_device(port_idx, require_motor)
             if dev is None:
                 return False
@@ -484,8 +518,7 @@ def main():
                 fn(dev)
                 return True
             except OSError:
-                devices[port_idx] = None
-                device_types[port_idx] = DEV_NONE
+                clear_port(port_idx)
                 return False
 
     def handle_frame(seq, opcode, payload):
@@ -696,23 +729,29 @@ def main():
         # 3. Check active motor run_angle / run_target / run_until_stalled completions
         for idx, seq in enumerate(active_seq):
             if seq != 0 and device_types[idx] == DEV_MOTOR:
+                dev = devices[idx]
+                if dev is None:
+                    clear_port(idx)
+                    continue
                 st = stall_tasks[idx]
-                if st is not None:
-                    then_mode, ready_ms, timeout_ms = st
-                    dev = devices[idx]
-                    if now >= timeout_ms or (now >= ready_ms and dev.stalled()):
-                        stall_tasks[idx] = None
+                try:
+                    if st is not None:
+                        then_mode, ready_ms, timeout_ms = st
+                        if now >= timeout_ms or (now >= ready_ms and dev.stalled()):
+                            stall_tasks[idx] = None
+                            active_seq[idx] = 0
+                            if then_mode == 0:
+                                dev.stop()
+                            elif then_mode == 2:
+                                dev.hold()
+                            else:
+                                dev.brake()
+                            send_ack(seq, STATUS_DONE, 0)
+                    elif dev.done():
                         active_seq[idx] = 0
-                        if then_mode == 0:
-                            dev.stop()
-                        elif then_mode == 2:
-                            dev.hold()
-                        else:
-                            dev.brake()
                         send_ack(seq, STATUS_DONE, 0)
-                elif devices[idx].done():
-                    active_seq[idx] = 0
-                    send_ack(seq, STATUS_DONE, 0)
+                except OSError:
+                    clear_port(idx)
 
         # 4. Dead-man's switch watchdog
         if not watchdog_tripped and (now - last_rx_ms) > WATCHDOG_TIMEOUT_MS:
@@ -736,12 +775,15 @@ def main():
                 if dev is None:
                     continue
                 dtype = device_types[idx]
+                ok = True
                 if dtype == DEV_MOTOR:
-                    send_motor_state(idx, dev, active_seq[idx] != 0)
+                    ok = send_motor_state(idx, dev, active_seq[idx] != 0)
                 elif dtype == DEV_FORCE_SENSOR:
-                    send_force_sensor_state(idx, dev)
+                    ok = send_force_sensor_state(idx, dev)
                 elif dtype == DEV_ULTRASONIC_SENSOR:
-                    send_ultrasonic_sensor_state(idx, dev)
+                    ok = send_ultrasonic_sensor_state(idx, dev)
+                if not ok:
+                    clear_port(idx)
 
         # 5b. Optical sensor telemetry (10 Hz / 100 ms to avoid mode-switch overhead)
         if (now - last_sensor_ms) >= 100:
@@ -750,10 +792,25 @@ def main():
                 if dev is None:
                     continue
                 dtype = device_types[idx]
+                ok = True
                 if dtype == DEV_COLOR_SENSOR:
-                    send_color_sensor_state(idx, dev)
+                    ok = send_color_sensor_state(idx, dev)
                 elif dtype == DEV_COLOR_DISTANCE_SENSOR:
-                    send_color_distance_sensor_state(idx, dev)
+                    ok = send_color_distance_sensor_state(idx, dev)
+                if not ok:
+                    clear_port(idx)
+
+        # 5c. Round-robin hot-plug scan on empty ports (one port per 200 ms)
+        if len(ports) > 0 and (now - last_port_scan_ms) >= 200:
+            last_port_scan_ms = now
+            for _ in range(len(ports)):
+                idx = scan_port_idx
+                scan_port_idx = (scan_port_idx + 1) % len(ports)
+                if devices[idx] is None:
+                    dev, dtype = _probe_port(ports[idx])
+                    if dev is not None:
+                        set_port_device(idx, dev, dtype)
+                    break
 
         # 6. Slow telemetry (20 s)
         if (now - last_battery_ms) >= 20000:

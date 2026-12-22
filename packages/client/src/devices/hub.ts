@@ -36,6 +36,7 @@ import {
   SENSOR_COLOR,
   getSensorColorName,
   portIndexToName,
+  type DeviceTypeCode,
   type PortName,
 } from "../protocol/constants"
 import { CommandScheduler } from "../protocol/scheduler"
@@ -274,37 +275,35 @@ export class Hub {
     }
 
     for (let i = 0; i < decoded.devices.length && i < PORT_NAMES.length; i++) {
+      const port = PORT_NAMES[i]!
       if (decoded.devices[i] === DEVICE_TYPE.MOTOR) {
-        const port = PORT_NAMES[i]!
         if (!this.motorMap.has(port)) {
           this.motorMap.set(port, new Motor(port, this.scheduler, this.store))
         }
+      } else {
+        this.motorMap.delete(port)
       }
     }
 
     this.store.update((prev) => {
       const nextPorts: Partial<
         Record<PortName, (typeof prev.ports)[PortName]>
-      > = {
-        ...prev.ports,
-      }
+      > = {}
       const nextMotors: Partial<
         Record<PortName, (typeof prev.motors)[PortName]>
-      > = {
-        ...prev.motors,
-      }
+      > = {}
       const nextForceSensors: Partial<
         Record<PortName, (typeof prev.forceSensors)[PortName]>
-      > = { ...prev.forceSensors }
+      > = {}
       const nextColorSensors: Partial<
         Record<PortName, (typeof prev.colorSensors)[PortName]>
-      > = { ...prev.colorSensors }
+      > = {}
       const nextUltrasonicSensors: Partial<
         Record<PortName, (typeof prev.ultrasonicSensors)[PortName]>
-      > = { ...prev.ultrasonicSensors }
+      > = {}
       const nextColorDistanceSensors: Partial<
         Record<PortName, (typeof prev.colorDistanceSensors)[PortName]>
-      > = { ...prev.colorDistanceSensors }
+      > = {}
 
       for (
         let i = 0;
@@ -313,9 +312,10 @@ export class Hub {
       ) {
         const port = PORT_NAMES[i]!
         const deviceType = decoded.devices[i]!
+        const nativeInfo = prev.nativePorts[port]
         nextPorts[port] = deviceType
-        if (deviceType === DEVICE_TYPE.MOTOR && !nextMotors[port]) {
-          nextMotors[port] = {
+        if (deviceType === DEVICE_TYPE.MOTOR) {
+          nextMotors[port] = prev.motors[port] ?? {
             port,
             angle: 0,
             speed: 0,
@@ -323,12 +323,16 @@ export class Hub {
             stalled: false,
             busy: false,
             limits: null,
+            ...(nativeInfo &&
+            isMotorWithRotationSensorDeviceId(nativeInfo.deviceId)
+              ? {
+                  deviceId: nativeInfo.deviceId,
+                  deviceName: nativeInfo.deviceName,
+                }
+              : {}),
           }
-        } else if (
-          deviceType === DEVICE_TYPE.FORCE_SENSOR &&
-          !nextForceSensors[port]
-        ) {
-          nextForceSensors[port] = {
+        } else if (deviceType === DEVICE_TYPE.FORCE_SENSOR) {
+          nextForceSensors[port] = prev.forceSensors[port] ?? {
             port,
             forceN: 0,
             distanceMm: 0,
@@ -338,11 +342,8 @@ export class Hub {
             deviceId: LEGO_DEVICE_TYPE_ID.SPIKE_FORCE_SENSOR,
             deviceName: "Force Sensor",
           }
-        } else if (
-          deviceType === DEVICE_TYPE.COLOR_SENSOR &&
-          !nextColorSensors[port]
-        ) {
-          nextColorSensors[port] = {
+        } else if (deviceType === DEVICE_TYPE.COLOR_SENSOR) {
+          nextColorSensors[port] = prev.colorSensors[port] ?? {
             port,
             h: 0,
             s: 0,
@@ -353,11 +354,8 @@ export class Hub {
             deviceId: LEGO_DEVICE_TYPE_ID.SPIKE_COLOR_SENSOR,
             deviceName: "Color Sensor",
           }
-        } else if (
-          deviceType === DEVICE_TYPE.ULTRASONIC_SENSOR &&
-          !nextUltrasonicSensors[port]
-        ) {
-          nextUltrasonicSensors[port] = {
+        } else if (deviceType === DEVICE_TYPE.ULTRASONIC_SENSOR) {
+          nextUltrasonicSensors[port] = prev.ultrasonicSensors[port] ?? {
             port,
             distanceMm: 2000,
             minDistanceMm: 2000,
@@ -365,11 +363,8 @@ export class Hub {
             deviceId: LEGO_DEVICE_TYPE_ID.SPIKE_ULTRASONIC_SENSOR,
             deviceName: "Ultrasonic Sensor",
           }
-        } else if (
-          deviceType === DEVICE_TYPE.COLOR_DISTANCE_SENSOR &&
-          !nextColorDistanceSensors[port]
-        ) {
-          nextColorDistanceSensors[port] = {
+        } else if (deviceType === DEVICE_TYPE.COLOR_DISTANCE_SENSOR) {
+          nextColorDistanceSensors[port] = prev.colorDistanceSensors[port] ?? {
             port,
             h: 0,
             s: 0,
@@ -528,7 +523,57 @@ export class Hub {
       let nextForceSensors: Partial<
         Record<PortName, (typeof prev.forceSensors)[PortName]>
       > | null = null
+      let nextColorSensors: Partial<
+        Record<PortName, (typeof prev.colorSensors)[PortName]>
+      > | null = null
+      let nextUltrasonicSensors: Partial<
+        Record<PortName, (typeof prev.ultrasonicSensors)[PortName]>
+      > | null = null
+      let nextColorDistanceSensors: Partial<
+        Record<PortName, (typeof prev.colorDistanceSensors)[PortName]>
+      > | null = null
       let changed = !prev.nativeTelemetryActive
+
+      const clearOtherDevicesOnPort = (
+        port: PortName,
+        keep: DeviceTypeCode
+      ) => {
+        if (keep !== DEVICE_TYPE.MOTOR) {
+          this.motorMap.delete(port)
+          if ((nextMotors ?? prev.motors)[port]) {
+            nextMotors ??= { ...prev.motors }
+            delete nextMotors[port]
+          }
+        }
+        if (
+          keep !== DEVICE_TYPE.FORCE_SENSOR &&
+          (nextForceSensors ?? prev.forceSensors)[port]
+        ) {
+          nextForceSensors ??= { ...prev.forceSensors }
+          delete nextForceSensors[port]
+        }
+        if (
+          keep !== DEVICE_TYPE.COLOR_SENSOR &&
+          (nextColorSensors ?? prev.colorSensors)[port]
+        ) {
+          nextColorSensors ??= { ...prev.colorSensors }
+          delete nextColorSensors[port]
+        }
+        if (
+          keep !== DEVICE_TYPE.ULTRASONIC_SENSOR &&
+          (nextUltrasonicSensors ?? prev.ultrasonicSensors)[port]
+        ) {
+          nextUltrasonicSensors ??= { ...prev.ultrasonicSensors }
+          delete nextUltrasonicSensors[port]
+        }
+        if (
+          keep !== DEVICE_TYPE.COLOR_DISTANCE_SENSOR &&
+          (nextColorDistanceSensors ?? prev.colorDistanceSensors)[port]
+        ) {
+          nextColorDistanceSensors ??= { ...prev.colorDistanceSensors }
+          delete nextColorDistanceSensors[port]
+        }
+      }
 
       for (const msg of messages) {
         if (
@@ -557,10 +602,7 @@ export class Hub {
             nextPorts ??= { ...prev.ports }
             nextPorts[port] = DEVICE_TYPE.NONE
           }
-          if (prev.forceSensors[port]) {
-            nextForceSensors ??= { ...prev.forceSensors }
-            delete nextForceSensors[port]
-          }
+          clearOtherDevicesOnPort(port, DEVICE_TYPE.NONE)
           continue
         }
 
@@ -569,6 +611,11 @@ export class Hub {
           if (!decoded) {
             continue
           }
+          if (prev.ports[port] !== DEVICE_TYPE.FORCE_SENSOR) {
+            nextPorts ??= { ...prev.ports }
+            nextPorts[port] = DEVICE_TYPE.FORCE_SENSOR
+          }
+          clearOtherDevicesOnPort(port, DEVICE_TYPE.FORCE_SENSOR)
           nextForceSensors ??= { ...prev.forceSensors }
           const existing = nextForceSensors[port]
           nextForceSensors[port] = {
@@ -598,6 +645,7 @@ export class Hub {
             nextPorts ??= { ...prev.ports }
             nextPorts[port] = DEVICE_TYPE.MOTOR
           }
+          clearOtherDevicesOnPort(port, DEVICE_TYPE.MOTOR)
 
           nextMotors ??= { ...prev.motors }
           const existing = nextMotors[port]
@@ -627,6 +675,10 @@ export class Hub {
         nativePorts: nextNativePorts ?? prev.nativePorts,
         motors: nextMotors ?? prev.motors,
         forceSensors: nextForceSensors ?? prev.forceSensors,
+        colorSensors: nextColorSensors ?? prev.colorSensors,
+        ultrasonicSensors: nextUltrasonicSensors ?? prev.ultrasonicSensors,
+        colorDistanceSensors:
+          nextColorDistanceSensors ?? prev.colorDistanceSensors,
         lastUpdatedAt: Date.now(),
       }
     })
@@ -679,15 +731,41 @@ export class Hub {
         break
       }
 
+      case "port_state": {
+        const port = portIndexToName(packet.port)
+        this.applyPortDeviceType(port, packet.deviceType)
+        break
+      }
+
       case "motor_limits": {
         const port = portIndexToName(packet.port)
+        if (!this.motorMap.has(port)) {
+          this.motorMap.set(port, new Motor(port, this.scheduler, this.store))
+        }
         this.store.update((prev) => {
-          const existing = prev.motors[port]
-          if (!existing) {
-            return prev
+          const nativeInfo = prev.nativePorts[port]
+          const existing = prev.motors[port] ?? {
+            port,
+            angle: 0,
+            speed: 0,
+            load: 0,
+            stalled: false,
+            busy: false,
+            limits: null,
+            ...(nativeInfo &&
+            isMotorWithRotationSensorDeviceId(nativeInfo.deviceId)
+              ? {
+                  deviceId: nativeInfo.deviceId,
+                  deviceName: nativeInfo.deviceName,
+                }
+              : {}),
           }
           return {
             ...prev,
+            ports:
+              prev.ports[port] === DEVICE_TYPE.MOTOR
+                ? prev.ports
+                : { ...prev.ports, [port]: DEVICE_TYPE.MOTOR },
             motors: {
               ...prev.motors,
               [port]: {
@@ -707,13 +785,33 @@ export class Hub {
 
       case "motor_state": {
         const port = portIndexToName(packet.port)
+        if (!this.motorMap.has(port)) {
+          this.motorMap.set(port, new Motor(port, this.scheduler, this.store))
+        }
         this.store.update((prev) => {
-          const existing = prev.motors[port]
-          if (!existing) {
-            return prev
+          const nativeInfo = prev.nativePorts[port]
+          const existing = prev.motors[port] ?? {
+            port,
+            angle: 0,
+            speed: 0,
+            load: 0,
+            stalled: false,
+            busy: false,
+            limits: null,
+            ...(nativeInfo &&
+            isMotorWithRotationSensorDeviceId(nativeInfo.deviceId)
+              ? {
+                  deviceId: nativeInfo.deviceId,
+                  deviceName: nativeInfo.deviceName,
+                }
+              : {}),
           }
           return {
             ...prev,
+            ports:
+              prev.ports[port] === DEVICE_TYPE.MOTOR
+                ? prev.ports
+                : { ...prev.ports, [port]: DEVICE_TYPE.MOTOR },
             motors: {
               ...prev.motors,
               [port]: {
@@ -858,6 +956,132 @@ export class Hub {
       case "hello":
         break
     }
+  }
+
+  private applyPortDeviceType(
+    port: PortName,
+    deviceType: DeviceTypeCode
+  ): void {
+    if (deviceType === DEVICE_TYPE.MOTOR) {
+      if (!this.motorMap.has(port)) {
+        this.motorMap.set(port, new Motor(port, this.scheduler, this.store))
+      }
+    } else {
+      this.motorMap.delete(port)
+    }
+
+    this.store.update((prev) => {
+      const nextPorts = { ...prev.ports, [port]: deviceType }
+      const nextMotors = { ...prev.motors }
+      const nextForceSensors = { ...prev.forceSensors }
+      const nextColorSensors = { ...prev.colorSensors }
+      const nextUltrasonicSensors = { ...prev.ultrasonicSensors }
+      const nextColorDistanceSensors = { ...prev.colorDistanceSensors }
+      const nativeInfo = prev.nativePorts[port]
+
+      if (deviceType !== DEVICE_TYPE.MOTOR) {
+        delete nextMotors[port]
+      }
+      if (deviceType !== DEVICE_TYPE.FORCE_SENSOR) {
+        delete nextForceSensors[port]
+      }
+      if (deviceType !== DEVICE_TYPE.COLOR_SENSOR) {
+        delete nextColorSensors[port]
+      }
+      if (deviceType !== DEVICE_TYPE.ULTRASONIC_SENSOR) {
+        delete nextUltrasonicSensors[port]
+      }
+      if (deviceType !== DEVICE_TYPE.COLOR_DISTANCE_SENSOR) {
+        delete nextColorDistanceSensors[port]
+      }
+
+      if (deviceType === DEVICE_TYPE.MOTOR && !nextMotors[port]) {
+        nextMotors[port] = {
+          port,
+          angle: 0,
+          speed: 0,
+          load: 0,
+          stalled: false,
+          busy: false,
+          limits: null,
+          ...(nativeInfo &&
+          isMotorWithRotationSensorDeviceId(nativeInfo.deviceId)
+            ? {
+                deviceId: nativeInfo.deviceId,
+                deviceName: nativeInfo.deviceName,
+              }
+            : {}),
+        }
+      } else if (
+        deviceType === DEVICE_TYPE.FORCE_SENSOR &&
+        !nextForceSensors[port]
+      ) {
+        nextForceSensors[port] = {
+          port,
+          forceN: 0,
+          distanceMm: 0,
+          pressed: false,
+          touched: false,
+          peakForceN: 0,
+          deviceId: LEGO_DEVICE_TYPE_ID.SPIKE_FORCE_SENSOR,
+          deviceName: "Force Sensor",
+        }
+      } else if (
+        deviceType === DEVICE_TYPE.COLOR_SENSOR &&
+        !nextColorSensors[port]
+      ) {
+        nextColorSensors[port] = {
+          port,
+          h: 0,
+          s: 0,
+          v: 0,
+          reflection: 0,
+          colorCode: SENSOR_COLOR.NONE,
+          colorName: "None",
+          deviceId: LEGO_DEVICE_TYPE_ID.SPIKE_COLOR_SENSOR,
+          deviceName: "Color Sensor",
+        }
+      } else if (
+        deviceType === DEVICE_TYPE.ULTRASONIC_SENSOR &&
+        !nextUltrasonicSensors[port]
+      ) {
+        nextUltrasonicSensors[port] = {
+          port,
+          distanceMm: 2000,
+          minDistanceMm: 2000,
+          presence: false,
+          deviceId: LEGO_DEVICE_TYPE_ID.SPIKE_ULTRASONIC_SENSOR,
+          deviceName: "Ultrasonic Sensor",
+        }
+      } else if (
+        deviceType === DEVICE_TYPE.COLOR_DISTANCE_SENSOR &&
+        !nextColorDistanceSensors[port]
+      ) {
+        nextColorDistanceSensors[port] = {
+          port,
+          h: 0,
+          s: 0,
+          v: 0,
+          reflection: 0,
+          distancePct: 100,
+          colorCode: SENSOR_COLOR.NONE,
+          colorName: "None",
+          deviceId: LEGO_DEVICE_TYPE_ID.COLOR_DIST_SENSOR,
+          deviceName: "Color and Distance Sensor",
+        }
+      }
+
+      return {
+        ...prev,
+        ports: nextPorts,
+        motors: nextMotors,
+        forceSensors: nextForceSensors,
+        colorSensors: nextColorSensors,
+        ultrasonicSensors: nextUltrasonicSensors,
+        colorDistanceSensors: nextColorDistanceSensors,
+        lastUpdatedAt: Date.now(),
+      }
+    })
   }
 
   private appendStdout(chunk: string): void {
