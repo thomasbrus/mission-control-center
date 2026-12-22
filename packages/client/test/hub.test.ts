@@ -31,6 +31,12 @@ describe("connectHub end-to-end", () => {
     expect(hub.snapshot.connectionState).toBe("connected")
     expect(hub.snapshot.flashedOnConnect).toBe(false)
     expect(progressEvents.map((p) => p.phase)).toEqual(["checking", "ready"])
+    expect(
+      transport.writes.some(
+        (w) =>
+          w[0] === PYBRICKS_COMMAND.WRITE_TELEMETRY && w[1] === 0 && w[2] === 1
+      )
+    ).toBe(true)
 
     const motorA = hub.motor("A")
     expect(motorA.port).toBe("A")

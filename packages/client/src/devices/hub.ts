@@ -1,6 +1,7 @@
 import {
   LEGO_DEVICE_TYPE_ID,
   PYBRICKS_STATUS_FLAG,
+  PYBRICKS_TELEMETRY_LEVEL,
   PYBRICKS_TELEMETRY_MANUFACTURER,
   getLegoDeviceName,
   isMotorWithRotationSensorDeviceId,
@@ -618,15 +619,23 @@ export class Hub {
           clearOtherDevicesOnPort(port, DEVICE_TYPE.FORCE_SENSOR)
           nextForceSensors ??= { ...prev.forceSensors }
           const existing = nextForceSensors[port]
-          nextForceSensors[port] = {
-            port,
-            forceN: decoded.forceN,
-            distanceMm: decoded.distanceMm,
-            pressed: decoded.pressed,
-            touched: decoded.touched,
-            peakForceN: Math.max(existing?.peakForceN ?? 0, decoded.forceN),
-            deviceId: msg.deviceId,
-            deviceName,
+          if (existing && prev.programRunning) {
+            nextForceSensors[port] = {
+              ...existing,
+              deviceId: msg.deviceId,
+              deviceName,
+            }
+          } else {
+            nextForceSensors[port] = {
+              port,
+              forceN: decoded.forceN,
+              distanceMm: decoded.distanceMm,
+              pressed: decoded.pressed,
+              touched: decoded.touched,
+              peakForceN: Math.max(existing?.peakForceN ?? 0, decoded.forceN),
+              deviceId: msg.deviceId,
+              deviceName,
+            }
           }
           continue
         }
@@ -649,17 +658,27 @@ export class Hub {
 
           nextMotors ??= { ...prev.motors }
           const existing = nextMotors[port]
-          nextMotors[port] = {
-            port,
-            angle: decoded.angle,
-            speed: decoded.speed ?? existing?.speed ?? 0,
-            load: existing?.load ?? 0,
-            stalled: decoded.stalled ?? existing?.stalled ?? false,
-            busy:
-              decoded.done !== null ? !decoded.done : (existing?.busy ?? false),
-            limits: existing?.limits ?? null,
-            deviceId: msg.deviceId,
-            deviceName,
+          if (existing && prev.programRunning) {
+            nextMotors[port] = {
+              ...existing,
+              deviceId: msg.deviceId,
+              deviceName,
+            }
+          } else {
+            nextMotors[port] = {
+              port,
+              angle: decoded.angle,
+              speed: decoded.speed ?? existing?.speed ?? 0,
+              load: existing?.load ?? 0,
+              stalled: decoded.stalled ?? existing?.stalled ?? false,
+              busy:
+                decoded.done !== null
+                  ? !decoded.done
+                  : (existing?.busy ?? false),
+              limits: existing?.limits ?? null,
+              deviceId: msg.deviceId,
+              deviceName,
+            }
           }
         }
       }
@@ -1140,7 +1159,7 @@ export async function connectHub(options: ConnectHubOptions): Promise<Hub> {
     throw new Error("Failed to decode HELLO packet from hub.")
   }
 
-  return new Hub(
+  const hub = new Hub(
     transport,
     capabilities,
     pnpId,
@@ -1148,4 +1167,11 @@ export async function connectHub(options: ConnectHubOptions): Promise<Hub> {
     flashed,
     watchdogTimeoutMs
   )
+
+  // Opt in to Pybricks v4.1+ native firmware telemetry (best-effort; older firmware rejects 0x08).
+  await hub
+    .setNativeTelemetryLevel(PYBRICKS_TELEMETRY_LEVEL.MINIMAL)
+    .catch(() => {})
+
+  return hub
 }
