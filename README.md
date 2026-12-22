@@ -7,27 +7,33 @@
 
 Connect LEGO hubs running [Pybricks](https://pybricks.com/) over Web Bluetooth to control motors, monitor live sensor telemetry, and drive from your browser.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/hubs-dark.png" />
-  <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/hubs-light.png" />
-  <img alt="Mission Control Center hub overview showing battery, IMU, status light, and connected ports" src="docs/screenshots/hubs-dark.png" />
-</picture>
+<a href="https://missioncontrolcenter.app/hubs">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/hubs-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/hubs-light.png" />
+    <img alt="Mission Control Center hub overview showing battery, IMU, status light, and connected ports" src="docs/screenshots/hubs-dark.png" />
+  </picture>
+</a>
 
 <table>
   <tr>
     <td width="50%">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/motors-sensors-dark.png" />
-        <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/motors-sensors-light.png" />
-        <img alt="Motors and sensors view with live telemetry chart and speed controls" src="docs/screenshots/motors-sensors-dark.png" />
-      </picture>
+      <a href="https://missioncontrolcenter.app/motors-sensors">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/motors-sensors-dark.png" />
+          <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/motors-sensors-light.png" />
+          <img alt="Motors and sensors view with live telemetry chart and speed controls" src="docs/screenshots/motors-sensors-dark.png" />
+        </picture>
+      </a>
     </td>
     <td width="50%">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/controls-dark.png" />
-        <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/controls-light.png" />
-        <img alt="Gamepad driving controls with live wireless controller input visualization" src="docs/screenshots/controls-dark.png" />
-      </picture>
+      <a href="https://missioncontrolcenter.app/controls">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/controls-dark.png" />
+          <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/controls-light.png" />
+          <img alt="Gamepad driving controls with live wireless controller input visualization" src="docs/screenshots/controls-dark.png" />
+        </picture>
+      </a>
     </td>
   </tr>
 </table>
