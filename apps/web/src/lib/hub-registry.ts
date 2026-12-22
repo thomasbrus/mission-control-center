@@ -38,7 +38,7 @@ export const HUB_ACCENT_COLORS = [
   "#06b6d4",
 ] as const
 
-const ALIAS_STORAGE_KEY = "pybricks-control-center:hub-aliases"
+const ALIAS_STORAGE_KEY = "mission-control-center:hub-aliases"
 
 interface DemoHubPreset {
   readonly name: string

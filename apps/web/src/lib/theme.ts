@@ -1,4 +1,4 @@
-const THEME_STORAGE_KEY = "pybricks-control-center-theme"
+const THEME_STORAGE_KEY = "mission-control-center-theme"
 
 export const THEME_INIT_SCRIPT = `(function(){try{var theme=localStorage.getItem(${JSON.stringify(THEME_STORAGE_KEY)});document.documentElement.classList.toggle("dark",theme!=="light")}catch(error){console.error("Failed to load theme preference",error)}})();`
 

@@ -1,19 +1,27 @@
-# Pybricks Control Center
+<p align="left">
+  <img src="apps/web/public/favicon.svg" alt="Mission Control Center rocket icon" width="56" height="56" />
+</p>
 
-Control your Pybricks hub, motors, and sensors over Bluetooth, built with TanStack Start and Cloudflare Workers.
+# Mission Control Center
+
+**The web-based control center for LEGO robotics.**
+
+[missioncontrolcenter.app](https://missioncontrolcenter.app)
+
+A browser-based control and monitoring environment for the LEGO robotics ecosystem, including official LEGO hardware and compatible third-party hardware. Built with TanStack Start and Cloudflare Workers.
 
 ## Features
 
-- **Live telemetry** — Watch motor angles, speeds, and sensor readings update in real time.
-- **Motor control** — Run motors with rotation sensors directly from the browser.
-- **Gamepad driving** — Map controller sticks, triggers, and buttons to your motors.
-- **Multiple hubs** — Connect several hubs at once and control them side by side.
-- **Interactive demo** — Try motors and sensors on all six ports without a hub.
+- **Motor and sensor control** — Run motors and inspect sensors directly from the browser.
+- **Live telemetry** — Watch motor angles, speeds, loads, and sensor readings update in real time.
+- **Gamepad driving** — Map controller sticks, triggers, buttons, keyboard keys, or on-screen controls to your motors.
+- **Multiple hub connections** — Connect several hubs at once and control them side by side.
+- **Hardware experimentation and simulation** — Try motors and sensors in an interactive demo without a physical hub.
 
 ## Requirements
 
 - A browser with Web Bluetooth support (Chrome, Edge, or Opera)
-- A hub running Pybricks firmware (tested with Pybricks v4.1 beta on the SPIKE Prime Hub, Robot Inventor Hub, and Technic Hub)
+- Currently supports hubs running [Pybricks](https://pybricks.com/) firmware (tested with Pybricks v4.1 beta on the SPIKE Prime Hub, Robot Inventor Hub, and Technic Hub)
 
 ## Getting Started
 
@@ -25,12 +33,12 @@ Control your Pybricks hub, motors, and sensors over Bluetooth, built with TanSta
    ```bash
    bun run dev
    ```
-3. Open [http://pybricks-control-center.localhost:3000/](http://pybricks-control-center.localhost:3000/).
+3. Open [http://mission-control-center.localhost:3000/](http://mission-control-center.localhost:3000/).
 
 ## Project Structure
 
 - [`apps/web`](apps/web) — The web app
-- [`packages/client`](packages/client) — Bluetooth client and the program that runs on the hub ([`runtime.py`](packages/client/runtime/runtime.py))
+- [`packages/client`](packages/client) — Bluetooth client and hub runtime ([`runtime.py`](packages/client/runtime/runtime.py))
 - [`packages/ui`](packages/ui) — Shared UI components
 
 ## Scripts
@@ -42,15 +50,24 @@ Control your Pybricks hub, motors, and sensors over Bluetooth, built with TanSta
 - `bun run typecheck` — Type-check all packages
 - `bun run format` — Format with Prettier
 - `bun run format:check` — Check Prettier formatting
+- `bun run ci` — Run the full CI check suite (client build, typecheck, format check, tests, lint)
+- `bun run cf:build` — Build for Cloudflare Workers (`NITRO_PRESET=cloudflare_module`)
+- `bun run cf:preview` — Build and preview locally with Wrangler (`wrangler dev`)
+- `bun run cf:deploy` — Build and deploy to Cloudflare Workers (`wrangler deploy`)
+- `bun run ship` — Run `ci`, push to Git, and deploy to Cloudflare Workers
 
 ## Deploying to Cloudflare Workers
 
-`apps/web/wrangler.jsonc` enables `workers_dev`, so the app is served from `https://pybricks-control-center.<account-subdomain>.workers.dev`.
+`apps/web/wrangler.jsonc` configures the `mission-control-center` Worker with the `missioncontrolcenter.app` custom domain (`workers_dev` disabled).
 
-From `apps/web`:
+1. Authenticate Wrangler locally (once):
+   ```bash
+   bunx wrangler login
+   ```
+2. Run CI checks, push, and deploy:
+   ```bash
+   bun run ship
+   ```
+   Or deploy without pushing via `bun run cf:deploy`.
 
-- `bun run cf:build` — Build for Cloudflare Workers (`NITRO_PRESET=cloudflare_module`)
-- `bun run cf:preview` — Build and preview locally with Wrangler (`wrangler dev`)
-- `bun run cf:deploy` — Build and deploy (run `bunx wrangler login` first)
-
-Pushes to `main` deploy automatically via GitHub Actions ([`.github/workflows/deploy.yml`](.github/workflows/deploy.yml)) once tests and lint pass. The workflow needs the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets. Create the token from the Worker's settings under "API token for external CI/CD", which limits it to deploying this Worker only.
+GitHub Actions runs `bun run ci` on pushes to `main` and pull requests.

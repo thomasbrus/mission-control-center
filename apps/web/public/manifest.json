@@ -1,6 +1,7 @@
 {
-  "short_name": "Pybricks",
-  "name": "Pybricks Control Center",
+  "short_name": "Mission Control",
+  "name": "Mission Control Center",
+  "description": "The web-based control center for LEGO robotics.",
   "icons": [
     {
       "src": "favicon.svg",
@@ -10,6 +11,6 @@
   ],
   "start_url": ".",
   "display": "standalone",
-  "theme_color": "#090d16",
-  "background_color": "#090d16"
+  "theme_color": "#091022",
+  "background_color": "#091022"
 }

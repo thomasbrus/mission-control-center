@@ -1,6 +1,8 @@
 {
   "$schema": "https://inlang.com/schema/message",
-  "app_name": "Pybricks Control Center",
+  "app_name": "Mission Control Center",
+  "app_tagline": "The web-based control center for LEGO robotics.",
+  "app_page_title": "{page} | {app}",
   "app_not_found_code": "404",
   "app_not_found_description": "The requested page could not be found.",
   "app_connection_error_title": "Connection error",
@@ -51,8 +53,9 @@
 
   "onboarding_section_connecting_aria": "Connecting to hub",
   "onboarding_section_connect_aria": "Connect a hub",
+  "onboarding_hero_tagline": "Connect LEGO hubs running Pybricks to control motors, monitor live sensor telemetry, and drive your creation from your browser.",
   "onboarding_connecting_demo_title": "Starting interactive demo…",
-  "onboarding_connecting_ble_title": "Connecting to Pybricks hub…",
+  "onboarding_connecting_ble_title": "Connecting to hub…",
   "onboarding_connecting_uploading_description": "Uploading a small program to your hub so it can stream telemetry and run commands.",
   "onboarding_connecting_demo_description": "Setting up demo motors, sensors, and live charts.",
   "onboarding_connecting_ble_description": "Keep your hub powered on and nearby while pairing completes.",

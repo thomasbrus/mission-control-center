@@ -1,27 +1,42 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#1c1d21" />
-      <stop offset="100%" stop-color="#0f1013" />
+    <linearGradient id="bg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#17284a" />
+      <stop offset="100%" stop-color="#091022" />
     </linearGradient>
-    <linearGradient id="shell" x1="14" y1="16" x2="50" y2="54" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#fbbf24" />
-      <stop offset="55%" stop-color="#f59e0b" />
-      <stop offset="100%" stop-color="#d97706" />
+    <linearGradient id="orbit" x1="10" y1="54" x2="54" y2="10" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.08" />
+      <stop offset="50%" stop-color="#38bdf8" stop-opacity="0.45" />
+      <stop offset="100%" stop-color="#60a5fa" stop-opacity="0.12" />
     </linearGradient>
-    <linearGradient id="stud" x1="0" y1="12" x2="0" y2="21" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#fde68a" />
-      <stop offset="100%" stop-color="#fbbf24" />
+    <linearGradient id="body" x1="24" y1="12" x2="40" y2="44" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="100%" stop-color="#dbeafe" />
     </linearGradient>
-    <linearGradient id="visor" x1="16" y1="27" x2="48" y2="43" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#17181c" />
-      <stop offset="100%" stop-color="#0a0b0d" />
+    <linearGradient id="nose" x1="26" y1="9" x2="38" y2="23" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fb923c" />
+      <stop offset="100%" stop-color="#ea580c" />
     </linearGradient>
-    <radialGradient id="eye-glow" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#e0f2fe" />
-      <stop offset="55%" stop-color="#38bdf8" />
-      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0" />
-    </radialGradient>
+    <linearGradient id="fin" x1="20" y1="30" x2="44" y2="46" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f97316" />
+      <stop offset="100%" stop-color="#c2410c" />
+    </linearGradient>
+    <linearGradient id="flame-outer" x1="32" y1="44" x2="32" y2="59" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#facc15" />
+      <stop offset="55%" stop-color="#f97316" />
+      <stop offset="100%" stop-color="#ea580c" />
+    </linearGradient>
+    <linearGradient id="flame-inner" x1="32" y1="45" x2="32" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fef9c3" />
+      <stop offset="100%" stop-color="#facc15" />
+    </linearGradient>
+    <linearGradient id="window" x1="28" y1="23" x2="36" y2="31" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7dd3fc" />
+      <stop offset="100%" stop-color="#2563eb" />
+    </linearGradient>
+    <clipPath id="fuselage-clip">
+      <path d="M32 9C38.2 14.8 41.2 22.8 40.6 33.4L38.4 42.5H25.6L23.4 33.4C22.8 22.8 25.8 14.8 32 9Z" />
+    </clipPath>
   </defs>
 
   <rect
@@ -31,51 +46,61 @@
     height="60"
     rx="15"
     fill="url(#bg)"
-    stroke="#f59e0b"
-    stroke-opacity="0.4"
-    stroke-width="2"
   />
-
-  <rect x="8" y="30" width="5" height="12" rx="2.5" fill="#b45309" />
-  <rect x="51" y="30" width="5" height="12" rx="2.5" fill="#d97706" />
-
-  <rect x="18" y="13" width="10" height="8" rx="2.5" fill="url(#stud)" />
-  <rect x="36" y="13" width="10" height="8" rx="2.5" fill="url(#stud)" />
-  <line x1="20" y1="15" x2="26" y2="15" stroke="#fffbeb" stroke-opacity="0.7" stroke-width="1.2" stroke-linecap="round" />
-  <line x1="38" y1="15" x2="44" y2="15" stroke="#fffbeb" stroke-opacity="0.7" stroke-width="1.2" stroke-linecap="round" />
-
-  <rect x="12" y="19" width="40" height="32" rx="9" fill="url(#shell)" />
-  <rect x="18.5" y="18.4" width="9" height="1.6" rx="0.8" fill="#92400e" opacity="0.75" />
-  <rect x="36.5" y="18.4" width="9" height="1.6" rx="0.8" fill="#92400e" opacity="0.75" />
   <rect
-    x="13"
-    y="20"
-    width="38"
-    height="30"
-    rx="8"
-    stroke="#fffbeb"
-    stroke-opacity="0.3"
-    stroke-width="1"
+    x="2.75"
+    y="2.75"
+    width="58.5"
+    height="58.5"
+    rx="14.25"
+    stroke="#60a5fa"
+    stroke-opacity="0.25"
+    stroke-width="1.5"
   />
 
-  <rect
-    x="16.5"
-    y="26"
-    width="31"
-    height="16"
-    rx="6"
-    fill="url(#visor)"
-    stroke="#78350f"
-    stroke-opacity="0.5"
-    stroke-width="1"
+  <path
+    d="M11 45C17 53 33 55 46 44C54 37 56 24 51 15"
+    stroke="url(#orbit)"
+    stroke-width="1.8"
+    stroke-linecap="round"
   />
+  <circle cx="15" cy="17" r="1.6" fill="#7dd3fc" fill-opacity="0.7" />
+  <circle cx="49" cy="48" r="1.3" fill="#facc15" fill-opacity="0.7" />
+  <circle cx="21" cy="12" r="1" fill="#ffffff" fill-opacity="0.45" />
 
-  <circle cx="25.5" cy="34" r="5.5" fill="url(#eye-glow)" opacity="0.5" />
-  <circle cx="38.5" cy="34" r="5.5" fill="url(#eye-glow)" opacity="0.5" />
-  <rect x="23" y="30.5" width="5" height="7" rx="2.5" fill="#7dd3fc" />
-  <rect x="36" y="30.5" width="5" height="7" rx="2.5" fill="#7dd3fc" />
-  <rect x="24.2" y="31.5" width="1.6" height="2.4" rx="0.8" fill="#ffffff" opacity="0.85" />
-  <rect x="37.2" y="31.5" width="1.6" height="2.4" rx="0.8" fill="#ffffff" opacity="0.85" />
+  <g transform="rotate(42 32 32) translate(0 -1)">
+    <path
+      d="M27.4 43.2C26.7 48.2 28.8 53.6 32 58C35.2 53.6 37.3 48.2 36.6 43.2Z"
+      fill="url(#flame-outer)"
+    />
+    <path
+      d="M29.4 43.6C29.1 46.8 30.2 50.2 32 53C33.8 50.2 34.9 46.8 34.6 43.6Z"
+      fill="url(#flame-inner)"
+    />
 
-  <path d="M28.5 44.6 Q32 47.2 35.5 44.6" stroke="#92400e" stroke-opacity="0.8" stroke-width="1.8" stroke-linecap="round" />
+    <path
+      d="M24.2 31.2L16.8 38.6C16.1 39.3 16.3 40.6 17.2 41L24.4 43.2L26.2 38.5Z"
+      fill="url(#fin)"
+    />
+    <path
+      d="M39.8 31.2L47.2 38.6C47.9 39.3 47.7 40.6 46.8 41L39.6 43.2L37.8 38.5Z"
+      fill="url(#fin)"
+    />
+
+    <path
+      d="M32 9C38.2 14.8 41.2 22.8 40.6 33.4L38.4 42.5H25.6L23.4 33.4C22.8 22.8 25.8 14.8 32 9Z"
+      fill="url(#body)"
+    />
+
+    <g clip-path="url(#fuselage-clip)">
+      <path d="M22 9H42V20.5C38.8 21.8 35.5 22.4 32 22.4C28.5 22.4 25.2 21.8 22 20.5V9Z" fill="url(#nose)" />
+      <rect x="22" y="38.5" width="20" height="4.5" fill="#1e3a5f" />
+    </g>
+
+    <rect x="26.5" y="42.2" width="11" height="2.6" rx="1.3" fill="#0f172a" />
+
+    <circle cx="32" cy="28.8" r="5.2" fill="#17284a" />
+    <circle cx="32" cy="28.8" r="3.6" fill="url(#window)" />
+    <circle cx="30.7" cy="27.5" r="1.15" fill="#ffffff" fill-opacity="0.85" />
+  </g>
 </svg>

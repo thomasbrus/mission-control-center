@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "pybricks-control-center",
+      "name": "mission-control-center",
       "devDependencies": {
         "madge": "^8.0.0",
         "prettier": "^3.10.3",

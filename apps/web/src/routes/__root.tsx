@@ -22,12 +22,41 @@ export const Route = createRootRoute({
       {
         title: m.app_name(),
       },
+      {
+        name: "description",
+        content: m.app_tagline(),
+      },
+      {
+        name: "theme-color",
+        content: "#091022",
+      },
+      {
+        property: "og:title",
+        content: m.app_name(),
+      },
+      {
+        property: "og:description",
+        content: m.app_tagline(),
+      },
+      {
+        property: "og:url",
+        content: "https://missioncontrolcenter.app",
+      },
     ],
     links: [
       {
         rel: "icon",
         type: "image/svg+xml",
         href: "/favicon.svg",
+      },
+      {
+        rel: "icon",
+        href: "/favicon.ico",
+        sizes: "any",
+      },
+      {
+        rel: "manifest",
+        href: "/manifest.json",
       },
       {
         rel: "stylesheet",

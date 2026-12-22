@@ -19,11 +19,11 @@ import {
 } from "./types"
 import { m } from "../../paraglide/messages"
 
-const IDB_NAME = "pybricks-control-center-gamepad"
+const IDB_NAME = "mission-control-center-gamepad"
 const IDB_VERSION = 1
 const PROFILES_STORE = "gamepadProfiles"
 const CONTROLS_STORE = "gamepadControls"
-const ACTIVE_PROFILE_KEY = "pybricks-control-center:active-gamepad-profile"
+const ACTIVE_PROFILE_KEY = "mission-control-center:active-gamepad-profile"
 
 export interface GamepadDbHandle {
   readonly profiles: Collection<GamepadProfile, string>

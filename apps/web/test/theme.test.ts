@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { saveDarkMode, THEME_INIT_SCRIPT } from "../src/lib/theme"
 
-const storageKey = "pybricks-control-center-theme"
+const storageKey = "mission-control-center-theme"
 
 afterEach(() => {
   vi.unstubAllGlobals()

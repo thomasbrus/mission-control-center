@@ -1,10 +1,16 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "pybricks-control-center",
+  "name": "mission-control-center",
   "compatibility_date": "2026-01-01",
   "compatibility_flags": ["nodejs_compat"],
-  "workers_dev": true,
+  "workers_dev": false,
   "preview_urls": false,
+  "routes": [
+    {
+      "pattern": "missioncontrolcenter.app",
+      "custom_domain": true
+    }
+  ],
   "observability": {
     "enabled": true
   }
