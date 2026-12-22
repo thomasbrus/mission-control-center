@@ -48,6 +48,7 @@ import {
   TESTED_FIRMWARE,
 } from "../lib/tested-hardware"
 import { m } from "../paraglide/messages"
+import { getLocale } from "../paraglide/runtime"
 
 export type WebBluetoothStatus = "supported" | "unsupported" | "insecure"
 
@@ -162,8 +163,8 @@ export function getConnectionSteps(
       detail:
         phase === "uploading" && flashProgress
           ? m.onboarding_step_upload_bytes({
-              sent: flashProgress.bytesSent.toLocaleString(),
-              total: flashProgress.totalBytes.toLocaleString(),
+              sent: flashProgress.bytesSent.toLocaleString(getLocale()),
+              total: flashProgress.totalBytes.toLocaleString(getLocale()),
             })
           : undefined,
       status: uploadStatus,

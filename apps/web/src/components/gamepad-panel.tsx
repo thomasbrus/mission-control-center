@@ -538,11 +538,11 @@ function GamepadWorkspace({
                                 type="button"
                                 size="icon"
                                 variant="outline"
-                                aria-label={m.gamepad_profile_options_aria()}
                               />
                             }
                           />
                         }
+                        aria-label={m.gamepad_profile_options_aria()}
                       >
                         <EllipsisVerticalIcon className="size-4" />
                       </TooltipTrigger>
@@ -603,6 +603,7 @@ function GamepadWorkspace({
             <Tooltip>
               <TooltipTrigger
                 render={<span className="inline-flex cursor-not-allowed" />}
+                aria-label={m.gamepad_drive_button()}
               >
                 <Button
                   type="button"

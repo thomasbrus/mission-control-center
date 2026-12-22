@@ -152,8 +152,11 @@ export function GamepadInputPicker({
                   <Button
                     type="button"
                     variant="outline"
-                    disabled={!canCapture}
-                    onClick={onStartCapture}
+                    aria-disabled={!canCapture || undefined}
+                    className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+                    onClick={() => {
+                      if (canCapture) onStartCapture()
+                    }}
                   />
                 }
               >

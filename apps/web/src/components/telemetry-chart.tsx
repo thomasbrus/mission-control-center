@@ -110,11 +110,16 @@ export function MotorTelemetryChart({
   const points = useMemo(
     () =>
       metric === "position"
-        ? toPositionSamples(rows).map(({ t, position }) => ({
+        ? toPositionSamples(rows).map(({ t, position }, index) => ({
+            id: `${t}-${index}`,
             t,
             value: position,
           }))
-        : rows.map((row) => ({ t: row.t, value: row[metric] })),
+        : rows.map((row, index) => ({
+            id: `${row.t}-${index}`,
+            t: row.t,
+            value: row[metric],
+          })),
     [rows, metric]
   )
 
@@ -156,6 +161,7 @@ export function MotorTelemetryChart({
             ]
           : []),
         areaY(points, {
+          key: "id",
           x: "t",
           y1: 0,
           y2: "value",
@@ -163,6 +169,7 @@ export function MotorTelemetryChart({
           fillOpacity: 0.14,
         }),
         lineY(points, {
+          key: "id",
           x: "t",
           y: "value",
           stroke: accent,
