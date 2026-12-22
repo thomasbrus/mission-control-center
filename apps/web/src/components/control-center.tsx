@@ -28,9 +28,9 @@ import {
 } from "react"
 
 import {
+  DeviceGrid,
   MotorsSection,
   SensorsSection,
-  DeviceGrid,
   collectHubDevices,
   findDeviceCategoryByAnchorId,
 } from "../components/device-grids"
@@ -106,17 +106,22 @@ export function ControlCenterPage() {
           aria-label={m.nav_workspace_aria()}
           className="flex shrink-0 flex-col border-b border-sidebar-border bg-sidebar text-sidebar-foreground lg:sticky lg:top-0 lg:h-svh lg:w-64 lg:border-r lg:border-b-0"
         >
-          <Link
-            to="/"
-            className="flex items-center gap-3 px-4 py-4 text-sm font-semibold tracking-tight"
-          >
+          <Link to="/" className="flex items-center gap-3 px-4 py-4">
             <img
               src="/favicon.svg"
               alt=""
               aria-hidden="true"
               className="size-9 shrink-0"
             />
-            <span>{m.app_name()}</span>
+            <span className="flex min-w-0 flex-col">
+              <Text
+                as="span"
+                variant="heading"
+                className="leading-tight tracking-tight"
+              >
+                {m.app_name()}
+              </Text>
+            </span>
           </Link>
 
           {hubs.length > 0 && (

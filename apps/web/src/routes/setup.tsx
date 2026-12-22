@@ -7,9 +7,20 @@ import {
   useHubRegistry,
 } from "../lib/hub-registry"
 import { requireSetup } from "../lib/route-guards"
+import { m } from "../paraglide/messages"
 
 export const Route = createFileRoute("/setup")({
   beforeLoad: requireSetup,
+  head: () => ({
+    meta: [
+      {
+        title: m.app_page_title({
+          page: m.nav_header_get_started(),
+          app: m.app_name(),
+        }),
+      },
+    ],
+  }),
   component: SetupPage,
 })
 

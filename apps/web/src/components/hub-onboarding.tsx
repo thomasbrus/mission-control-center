@@ -307,6 +307,31 @@ export function HubOnboarding({
       aria-label={m.onboarding_section_connect_aria()}
       className="mx-auto flex w-full max-w-4xl flex-1 flex-col justify-center gap-4 py-4"
     >
+      <div className="mx-auto flex max-w-xl flex-col items-center gap-3 pb-2 text-center">
+        <img
+          src="/favicon.svg"
+          alt=""
+          aria-hidden="true"
+          className="size-16 shrink-0 drop-shadow-sm"
+        />
+        <div className="flex flex-col items-center gap-1.5">
+          <Text
+            as="h2"
+            variant="title"
+            className="text-2xl tracking-tight sm:text-3xl"
+          >
+            {m.app_name()}
+          </Text>
+          <Text
+            variant="body"
+            tone="muted"
+            className="text-base leading-relaxed text-balance"
+          >
+            {m.onboarding_hero_tagline()}
+          </Text>
+        </div>
+      </div>
+
       <div className="grid gap-4 md:grid-cols-2">
         <Card
           className={cn(

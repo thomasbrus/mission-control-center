@@ -26,7 +26,18 @@ it("renders onboarding at the setup route without a hub", async () => {
   expect(
     await screen.findByRole("complementary", { name: "Workspace navigation" })
   ).toBeInTheDocument()
+  expect(
+    screen.getByRole("link", { name: /Mission Control Center/i })
+  ).toBeInTheDocument()
   expect(screen.getByText("Get started")).toBeInTheDocument()
+  expect(
+    screen.getByRole("heading", { level: 2, name: "Mission Control Center" })
+  ).toBeInTheDocument()
+  expect(
+    screen.getByText(
+      /Connect LEGO hubs running Pybricks to control motors, monitor live sensor telemetry, and drive your creation from your browser\./
+    )
+  ).toBeInTheDocument()
   expect(screen.getByText("Connect Your Hub")).toBeInTheDocument()
   expect(
     screen.getByRole("button", { name: /Start Demo/i })
@@ -57,7 +68,7 @@ it.each(["/", "/hubs", "/motors-sensors", "/console", "/controls"])(
     const router = createRouter({
       routeTree,
       isServer: false,
-      origin: "http://pybricks-control-center.localhost:3000",
+      origin: "http://mission-control-center.localhost:3000",
       history: createMemoryHistory({ initialEntries: [path] }),
     })
     await router.load()
@@ -71,7 +82,7 @@ it("redirects setup to the workspace when a hub is present", async () => {
   const router = createRouter({
     routeTree,
     isServer: false,
-    origin: "http://pybricks-control-center.localhost:3000",
+    origin: "http://mission-control-center.localhost:3000",
     history: createMemoryHistory({ initialEntries: ["/setup"] }),
   })
   await router.load()
@@ -84,7 +95,7 @@ it("redirects the root to the workspace when a hub is present", async () => {
   const router = createRouter({
     routeTree,
     isServer: false,
-    origin: "http://pybricks-control-center.localhost:3000",
+    origin: "http://mission-control-center.localhost:3000",
     history: createMemoryHistory({ initialEntries: ["/"] }),
   })
   await router.load()
@@ -96,7 +107,7 @@ it("reevaluates route guards when the hub registry changes", async () => {
   const router = createRouter({
     routeTree,
     isServer: false,
-    origin: "http://pybricks-control-center.localhost:3000",
+    origin: "http://mission-control-center.localhost:3000",
     history: createMemoryHistory({ initialEntries: ["/setup"] }),
   })
   await router.load()
@@ -107,7 +118,7 @@ it("reevaluates route guards when the hub registry changes", async () => {
   const workspaceRouter = createRouter({
     routeTree,
     isServer: false,
-    origin: "http://pybricks-control-center.localhost:3000",
+    origin: "http://mission-control-center.localhost:3000",
     history: createMemoryHistory({ initialEntries: ["/console"] }),
   })
   await workspaceRouter.load()
@@ -122,7 +133,7 @@ it("stays in the workspace while another hub remains", async () => {
   const router = createRouter({
     routeTree,
     isServer: false,
-    origin: "http://pybricks-control-center.localhost:3000",
+    origin: "http://mission-control-center.localhost:3000",
     history: createMemoryHistory({ initialEntries: ["/console"] }),
   })
   await router.load()
@@ -137,7 +148,7 @@ it("links the sidebar branding to the root path", async () => {
   renderApp("/hubs")
 
   const brandLink = await screen.findByRole("link", {
-    name: /Pybricks Control Center/i,
+    name: /Mission Control Center/i,
   })
   expect(brandLink).toHaveAttribute("href", "/")
   expect(
@@ -267,6 +278,35 @@ it("keeps driving with a controller while viewing other sections", async () => {
 
   await user.click(screen.getByRole("link", { name: /Controls/i }))
   expect(await screen.findByRole("button", { name: "Drive" })).toBeEnabled()
+})
+
+it.each([
+  ["/setup", false, "Get started | Mission Control Center"],
+  ["/hubs", true, "Hubs | Mission Control Center"],
+  ["/motors-sensors", true, "Motors & Sensors | Mission Control Center"],
+  ["/controls", true, "Controls | Mission Control Center"],
+  ["/console", true, "Console | Mission Control Center"],
+])("sets route head title for %s", async (path, needsHub, expectedTitle) => {
+  if (needsHub) {
+    await connectSimulatedHub(false)
+  }
+  const router = createRouter({
+    routeTree,
+    isServer: false,
+    origin: "http://mission-control-center.localhost:3000",
+    history: createMemoryHistory({ initialEntries: [path] }),
+  })
+  await router.load()
+
+  const titles = router.state.matches.flatMap((match) =>
+    (match.meta ?? [])
+      .filter(
+        (entry): entry is { title: string } =>
+          entry != null && "title" in entry && typeof entry.title === "string"
+      )
+      .map((entry) => entry.title)
+  )
+  expect(titles.at(-1)).toBe(expectedTitle)
 })
 
 it("stops and disconnects all hubs from the header", async () => {
