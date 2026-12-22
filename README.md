@@ -7,7 +7,7 @@
 
 Connect LEGO hubs running [Pybricks](https://pybricks.com/) over Web Bluetooth to control motors, monitor live sensor telemetry, and drive from your browser.
 
-<a href="https://missioncontrolcenter.app/hubs">
+<a href="docs/screenshots/hubs-dark.png">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/hubs-dark.png" />
     <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/hubs-light.png" />
@@ -18,7 +18,7 @@ Connect LEGO hubs running [Pybricks](https://pybricks.com/) over Web Bluetooth t
 <table>
   <tr>
     <td width="50%">
-      <a href="https://missioncontrolcenter.app/motors-sensors">
+      <a href="docs/screenshots/motors-sensors-dark.png">
         <picture>
           <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/motors-sensors-dark.png" />
           <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/motors-sensors-light.png" />
@@ -27,7 +27,7 @@ Connect LEGO hubs running [Pybricks](https://pybricks.com/) over Web Bluetooth t
       </a>
     </td>
     <td width="50%">
-      <a href="https://missioncontrolcenter.app/controls">
+      <a href="docs/screenshots/controls-dark.png">
         <picture>
           <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/controls-dark.png" />
           <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/controls-light.png" />
