@@ -1,14 +1,11 @@
-<p align="left">
-  <img src="apps/web/public/favicon.svg" alt="Mission Control Center rocket icon" width="56" height="56" />
-</p>
+<div align="center">
+  <img src="apps/web/public/favicon.svg" alt="Mission Control Center logo" width="64" height="64" />
+  <h1>Mission Control Center</h1>
+  <p><strong>The web-based control center for LEGO robotics.</strong></p>
+  <p><a href="https://missioncontrolcenter.app">missioncontrolcenter.app</a></p>
+</div>
 
-# Mission Control Center
-
-**The web-based control center for LEGO robotics.**
-
-[missioncontrolcenter.app](https://missioncontrolcenter.app)
-
-A browser-based control and monitoring environment for the LEGO robotics ecosystem, including official LEGO hardware and compatible third-party hardware. Built with TanStack Start and Cloudflare Workers.
+Connect LEGO hubs running [Pybricks](https://pybricks.com/) over Web Bluetooth to control motors, monitor live sensor telemetry, and drive from your browser.
 
 ## Features
 
@@ -23,7 +20,13 @@ A browser-based control and monitoring environment for the LEGO robotics ecosyst
 - A browser with Web Bluetooth support (Chrome, Edge, or Opera)
 - Currently supports hubs running [Pybricks](https://pybricks.com/) firmware (tested with Pybricks v4.1 beta on the SPIKE Prime Hub, Robot Inventor Hub, and Technic Hub)
 
-## Getting Started
+---
+
+## Development & Deployment
+
+Built with TanStack Start and Cloudflare Workers.
+
+### Getting Started
 
 1. Install dependencies:
    ```bash
@@ -35,13 +38,22 @@ A browser-based control and monitoring environment for the LEGO robotics ecosyst
    ```
 3. Open [http://mission-control-center.localhost:3000/](http://mission-control-center.localhost:3000/).
 
-## Project Structure
+### Project Structure
 
-- [`apps/web`](apps/web) — The web app
-- [`packages/client`](packages/client) — Bluetooth client and hub runtime ([`runtime.py`](packages/client/runtime/runtime.py))
-- [`packages/ui`](packages/ui) — Shared UI components
+- [`apps/web`](apps/web) — TanStack Start web app
+  - [`src/routes`](apps/web/src/routes) — Page routes (`/setup`, `/hubs`, `/motors-sensors`, `/controls`, `/console`)
+  - [`src/lib/hub-registry.ts`](apps/web/src/lib/hub-registry.ts) — Multi-hub connection state and lifecycle
+  - [`src/lib/gamepad/engine.ts`](apps/web/src/lib/gamepad/engine.ts) — Gamepad, keyboard, and on-screen drive loop
+  - [`messages/en.json`](apps/web/messages/en.json) — UI copy (compiled with Paraglide JS)
+- [`packages/client`](packages/client) — Web Bluetooth client, binary protocol, and simulated hub
+  - [`src/protocol/codec.ts`](packages/client/src/protocol/codec.ts) — Binary packet encoding/decoding shared with `runtime.py`
+  - [`src/ble/flasher.ts`](packages/client/src/ble/flasher.ts) — Uploads and starts `runtime.py` on a hub over BLE
+  - [`src/devices/hub.ts`](packages/client/src/devices/hub.ts) — High-level hub, motor, and sensor API
+  - [`src/devices/simulated-hub.ts`](packages/client/src/devices/simulated-hub.ts) — Simulated hub for demo mode
+- [`packages/client/runtime/runtime.py`](packages/client/runtime/runtime.py) — MicroPython control program uploaded to hubs to execute commands and stream telemetry
+- [`packages/ui`](packages/ui) — Shared UI components and theme styles ([`globals.css`](packages/ui/src/styles/globals.css))
 
-## Scripts
+### Scripts
 
 - `bun run dev` — Start development server
 - `bun run build` — Build for production
@@ -56,7 +68,7 @@ A browser-based control and monitoring environment for the LEGO robotics ecosyst
 - `bun run cf:deploy` — Build and deploy to Cloudflare Workers (`wrangler deploy`)
 - `bun run ship` — Run `ci`, push to Git, and deploy to Cloudflare Workers
 
-## Deploying to Cloudflare Workers
+### Deploying to Cloudflare Workers
 
 `apps/web/wrangler.jsonc` configures the `mission-control-center` Worker with the `missioncontrolcenter.app` custom domain (`workers_dev` disabled).
 
