@@ -14,9 +14,9 @@
     "test:watch": "vitest",
     "madge:check": "madge --circular --extensions ts packages/client/src",
     "ci": "turbo build --filter=@workspace/client && bun run typecheck && bun run format:check && bun run test && bun run lint",
-    "cf:build": "turbo build --filter=@workspace/client && bun --cwd apps/web run cf:build",
-    "cf:preview": "turbo build --filter=@workspace/client && bun --cwd apps/web run cf:preview",
-    "cf:deploy": "turbo build --filter=@workspace/client && bun --cwd apps/web run cf:deploy",
+    "cf:build": "turbo build --filter=@workspace/client && bun run --cwd apps/web cf:build",
+    "cf:preview": "turbo build --filter=@workspace/client && bun run --cwd apps/web cf:preview",
+    "cf:deploy": "turbo build --filter=@workspace/client && bun run --cwd apps/web cf:deploy",
     "ship": "bun run ci && git push && bun run cf:deploy"
   },
   "devDependencies": {
