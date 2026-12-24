@@ -57,8 +57,10 @@ import {
   createMotorTarget,
   exportProfileBundle,
   parseProfileBundle,
+  resolveDefaultInputSource,
   type GamepadDbHandle,
 } from "../lib/gamepad/db"
+import { snapshotGamepads } from "../lib/gamepad/engine"
 import {
   CONTROL_TYPE_META,
   findMotorTargetConflicts,
@@ -144,6 +146,9 @@ function GamepadWorkspace({
     }
     db.profiles.insert(starter)
 
+    const hasGamepad = gamepads.length > 0 || snapshotGamepads().length > 0
+    const inputSource = resolveDefaultInputSource(hasGamepad)
+
     const firstMotor = devices.motors[0]
     const defaultTarget = firstMotor
       ? createMotorTarget(
@@ -153,10 +158,36 @@ function GamepadWorkspace({
         )
       : undefined
     db.controls.insert(
-      createDefaultControl(profileId, "speed", 0, defaultTarget)
+      createDefaultControl(
+        profileId,
+        "speed",
+        0,
+        defaultTarget,
+        undefined,
+        inputSource
+      )
     )
+
+    const secondMotor = devices.motors[1]
+    if (secondMotor) {
+      const secondTarget = createMotorTarget(
+        secondMotor.entry.id,
+        secondMotor.entry.displayName,
+        secondMotor.port
+      )
+      db.controls.insert(
+        createDefaultControl(
+          profileId,
+          "servo",
+          1,
+          secondTarget,
+          undefined,
+          inputSource
+        )
+      )
+    }
     selectProfile(profileId)
-  }, [db, devices.motors, profiles.length, selectProfile])
+  }, [db, devices.motors, gamepads.length, profiles.length, selectProfile])
 
   const editingControl =
     activeControls.find((b) => b.id === editingControlId) ?? null
@@ -297,12 +328,14 @@ function GamepadWorkspace({
       activeControls.length > 0
         ? Math.max(...activeControls.map((b) => b.order)) + 1
         : 0
+    const hasGamepad = gamepads.length > 0 || snapshotGamepads().length > 0
     const created = createDefaultControl(
       activeProfile.id,
       type,
       nextOrder,
       t1,
-      t2
+      t2,
+      resolveDefaultInputSource(hasGamepad, activeControls)
     )
     db.controls.insert(created)
     db.profiles.update(activeProfile.id, (draft) => {

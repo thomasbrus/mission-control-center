@@ -226,7 +226,14 @@ it("renders the gamepad panel with controller wake-up prompt, Drive button, and 
   expect(
     screen.getByText(/Press any button on your controller/i)
   ).toBeInTheDocument()
-  expect(screen.getByRole("button", { name: "Drive" })).toBeInTheDocument()
+  expect(screen.getByRole("button", { name: "Drive" })).toBeEnabled()
+  expect(
+    screen.getByRole("button", { name: "Speed Control" })
+  ).toBeInTheDocument()
+  expect(
+    screen.getByRole("button", { name: "Servo Control" })
+  ).toBeInTheDocument()
+  expect(screen.queryByText("No controller")).not.toBeInTheDocument()
   expect(screen.queryByLabelText("Gamepad mode")).not.toBeInTheDocument()
   expect(
     screen.queryByRole("button", { name: /Stop motors/i })

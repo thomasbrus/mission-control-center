@@ -32,6 +32,7 @@ import {
   createMotorTarget,
   exportProfileBundle,
   parseProfileBundle,
+  resolveDefaultInputSource,
 } from "../src/lib/gamepad/db"
 import {
   detectGamepadLayout,
@@ -780,9 +781,9 @@ describe("Controls UI with keyboard and on-screen sources", () => {
       })
     )
 
-    // Initially default control uses Gamepad, so Drive is disabled without a gamepad
+    // Without a gamepad connected, the starter control defaults to Keyboard so Drive is ready
     const driveBtn = await screen.findByRole("button", { name: "Drive" })
-    expect(driveBtn).toBeDisabled()
+    expect(driveBtn).toBeEnabled()
 
     // Open the default Speed Control in the drawer and switch to Keyboard
     await user.click(screen.getByRole("button", { name: "Speed Control" }))
@@ -864,11 +865,11 @@ describe("Controls UI with keyboard and on-screen sources", () => {
       })
     )
 
-    // Switch the existing control back to Gamepad so only a Gamepad control is present
-    await user.click(
-      await screen.findByRole("button", { name: "Speed Control" })
-    )
-    await user.click(screen.getByRole("radio", { name: "Gamepad" }))
+    // Start from a fresh profile and add a Gamepad-only Speed control on port A
+    await user.click(await screen.findByRole("button", { name: "New profile" }))
+    await user.click(screen.getByRole("button", { name: "Save" }))
+    await user.click(screen.getByRole("button", { name: /^Speed/i }))
+    await user.click(await screen.findByRole("radio", { name: "Gamepad" }))
     await user.click(screen.getByRole("button", { name: "Save" }))
 
     // Gamepad-only profile shows "No controller" and keeps Drive disabled
@@ -938,6 +939,32 @@ describe("Controls UI with keyboard and on-screen sources", () => {
         sameControlOverlap: true,
       }),
     ])
+  })
+
+  it("resolves default input source based on existing controls and connected gamepads", () => {
+    expect(resolveDefaultInputSource(false)).toBe("keyboard")
+    expect(resolveDefaultInputSource(true)).toBe("gamepad")
+
+    const kbControl = createDefaultControl(
+      "p1",
+      "speed",
+      0,
+      undefined,
+      undefined,
+      "keyboard"
+    )
+    const osControl = createDefaultControl(
+      "p1",
+      "servo",
+      1,
+      undefined,
+      undefined,
+      "on-screen"
+    )
+    expect(resolveDefaultInputSource(true, [kbControl])).toBe("keyboard")
+    expect(resolveDefaultInputSource(true, [kbControl, osControl])).toBe(
+      "on-screen"
+    )
   })
 
   it("warns and blocks driving when two enabled controls target the same motor", async () => {

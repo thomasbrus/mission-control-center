@@ -11,6 +11,7 @@ import type { PortName } from "@workspace/client"
 
 import {
   CONTROL_TYPE_META,
+  getControlInputSource,
   type ControlInputSource,
   type ControlType,
   type GamepadControl,
@@ -198,6 +199,17 @@ export function createMotorTarget(
 
 export function defaultControlName(type: ControlType): string {
   return m.gamepad_control_default_name({ type: CONTROL_TYPE_META[type].label })
+}
+
+export function resolveDefaultInputSource(
+  hasGamepad: boolean,
+  existingControls: readonly GamepadControl[] = []
+): ControlInputSource {
+  const lastControl = existingControls[existingControls.length - 1]
+  if (lastControl) {
+    return getControlInputSource(lastControl)
+  }
+  return hasGamepad ? "gamepad" : "keyboard"
 }
 
 export function createDefaultControl(
