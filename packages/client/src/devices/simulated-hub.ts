@@ -150,11 +150,11 @@ export function createSimulatedTransport(
 ): MockTransport {
   const devices: DeviceTypeCode[] = options.devices ?? [
     DEVICE_TYPE.MOTOR,
+    DEVICE_TYPE.COLOR_DISTANCE_SENSOR,
     DEVICE_TYPE.MOTOR,
-    DEVICE_TYPE.FORCE_SENSOR,
     DEVICE_TYPE.COLOR_SENSOR,
     DEVICE_TYPE.ULTRASONIC_SENSOR,
-    DEVICE_TYPE.COLOR_DISTANCE_SENSOR,
+    DEVICE_TYPE.FORCE_SENSOR,
   ]
   const watchdogTimeoutMs = options.watchdogTimeoutMs ?? 500
   const lifecycleTiming = options.lifecycleTiming ?? {}

@@ -50,11 +50,11 @@ const DEMO_HUB_PRESETS: readonly DemoHubPreset[] = [
     name: "Demo Technic Hub",
     devices: [
       DEVICE_TYPE.MOTOR,
+      DEVICE_TYPE.COLOR_DISTANCE_SENSOR,
       DEVICE_TYPE.MOTOR,
-      DEVICE_TYPE.FORCE_SENSOR,
       DEVICE_TYPE.COLOR_SENSOR,
       DEVICE_TYPE.ULTRASONIC_SENSOR,
-      DEVICE_TYPE.COLOR_DISTANCE_SENSOR,
+      DEVICE_TYPE.FORCE_SENSOR,
     ],
   },
   {

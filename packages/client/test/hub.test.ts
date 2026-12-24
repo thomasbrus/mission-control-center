@@ -40,7 +40,7 @@ describe("connectHub end-to-end", () => {
 
     const motorA = hub.motor("A")
     expect(motorA.port).toBe("A")
-    expect(() => hub.motor("C")).toThrow(/No Motor detected on port C/)
+    expect(() => hub.motor("B")).toThrow(/No Motor detected on port B/)
 
     // Flexible delivery on light & motor
     hub.light.on({ h: 200, s: 100, v: 100 })
@@ -103,6 +103,14 @@ describe("connectHub end-to-end", () => {
     const transport = createSimulatedTransport({
       requireFlash: false,
       writeLatencyMs: 0,
+      devices: [
+        DEVICE_TYPE.MOTOR,
+        DEVICE_TYPE.COLOR_DISTANCE_SENSOR,
+        DEVICE_TYPE.NONE,
+        DEVICE_TYPE.COLOR_SENSOR,
+        DEVICE_TYPE.ULTRASONIC_SENSOR,
+        DEVICE_TYPE.FORCE_SENSOR,
+      ],
     })
     const hub = await connectHub({ transport })
 
@@ -422,7 +430,7 @@ describe("packages/client architecture boundaries", () => {
     }
   })
 
-  it("streams simulated Force Sensor telemetry on Port C and tracks peak force", async () => {
+  it("streams simulated Force Sensor telemetry on Port F and tracks peak force", async () => {
     let appliedForce = 6.4
     const transport = createSimulatedTransport({
       requireFlash: false,
@@ -434,7 +442,7 @@ describe("packages/client architecture boundaries", () => {
 
     await new Promise((r) => setTimeout(r, 220))
 
-    const sensor = hub.snapshot.forceSensors.C
+    const sensor = hub.snapshot.forceSensors.F
     expect(sensor).toBeDefined()
     expect(sensor?.deviceName).toBe("Force Sensor")
     expect(sensor?.pressed).toBe(true)
@@ -443,13 +451,13 @@ describe("packages/client architecture boundaries", () => {
 
     appliedForce = 0
     await new Promise((r) => setTimeout(r, 300))
-    const afterRelease = hub.snapshot.forceSensors.C
+    const afterRelease = hub.snapshot.forceSensors.F
     expect(afterRelease?.forceN).toBeLessThan(1)
     expect(afterRelease?.peakForceN).toBeGreaterThan(3)
 
-    hub.resetForcePeak("C")
-    expect(hub.snapshot.forceSensors.C?.peakForceN).toBe(
-      hub.snapshot.forceSensors.C?.forceN
+    hub.resetForcePeak("F")
+    expect(hub.snapshot.forceSensors.F?.peakForceN).toBe(
+      hub.snapshot.forceSensors.F?.forceN
     )
 
     await hub.disconnect()
@@ -475,11 +483,11 @@ describe("packages/client architecture boundaries", () => {
     expect(hub.snapshot.ultrasonicSensors.E?.distanceMm).toBe(285)
     expect(hub.snapshot.ultrasonicSensors.E?.minDistanceMm).toBe(285)
 
-    expect(hub.snapshot.colorDistanceSensors.F?.deviceName).toBe(
+    expect(hub.snapshot.colorDistanceSensors.B?.deviceName).toBe(
       "Color and Distance Sensor"
     )
     expect(
-      hub.snapshot.colorDistanceSensors.F?.distancePct
+      hub.snapshot.colorDistanceSensors.B?.distancePct
     ).toBeGreaterThanOrEqual(0)
 
     await hub.disconnect()

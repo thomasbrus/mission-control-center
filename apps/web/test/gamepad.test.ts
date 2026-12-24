@@ -898,7 +898,7 @@ describe("Controls UI with keyboard and on-screen sources", () => {
     expect(screen.getByText("No controller")).toBeInTheDocument()
 
     fireEvent.keyDown(window, { code: "KeyW", key: "w" })
-    await waitFor(() => expect(hub.motor("B").speed).toBeGreaterThan(200), {
+    await waitFor(() => expect(hub.motor("C").speed).toBeGreaterThan(200), {
       timeout: 1500,
     })
   })

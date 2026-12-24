@@ -60,11 +60,16 @@ it("orders mixed devices by hub and port, including when filtered to sensors", a
   )
 
   rerender(<DeviceGrid devices={devices} histories={{}} category="sensors" />)
-  expect(cardIds()).toEqual(
-    hubs.flatMap((entry) =>
-      PORT_NAMES.slice(2).map((port) => getDeviceAnchorId(entry.id, port))
-    )
-  )
+  expect(cardIds()).toEqual([
+    getDeviceAnchorId(hubs[0]!.id, "B"),
+    getDeviceAnchorId(hubs[0]!.id, "D"),
+    getDeviceAnchorId(hubs[0]!.id, "E"),
+    getDeviceAnchorId(hubs[0]!.id, "F"),
+    getDeviceAnchorId(hubs[1]!.id, "C"),
+    getDeviceAnchorId(hubs[1]!.id, "D"),
+    getDeviceAnchorId(hubs[1]!.id, "E"),
+    getDeviceAnchorId(hubs[1]!.id, "F"),
+  ])
 })
 
 it.each([
@@ -349,7 +354,7 @@ it("renders links only for ports with connected motors or sensors", async () => 
     findDeviceCategoryByAnchorId(devices, getDeviceAnchorId(hubs[0]!.id, "A"))
   ).toBe("motor")
   expect(
-    findDeviceCategoryByAnchorId(devices, getDeviceAnchorId(hubs[0]!.id, "C"))
+    findDeviceCategoryByAnchorId(devices, getDeviceAnchorId(hubs[0]!.id, "B"))
   ).toBe("sensor")
   expect(findDeviceCategoryByAnchorId(devices, "nonexistent")).toBeNull()
 })
