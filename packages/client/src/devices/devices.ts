@@ -20,6 +20,12 @@ import {
 import type { CommandScheduler, DeliveryOptions } from "../protocol/scheduler"
 import type { MotorLimitsSnapshot, SnapshotStore } from "./snapshot"
 
+function wrap180(deg: number): number {
+  const mod = (((Math.round(deg) + 180) % 360) + 360) % 360
+  const wrapped = mod - 180
+  return wrapped === 0 ? 0 : wrapped
+}
+
 export interface HsvColor {
   h: number
   s: number
@@ -206,12 +212,34 @@ export class Motor {
   }
 
   resetAngle(angle = 0): Promise<AckPacket> {
-    const payload = encodeMotorResetAnglePayload(this.portIndex, angle)
-    return this.scheduler.enqueue(
-      this.resourceKey,
-      HOST_OPCODE.MOTOR_RESET_ANGLE,
-      payload
-    )
+    const targetAngle = Math.round(angle)
+    const snap = this.store.getSnapshot().motors[this.port]
+    const physicalRaw = wrap180((snap?.angle ?? 0) + (snap?.rawOffset ?? 0))
+    const payload = encodeMotorResetAnglePayload(this.portIndex, targetAngle)
+    return this.scheduler
+      .enqueue(this.resourceKey, HOST_OPCODE.MOTOR_RESET_ANGLE, payload)
+      .then((ack) => {
+        const nextOffset = wrap180(physicalRaw - targetAngle)
+        this.store.update((prev) => {
+          const existing = prev.motors[this.port]
+          if (!existing) {
+            return prev
+          }
+          return {
+            ...prev,
+            motors: {
+              ...prev.motors,
+              [this.port]: {
+                ...existing,
+                angle: targetAngle,
+                rawOffset: nextOffset,
+              },
+            },
+            lastUpdatedAt: Date.now(),
+          }
+        })
+        return ack
+      })
   }
 
   trackTarget(targetAngle: number): void

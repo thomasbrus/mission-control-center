@@ -39,6 +39,7 @@ export interface SimulatedLifecycleTiming {
 }
 
 export interface SimulatedHubOptions {
+  deviceId?: string
   name?: string
   /** If true, first StartUserProgram times out or mismatches hash to exercise auto-flash. */
   requireFlash?: boolean
@@ -48,6 +49,10 @@ export interface SimulatedHubOptions {
   maxWriteSize?: number
   watchdogTimeoutMs?: number
   devices?: DeviceTypeCode[]
+  /** Optional initial physical rotor angles (in degrees) per port index. */
+  initialMotorAngles?: readonly number[]
+  /** Optional native LEGO device IDs per port index for motors (defaults to Technic Large / SPIKE Medium). */
+  motorDeviceIds?: readonly number[]
   /** Optional simulated Force Sensor input (0..10 N, or null for idle). */
   forceSource?: () => number | null
   /** Optional simulated Ultrasonic Sensor distance (0..2000 mm, or null for smooth wave). */
@@ -73,6 +78,7 @@ export interface SimulatedHubOptions {
 
 interface SimMotor {
   angle: number
+  physicalAngle: number
   speed: number
   targetSpeed: number
   load: number
@@ -81,6 +87,13 @@ interface SimMotor {
   remainingAngle: number
   trackTargetAngle: number | null
   stallMode: boolean
+  stallDutyLimit: number | null
+}
+
+function wrap180(deg: number): number {
+  const mod = (((Math.round(deg) + 180) % 360) + 360) % 360
+  const wrapped = mod - 180
+  return wrapped === 0 ? 0 : wrapped
 }
 
 const textEncoder = new TextEncoder()
@@ -173,10 +186,11 @@ export function createSimulatedTransport(
   let simForceN = 0
 
   const parser = new FrameParser()
-  const motors: Array<SimMotor | null> = devices.map((d) =>
+  const motors: Array<SimMotor | null> = devices.map((d, idx) =>
     d === DEVICE_TYPE.MOTOR
       ? {
-          angle: 0,
+          angle: wrap180(options.initialMotorAngles?.[idx] ?? 0),
+          physicalAngle: options.initialMotorAngles?.[idx] ?? 0,
           speed: 0,
           targetSpeed: 0,
           load: 0,
@@ -185,6 +199,7 @@ export function createSimulatedTransport(
           remainingAngle: 0,
           trackTargetAngle: null,
           stallMode: false,
+          stallDutyLimit: null,
         }
       : null
   )
@@ -208,6 +223,7 @@ export function createSimulatedTransport(
     if (m) {
       m.trackTargetAngle = null
       m.stallMode = false
+      m.stallDutyLimit = null
       m.stalled = false
       if (m.activeSeq !== 0) {
         const prevSeq = m.activeSeq
@@ -278,6 +294,16 @@ export function createSimulatedTransport(
 
     motors.forEach((m, idx) => {
       if (m) {
+        // Mirror Pybricks Motor(port, reset_angle=True) reading raw physical [-180, 179] on boot
+        m.angle = wrap180(m.physicalAngle)
+        m.speed = 0
+        m.targetSpeed = 0
+        m.stalled = false
+        m.activeSeq = 0
+        m.remainingAngle = 0
+        m.trackTargetAngle = null
+        m.stallMode = false
+        m.stallDutyLimit = null
         transport.emitNotification(
           wrapAppData({
             type: "motor_limits",
@@ -355,6 +381,7 @@ export function createSimulatedTransport(
             Math.sign(m.remainingAngle) * Math.abs(m.targetSpeed) * dtSec
           if (Math.abs(step) >= Math.abs(m.remainingAngle)) {
             m.angle += m.remainingAngle
+            m.physicalAngle += m.remainingAngle
             m.remainingAngle = 0
             m.speed = 0
             m.targetSpeed = 0
@@ -367,6 +394,7 @@ export function createSimulatedTransport(
             emitAck(transport, doneSeq, ACK_STATUS.DONE)
           } else {
             m.angle += step
+            m.physicalAngle += step
             m.remainingAngle -= step
             m.speed = Math.sign(m.remainingAngle) * Math.abs(m.targetSpeed)
           }
@@ -374,11 +402,13 @@ export function createSimulatedTransport(
           const diff = m.trackTargetAngle - m.angle
           const maxStep = 900 * dtSec
           if (Math.abs(diff) <= 0.5) {
+            m.physicalAngle += m.trackTargetAngle - m.angle
             m.angle = m.trackTargetAngle
             m.speed = 0
           } else {
             const step = Math.sign(diff) * Math.min(Math.abs(diff), maxStep)
             m.angle += step
+            m.physicalAngle += step
             m.speed = step / dtSec
           }
         } else {
@@ -386,10 +416,21 @@ export function createSimulatedTransport(
           if (Math.abs(m.speed) < 1) {
             m.speed = 0
           }
-          m.angle += m.speed * dtSec
+          const delta = m.speed * dtSec
+          m.angle += delta
+          m.physicalAngle += delta
         }
 
-        m.load = Math.round(Math.abs(m.speed) * 0.12)
+        const torqueCap =
+          m.stallDutyLimit !== null
+            ? Math.max(1, Math.round((350 * m.stallDutyLimit) / 100))
+            : 350
+        m.load = m.stalled
+          ? torqueCap
+          : Math.min(torqueCap, Math.round(Math.abs(m.speed) * 0.12))
+        if (m.stalled && !m.stallMode) {
+          m.stallDutyLimit = null
+        }
         const flags =
           (m.stalled ? MOTOR_STATE_FLAG.STALLED : 0) |
           (m.activeSeq !== 0 ? MOTOR_STATE_FLAG.BUSY : 0)
@@ -501,9 +542,10 @@ export function createSimulatedTransport(
         )
         nativeItems.push({
           deviceId:
-            idx === 0
+            options.motorDeviceIds?.[idx] ??
+            (idx === 0
               ? LEGO_DEVICE_TYPE_ID.TECHNIC_L_MOTOR
-              : LEGO_DEVICE_TYPE_ID.SPIKE_M_MOTOR,
+              : LEGO_DEVICE_TYPE_ID.SPIKE_M_MOTOR),
           location: idx,
           mode: 0,
           payload,
@@ -516,6 +558,7 @@ export function createSimulatedTransport(
   }
 
   const transport = new MockTransport({
+    deviceId: options.deviceId,
     name: options.name ?? "Simulated Technic Hub",
     connectLatencyMs: lifecycleTiming.connectMs ?? 0,
     writeLatencyMs: options.writeLatencyMs ?? 4,
@@ -705,6 +748,7 @@ export function createSimulatedTransport(
               case HOST_OPCODE.MOTOR_RUN_UNTIL_STALLED: {
                 const portIdx = view.getUint8(0)
                 const speed = view.getInt16(1, true)
+                const dutyLimit = view.getUint8(4)
                 const m = motors[portIdx]
                 if (!m) {
                   emitAck(t, frame.seq, ACK_STATUS.ERR, 2)
@@ -713,6 +757,8 @@ export function createSimulatedTransport(
                 preemptMotor(t, portIdx)
                 m.activeSeq = frame.seq
                 m.stallMode = true
+                m.stallDutyLimit =
+                  dutyLimit > 0 && dutyLimit < 100 ? dutyLimit : null
                 m.targetSpeed = Math.max(100, Math.abs(speed))
                 // Simulate a physical end-stop at +/-90 degrees from zero
                 const virtualStop = speed >= 0 ? 90 : -90

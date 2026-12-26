@@ -45,6 +45,10 @@ export interface MotorSnapshot {
   readonly stalled: boolean
   readonly busy: boolean
   readonly limits: MotorLimitsSnapshot | null
+  /** True once runtime `MOTOR_STATE` telemetry has been received for the current program run. */
+  readonly hasTelemetry?: boolean
+  /** Signed offset (`physical_raw - angle`, wrapped to `[-180, 179]`) updated on `resetAngle()`. */
+  readonly rawOffset?: number
   readonly deviceId?: number
   readonly deviceName?: string
 }
@@ -170,6 +174,8 @@ export function createInitialSnapshot(
         stalled: false,
         busy: false,
         limits: null,
+        hasTelemetry: false,
+        rawOffset: 0,
       }
     } else if (deviceType === DEVICE_TYPE.FORCE_SENSOR) {
       forceSensors[port] = {

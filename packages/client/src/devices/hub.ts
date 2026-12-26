@@ -52,6 +52,39 @@ import {
 
 const MAX_STDOUT_LINES = 500
 
+function clearMotorRuntimeTelemetry(
+  motors: HubSnapshot["motors"]
+): HubSnapshot["motors"] {
+  const next: Partial<
+    Record<PortName, NonNullable<HubSnapshot["motors"][PortName]>>
+  > = {}
+  let changed = false
+  for (const port of PORT_NAMES) {
+    const motor = motors[port]
+    if (!motor) {
+      continue
+    }
+    if (
+      motor.hasTelemetry ||
+      (motor.rawOffset ?? 0) !== 0 ||
+      motor.busy ||
+      motor.stalled
+    ) {
+      changed = true
+      next[port] = {
+        ...motor,
+        hasTelemetry: false,
+        rawOffset: 0,
+        busy: false,
+        stalled: false,
+      }
+    } else {
+      next[port] = motor
+    }
+  }
+  return changed ? next : motors
+}
+
 export interface ConnectHubOptions {
   transport: BleTransport
   watchdogTimeoutMs?: number
@@ -149,6 +182,10 @@ export class Hub {
     this.scheduler.startHeartbeat()
   }
 
+  get id(): string | undefined {
+    return this.transport.deviceId
+  }
+
   get snapshot(): HubSnapshot {
     return this.store.getSnapshot()
   }
@@ -244,13 +281,19 @@ export class Hub {
       await stopUserProgram(this.transport, 300)
     }
     this.store.update((prev) => {
-      if (!prev.programRunning && !prev.watchdogTripped) {
+      const nextMotors = clearMotorRuntimeTelemetry(prev.motors)
+      if (
+        !prev.programRunning &&
+        !prev.watchdogTripped &&
+        nextMotors === prev.motors
+      ) {
         return prev
       }
       return {
         ...prev,
         programRunning: false,
         watchdogTripped: false,
+        motors: nextMotors,
         lastUpdatedAt: Date.now(),
       }
     })
@@ -321,22 +364,33 @@ export class Hub {
         const nativeInfo = prev.nativePorts[port]
         nextPorts[port] = deviceType
         if (deviceType === DEVICE_TYPE.MOTOR) {
-          nextMotors[port] = prev.motors[port] ?? {
-            port,
-            angle: 0,
-            speed: 0,
-            load: 0,
-            stalled: false,
-            busy: false,
-            limits: null,
-            ...(nativeInfo &&
-            isMotorWithRotationSensorDeviceId(nativeInfo.deviceId)
-              ? {
-                  deviceId: nativeInfo.deviceId,
-                  deviceName: nativeInfo.deviceName,
+          const prevMotor = prev.motors[port]
+          nextMotors[port] =
+            prevMotor?.hasTelemetry === true
+              ? prevMotor
+              : {
+                  port,
+                  angle: 0,
+                  speed: 0,
+                  load: 0,
+                  stalled: false,
+                  busy: false,
+                  limits: prevMotor?.limits ?? null,
+                  hasTelemetry: false,
+                  rawOffset: 0,
+                  ...(nativeInfo &&
+                  isMotorWithRotationSensorDeviceId(nativeInfo.deviceId)
+                    ? {
+                        deviceId: nativeInfo.deviceId,
+                        deviceName: nativeInfo.deviceName,
+                      }
+                    : prevMotor?.deviceId !== undefined
+                      ? {
+                          deviceId: prevMotor.deviceId,
+                          deviceName: prevMotor.deviceName,
+                        }
+                      : {}),
                 }
-              : {}),
-          }
         } else if (deviceType === DEVICE_TYPE.FORCE_SENSOR) {
           nextForceSensors[port] = prev.forceSensors[port] ?? {
             port,
@@ -484,6 +538,9 @@ export class Hub {
           watchdogTripped: event.isUserProgramRunning
             ? prev.watchdogTripped
             : false,
+          motors: programStopped
+            ? clearMotorRuntimeTelemetry(prev.motors)
+            : prev.motors,
           lastUpdatedAt: Date.now(),
         }))
       }
@@ -681,6 +738,8 @@ export class Hub {
                   ? !decoded.done
                   : (existing?.busy ?? false),
               limits: existing?.limits ?? null,
+              hasTelemetry: existing?.hasTelemetry ?? false,
+              rawOffset: existing?.rawOffset ?? 0,
               deviceId: msg.deviceId,
               deviceName,
             }
@@ -776,6 +835,8 @@ export class Hub {
             stalled: false,
             busy: false,
             limits: null,
+            hasTelemetry: false,
+            rawOffset: 0,
             ...(nativeInfo &&
             isMotorWithRotationSensorDeviceId(nativeInfo.deviceId)
               ? {
@@ -822,6 +883,8 @@ export class Hub {
             stalled: false,
             busy: false,
             limits: null,
+            hasTelemetry: false,
+            rawOffset: 0,
             ...(nativeInfo &&
             isMotorWithRotationSensorDeviceId(nativeInfo.deviceId)
               ? {
@@ -845,6 +908,8 @@ export class Hub {
                 load: packet.load,
                 stalled: packet.stalled,
                 busy: packet.busy,
+                hasTelemetry: true,
+                rawOffset: existing.rawOffset ?? 0,
               },
             },
             lastUpdatedAt: Date.now(),
@@ -1028,6 +1093,8 @@ export class Hub {
           stalled: false,
           busy: false,
           limits: null,
+          hasTelemetry: false,
+          rawOffset: 0,
           ...(nativeInfo &&
           isMotorWithRotationSensorDeviceId(nativeInfo.deviceId)
             ? {

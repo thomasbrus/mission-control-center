@@ -99,6 +99,17 @@ const ROTATION_SENSOR_MOTOR_DEVICE_IDS = new Set<number>([
   LEGO_DEVICE_TYPE_ID.TECHNIC_L_ANGULAR_MOTOR,
 ])
 
+/** Motors with built-in absolute encoders that report physical [-180°, 179°] on boot. */
+const ABSOLUTE_ENCODER_MOTOR_DEVICE_IDS = new Set<number>([
+  LEGO_DEVICE_TYPE_ID.TECHNIC_L_MOTOR,
+  LEGO_DEVICE_TYPE_ID.TECHNIC_XL_MOTOR,
+  LEGO_DEVICE_TYPE_ID.SPIKE_M_MOTOR,
+  LEGO_DEVICE_TYPE_ID.SPIKE_L_MOTOR,
+  LEGO_DEVICE_TYPE_ID.SPIKE_S_MOTOR,
+  LEGO_DEVICE_TYPE_ID.TECHNIC_M_ANGULAR_MOTOR,
+  LEGO_DEVICE_TYPE_ID.TECHNIC_L_ANGULAR_MOTOR,
+])
+
 const LEGO_DEVICE_NAMES: Record<number, string> = {
   [LEGO_DEVICE_TYPE_ID.NONE]: "Empty",
   [LEGO_DEVICE_TYPE_ID.LPF2_MMOTOR]: "Powered Up Medium Motor",
@@ -128,6 +139,10 @@ const LEGO_DEVICE_NAMES: Record<number, string> = {
 
 export function isMotorWithRotationSensorDeviceId(deviceId: number): boolean {
   return ROTATION_SENSOR_MOTOR_DEVICE_IDS.has(deviceId)
+}
+
+export function isAbsoluteEncoderMotorDeviceId(deviceId: number): boolean {
+  return ABSOLUTE_ENCODER_MOTOR_DEVICE_IDS.has(deviceId)
 }
 
 export function getLegoDeviceName(deviceId: number): string {

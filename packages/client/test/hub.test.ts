@@ -396,9 +396,11 @@ describe("connectHub end-to-end", () => {
     await new Promise((resolve) => setTimeout(resolve, 200))
     expect(Math.abs(motor.angle - -30)).toBeLessThanOrEqual(5)
 
-    const stallAck = await motor.runUntilStalled(600, "coast", 50)
+    const stallAck = await motor.runUntilStalled(600, "coast", 25)
     expect(stallAck.status).toBe(ACK_STATUS.DONE)
     expect(motor.angle).toBeGreaterThanOrEqual(80)
+    // Duty limit of 25% caps simulated stall load below 350 mNm max torque (~88 mNm)
+    expect(motor.load).toBeLessThanOrEqual(95)
 
     await hub.disconnect()
   })
@@ -414,20 +416,28 @@ describe("packages/client architecture boundaries", () => {
       .map((f) => readFileSync(resolve(dir, f), "utf8"))
   }
 
-  it("enforces one-way layer imports: transport -> ble -> protocol -> devices", () => {
+  it("enforces one-way layer imports: transport -> ble -> protocol -> devices -> persistence", () => {
     for (const content of readLayerFiles("transport")) {
-      expect(content).not.toMatch(/from\s+["']\.\.\/(ble|protocol|devices)/)
+      expect(content).not.toMatch(
+        /from\s+["']\.\.\/(ble|protocol|devices|persistence)/
+      )
       expect(content).not.toMatch(/from\s+["']react/)
     }
     for (const content of readLayerFiles("ble")) {
-      expect(content).not.toMatch(/from\s+["']\.\.\/(protocol|devices)/)
+      expect(content).not.toMatch(
+        /from\s+["']\.\.\/(protocol|devices|persistence)/
+      )
       expect(content).not.toMatch(/from\s+["']react/)
     }
     for (const content of readLayerFiles("protocol")) {
-      expect(content).not.toMatch(/from\s+["']\.\.\/devices/)
+      expect(content).not.toMatch(/from\s+["']\.\.\/(devices|persistence)/)
       expect(content).not.toMatch(/from\s+["']react/)
     }
     for (const content of readLayerFiles("devices")) {
+      expect(content).not.toMatch(/from\s+["']\.\.\/persistence/)
+      expect(content).not.toMatch(/from\s+["']react/)
+    }
+    for (const content of readLayerFiles("persistence")) {
       expect(content).not.toMatch(/from\s+["']react/)
     }
   })

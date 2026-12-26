@@ -453,11 +453,22 @@ def main():
     last_battery_ms = 0
     watchdog_tripped = False
 
+    def restore_stall_torque(port_idx, st):
+        if st is not None and st[3] is not None:
+            dev = devices[port_idx]
+            if dev is not None and device_types[port_idx] == DEV_MOTOR:
+                try:
+                    dev.control.limits(torque=st[3])
+                except Exception:
+                    pass
+
     def preempt_port(port_idx):
         prev = active_seq[port_idx]
+        st = stall_tasks[port_idx]
+        stall_tasks[port_idx] = None
+        restore_stall_torque(port_idx, st)
         if prev != 0:
             active_seq[port_idx] = 0
-            stall_tasks[port_idx] = None
             send_ack(prev, STATUS_CANCELLED, 0)
 
     def clear_port(port_idx):
@@ -677,17 +688,43 @@ def main():
             if len(payload) < 5:
                 send_ack(seq, STATUS_ERR, 1)
                 return
-            port_idx, speed, then_mode, _duty_limit = ustruct.unpack("<BhBB", payload)
+            port_idx, speed, then_mode, duty_limit = ustruct.unpack("<BhBB", payload)
             if port_idx >= len(devices):
                 send_ack(seq, STATUS_ERR, 2)
                 return
             preempt_port(port_idx)
-            if not invoke_device(port_idx, True, lambda d: d.run(speed)):
+            orig_torque_box = [None]
+
+            def _start_stall(d):
+                if 0 < duty_limit < 100:
+                    _, _, orig_torque = d.control.limits()
+                    limited = (orig_torque * duty_limit) // 100
+                    if limited < 1:
+                        limited = 1
+                    d.control.limits(torque=limited)
+                    orig_torque_box[0] = orig_torque
+                try:
+                    d.run(speed)
+                except Exception:
+                    if orig_torque_box[0] is not None:
+                        try:
+                            d.control.limits(torque=orig_torque_box[0])
+                        except Exception:
+                            pass
+                        orig_torque_box[0] = None
+                    raise
+
+            if not invoke_device(port_idx, True, _start_stall):
                 send_ack(seq, STATUS_ERR, 2)
                 return
             now_ms = watch.time()
             active_seq[port_idx] = seq
-            stall_tasks[port_idx] = (then_mode, now_ms + 150, now_ms + 4000)
+            stall_tasks[port_idx] = (
+                then_mode,
+                now_ms + 150,
+                now_ms + 4000,
+                orig_torque_box[0],
+            )
             send_ack(seq, STATUS_ACK, 0)
             return
 
@@ -736,10 +773,11 @@ def main():
                 st = stall_tasks[idx]
                 try:
                     if st is not None:
-                        then_mode, ready_ms, timeout_ms = st
+                        then_mode, ready_ms, timeout_ms, _orig_torque = st
                         if now >= timeout_ms or (now >= ready_ms and dev.stalled()):
                             stall_tasks[idx] = None
                             active_seq[idx] = 0
+                            restore_stall_torque(idx, st)
                             if then_mode == 0:
                                 dev.stop()
                             elif then_mode == 2:

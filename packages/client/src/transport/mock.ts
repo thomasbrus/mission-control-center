@@ -6,6 +6,7 @@ import type {
 import { WriteQueue } from "./write-queue"
 
 export interface MockTransportOptions {
+  deviceId?: string
   name?: string
   connectLatencyMs?: number
   writeLatencyMs?: number
@@ -44,6 +45,7 @@ function defaultPnpId(): Uint8Array {
 }
 
 export class MockTransport implements BleTransport {
+  readonly deviceId?: string
   readonly name: string
   readonly writes: Uint8Array[] = []
 
@@ -61,6 +63,7 @@ export class MockTransport implements BleTransport {
   ) => void | Promise<void>
 
   constructor(options: MockTransportOptions = {}) {
+    this.deviceId = options.deviceId
     this.name = options.name ?? "Mock Pybricks Hub"
     this.connectLatencyMs = options.connectLatencyMs ?? 0
     this.writeLatencyMs = options.writeLatencyMs ?? 0
