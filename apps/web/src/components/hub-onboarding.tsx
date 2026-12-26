@@ -6,6 +6,7 @@ import {
 } from "@workspace/ui/components/alert"
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
+import { Checkbox } from "@workspace/ui/components/checkbox"
 import {
   Card,
   CardContent,
@@ -36,7 +37,6 @@ import {
   CircleIcon,
   CpuIcon,
   ExternalLinkIcon,
-  InfoIcon,
   Loader2Icon,
   PlayIcon,
 } from "lucide-react"
@@ -205,7 +205,7 @@ export interface HubOnboardingProps {
   readonly isSimulated: boolean
   readonly flashProgress: FlashProgress | null
   readonly webBluetoothStatus?: WebBluetoothStatus
-  readonly onConnectReal: () => void
+  readonly onConnectReal: (options?: { skipUpload?: boolean }) => void
   readonly onConnectSimulated: () => void
 }
 
@@ -220,6 +220,7 @@ export function HubOnboarding({
   const detectedStatus = useWebBluetoothStatus()
   const webBluetoothStatus = webBluetoothStatusOverride ?? detectedStatus
   const webBluetoothSupported = webBluetoothStatus === "supported"
+  const [skipUpload, setSkipUpload] = useState(false)
 
   if (connecting) {
     const steps = getConnectionSteps(isSimulated, flashProgress)
@@ -396,17 +397,24 @@ export function HubOnboarding({
             </CardContent>
           </div>
 
-          <CardFooter className="flex-col items-stretch gap-2.5 border-t border-border pt-3">
-            <p className="flex items-start gap-2 text-sm leading-relaxed text-muted-foreground">
-              <span className="flex h-lh shrink-0 items-center">
-                <InfoIcon className="size-4" />
-              </span>
-              <span>{m.onboarding_upload_notice()}</span>
-            </p>
+          <CardFooter className="flex-col items-stretch gap-3 border-t border-border pt-3">
+            <label
+              className={cn(
+                "flex items-center gap-2.5 text-sm text-foreground select-none",
+                !webBluetoothSupported && "cursor-not-allowed opacity-50"
+              )}
+            >
+              <Checkbox
+                checked={skipUpload}
+                disabled={!webBluetoothSupported}
+                onCheckedChange={(checked) => setSkipUpload(checked === true)}
+              />
+              <span>{m.onboarding_skip_upload_label()}</span>
+            </label>
             <Button
               variant={webBluetoothSupported ? "default" : "outline"}
               disabled={!webBluetoothSupported}
-              onClick={onConnectReal}
+              onClick={() => onConnectReal({ skipUpload })}
             >
               <BluetoothIcon data-icon="inline-start" />
               {m.onboarding_connect_button()}

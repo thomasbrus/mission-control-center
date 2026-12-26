@@ -268,11 +268,17 @@ export function clearHubRegistryError(): void {
   }
 }
 
+interface ConnectTransportOptions {
+  requireFlash?: boolean
+  fastStart?: boolean
+  replaceEntryId?: string
+}
+
 async function connectWithTransport(
   mode: "bluetooth" | "simulated",
-  requireFlash = false,
-  replaceEntryId?: string
+  options: ConnectTransportOptions = {}
 ): Promise<void> {
+  const { requireFlash = false, fastStart = false, replaceEntryId } = options
   if (registry.state.connecting) {
     return
   }
@@ -332,6 +338,7 @@ async function connectWithTransport(
 
     const hub = await connectHub({
       transport,
+      fastStart,
       watchdogTimeoutMs: 500,
       onFlashProgress: (progress) => {
         emit({
@@ -439,12 +446,19 @@ async function connectWithTransport(
   }
 }
 
-export function connectRealHub(): Promise<void> {
-  return connectWithTransport("bluetooth")
+export function connectRealHub(options?: {
+  skipUpload?: boolean
+}): Promise<void> {
+  return connectWithTransport("bluetooth", {
+    fastStart: options?.skipUpload ?? false,
+  })
 }
 
 export function connectSimulatedHub(requireFlash = false): Promise<void> {
-  return connectWithTransport("simulated", requireFlash)
+  return connectWithTransport("simulated", {
+    requireFlash,
+    fastStart: !requireFlash,
+  })
 }
 
 export function reconnectHub(id: string): Promise<void> {
@@ -452,10 +466,11 @@ export function reconnectHub(id: string): Promise<void> {
   if (!entry) {
     return Promise.resolve()
   }
-  if (entry.isSimulated) {
-    return connectWithTransport("simulated", false, id)
-  }
-  return connectWithTransport("bluetooth", false, id)
+  return connectWithTransport(entry.isSimulated ? "simulated" : "bluetooth", {
+    requireFlash: false,
+    fastStart: true,
+    replaceEntryId: id,
+  })
 }
 
 export function renameHub(id: string, rawAlias: string): void {

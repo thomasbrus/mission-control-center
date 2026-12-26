@@ -97,7 +97,7 @@ describe("ensureRuntimeRunning", () => {
         maxUserProgramSize: 32768,
         numOfSlots: 5,
       },
-      { helloTimeoutMs: 200, postFlashHelloTimeoutMs: 200 }
+      { fastStart: true, helloTimeoutMs: 200, postFlashHelloTimeoutMs: 200 }
     )
 
     expect(result.flashed).toBe(false)
@@ -136,6 +136,7 @@ describe("ensureRuntimeRunning", () => {
           numOfSlots: 5,
         },
         {
+          fastStart: true,
           helloTimeoutMs: 20,
           postFlashHelloTimeoutMs: 50,
           runtimeMpy: new Uint8Array([1, 2, 3, 4]),
@@ -191,6 +192,7 @@ describe("ensureRuntimeRunning", () => {
         numOfSlots: 5,
       },
       {
+        fastStart: true,
         helloTimeoutMs: 50,
         postFlashHelloTimeoutMs: 200,
         runtimeMpy: new Uint8Array([1, 2, 3, 4]),
@@ -199,6 +201,125 @@ describe("ensureRuntimeRunning", () => {
 
     expect(result.flashed).toBe(true)
     expect(Array.from(result.helloPayload)).toEqual(Array.from(helloPayload))
+  })
+
+  it("uploads without starting slot 0 first by default", async () => {
+    const transport = new MockTransport({ maxWriteSize: 256 })
+    await transport.connect()
+
+    const helloPayload = encodeTelemetryPacket({
+      type: "hello",
+      protocolVersion: PROTOCOL_VERSION,
+      runtimeHash: RUNTIME_HASH,
+      hubType: HUB_TYPE.INVENTOR_HUB,
+      portCount: 6,
+      devices: [
+        DEVICE_TYPE.MOTOR,
+        DEVICE_TYPE.NONE,
+        DEVICE_TYPE.NONE,
+        DEVICE_TYPE.NONE,
+        DEVICE_TYPE.NONE,
+        DEVICE_TYPE.NONE,
+      ],
+    })
+
+    const commands: number[] = []
+    const origWrite = transport.writeControl.bind(transport)
+    transport.writeControl = async (data: Uint8Array) => {
+      commands.push(data[0]!)
+      await origWrite(data)
+      if (data[0] === PYBRICKS_COMMAND.START_USER_PROGRAM) {
+        const notif = new Uint8Array(1 + helloPayload.length)
+        notif[0] = PYBRICKS_EVENT.WRITE_APP_DATA
+        notif.set(helloPayload, 1)
+        transport.emitNotification(notif)
+      }
+    }
+
+    const result = await ensureRuntimeRunning(
+      transport,
+      {
+        maxWriteSize: 256,
+        flags: 0,
+        maxUserProgramSize: 32768,
+        numOfSlots: 5,
+      },
+      {
+        postFlashHelloTimeoutMs: 200,
+        runtimeMpy: new Uint8Array([1, 2, 3, 4]),
+      }
+    )
+
+    expect(result.flashed).toBe(true)
+    expect(
+      commands.filter((c) => c === PYBRICKS_COMMAND.START_USER_PROGRAM)
+    ).toHaveLength(1)
+    expect(commands.indexOf(PYBRICKS_COMMAND.WRITE_USER_RAM)).toBeLessThan(
+      commands.indexOf(PYBRICKS_COMMAND.START_USER_PROGRAM)
+    )
+  })
+
+  it("does not retry fast-start when slot 0 starts a non-matching program", async () => {
+    const transport = new MockTransport({ maxWriteSize: 256 })
+    await transport.connect()
+
+    const helloPayload = encodeTelemetryPacket({
+      type: "hello",
+      protocolVersion: PROTOCOL_VERSION,
+      runtimeHash: RUNTIME_HASH,
+      hubType: HUB_TYPE.INVENTOR_HUB,
+      portCount: 6,
+      devices: [
+        DEVICE_TYPE.NONE,
+        DEVICE_TYPE.NONE,
+        DEVICE_TYPE.NONE,
+        DEVICE_TYPE.NONE,
+        DEVICE_TYPE.NONE,
+        DEVICE_TYPE.NONE,
+      ],
+    })
+
+    let startCount = 0
+    const origWrite = transport.writeControl.bind(transport)
+    transport.writeControl = async (data: Uint8Array) => {
+      await origWrite(data)
+      if (data[0] === PYBRICKS_COMMAND.START_USER_PROGRAM) {
+        startCount++
+        if (startCount === 1) {
+          // Simulate an unrelated user program running in slot 0 without emitting HELLO
+          const status = new Uint8Array(5)
+          const view = new DataView(status.buffer)
+          view.setUint8(0, PYBRICKS_EVENT.STATUS_REPORT)
+          view.setUint32(1, 1 << 6, true) // USER_PROGRAM_RUNNING
+          transport.emitNotification(status)
+        } else {
+          const notif = new Uint8Array(1 + helloPayload.length)
+          notif[0] = PYBRICKS_EVENT.WRITE_APP_DATA
+          notif.set(helloPayload, 1)
+          transport.emitNotification(notif)
+        }
+      }
+    }
+
+    const result = await ensureRuntimeRunning(
+      transport,
+      {
+        maxWriteSize: 256,
+        flags: 0,
+        maxUserProgramSize: 32768,
+        numOfSlots: 5,
+      },
+      {
+        fastStart: true,
+        helloTimeoutMs: 25,
+        postFlashHelloTimeoutMs: 200,
+        runtimeMpy: new Uint8Array([1, 2, 3, 4]),
+      }
+    )
+
+    expect(result.flashed).toBe(true)
+    // Once for fast-start probe, once after uploading — never twice for the non-matching slot 0
+    expect(startCount).toBe(2)
   })
 })
 

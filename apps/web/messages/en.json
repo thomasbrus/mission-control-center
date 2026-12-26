@@ -46,6 +46,7 @@
 
   "header_add_hub": "Add Hub",
   "header_more_add_hub_options_aria": "More add hub options",
+  "header_add_hub_skip_upload": "Add Hub (already installed)",
   "header_add_demo_hub": "Add Demo Hub",
   "header_start_all": "Start All",
   "header_start_program": "Start Program",
@@ -76,7 +77,7 @@
   "onboarding_alert_unsupported_description": "This browser does not support Web Bluetooth. Open this app in Chrome, Edge, or Opera — or try the interactive demo.",
   "onboarding_checklist_power": "Power on a hub with Pybricks firmware (blinking blue).",
   "onboarding_checklist_pair": "Click Connect Hub and pick your hub in the browser prompt.",
-  "onboarding_upload_notice": "Uploads and starts a control program on your hub.",
+  "onboarding_skip_upload_label": "I already have the required control program on my hub.",
   "onboarding_connect_button": "Connect Hub",
   "onboarding_demo_title": "Try the Demo",
   "onboarding_demo_badge": "No hub needed",

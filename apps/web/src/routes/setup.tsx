@@ -32,7 +32,7 @@ function SetupPage() {
       connecting={connecting}
       isSimulated={connectingMode === "simulated"}
       flashProgress={flashProgress}
-      onConnectReal={() => void connectRealHub()}
+      onConnectReal={(options) => void connectRealHub(options)}
       onConnectSimulated={() => void connectSimulatedHub(true)}
     />
   )

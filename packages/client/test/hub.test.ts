@@ -25,6 +25,7 @@ describe("connectHub end-to-end", () => {
 
     const hub = await connectHub({
       transport,
+      fastStart: true,
       onFlashProgress: (p) => progressEvents.push(p),
     })
 
@@ -272,8 +273,8 @@ describe("connectHub end-to-end", () => {
       transport.writes.some((w) => w[0] === PYBRICKS_COMMAND.STOP_USER_PROGRAM)
     ).toBe(true)
 
-    // Reconnecting on the same hub works cleanly without needing to re-flash
-    const hub2 = await connectHub({ transport })
+    // Reconnecting on the same hub works cleanly without needing to re-flash when fastStart is enabled
+    const hub2 = await connectHub({ transport, fastStart: true })
     expect(hub2.snapshot.connectionState).toBe("connected")
     expect(hub2.snapshot.programRunning).toBe(true)
     expect(hub2.snapshot.flashedOnConnect).toBe(false)
@@ -345,6 +346,7 @@ describe("connectHub end-to-end", () => {
 
     const hub = await connectHub({
       transport,
+      fastStart: true,
       watchdogTimeoutMs: 1000,
       onFlashProgress: (progress) => {
         if (!phaseTimestamps.has(progress.phase)) {

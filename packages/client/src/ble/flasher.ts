@@ -22,6 +22,8 @@ export interface FlashProgress {
 }
 
 export interface AutoFlashOptions {
+  /** Try starting slot 0 before uploading to reuse a matching runtime (default: false). */
+  fastStart?: boolean
   helloTimeoutMs?: number
   postFlashHelloTimeoutMs?: number
   onFlashProgress?: (progress: FlashProgress) => void
@@ -194,6 +196,7 @@ export async function ensureRuntimeRunning(
   capabilities: HubCapabilities,
   options: AutoFlashOptions = {}
 ): Promise<AutoFlashResult> {
+  const fastStart = options.fastStart ?? false
   const helloTimeoutMs = options.helloTimeoutMs ?? 400
   const postFlashHelloTimeoutMs = options.postFlashHelloTimeoutMs ?? 4000
   const runtimeMpy = options.runtimeMpy ?? RUNTIME_MPY
@@ -214,52 +217,57 @@ export async function ensureRuntimeRunning(
     })
   }
 
-  // Fast path: start slot 0 and await matching HELLO.
-  // Track whether the hub reports a user program already running; if so, stop it
-  // and retry the fast path once so we don't needlessly re-flash a matching slot 0.
-  // On freshly flashed firmware (empty slot 0), START_USER_PROGRAM returns an ATT error
-  // (surfaced by Web Bluetooth as "GATT operation failed for unknown reason") — fall through to auto-flash.
-  emitProgress("checking", 0)
-  let observedProgramRunning = false
-  const unsubRunningCheck = transport.onNotification((data) => {
-    const event = parsePybricksEvent(data)
-    if (event?.type === "status_report") {
-      observedProgramRunning = event.isUserProgramRunning
-    }
-  })
+  if (fastStart) {
+    // Fast path: start slot 0 and await matching HELLO.
+    // On freshly flashed firmware (empty slot 0), START_USER_PROGRAM returns an ATT error
+    // (surfaced by Web Bluetooth as "GATT operation failed for unknown reason") — fall through to auto-flash.
+    emitProgress("checking", 0)
+    let observedProgramRunning = false
+    const unsubRunningCheck = transport.onNotification((data) => {
+      const event = parsePybricksEvent(data)
+      if (event?.type === "status_report") {
+        observedProgramRunning = event.isUserProgramRunning
+      }
+    })
 
-  const tryFastStart = async (): Promise<Uint8Array | null> => {
-    const fastHelloWait = waitForHello(transport, helloTimeoutMs)
-    try {
-      await transport.writeControl(encodeStartUserProgram(0))
+    const tryFastStart = async (): Promise<{
+      payload: Uint8Array | null
+      writeFailed: boolean
+    }> => {
+      const fastHelloWait = waitForHello(transport, helloTimeoutMs)
+      try {
+        await transport.writeControl(encodeStartUserProgram(0))
+      } catch {
+        fastHelloWait.cancel()
+        return { payload: null, writeFailed: true }
+      }
       const res = await fastHelloWait.promise
-      return res.payload
-    } catch {
-      fastHelloWait.cancel()
-      return null
+      return { payload: res.payload, writeFailed: false }
     }
-  }
 
-  let fastHello = await tryFastStart()
-  if (!fastHello && observedProgramRunning) {
-    try {
-      await stopUserProgram(transport, 300)
-      fastHello = await tryFastStart()
-    } catch {
-      fastHello = null
+    let { payload: fastHello, writeFailed } = await tryFastStart()
+    // Only stop and retry if START_USER_PROGRAM was rejected while another program was already running,
+    // not if slot 0 started and timed out without emitting HELLO.
+    if (!fastHello && writeFailed && observedProgramRunning) {
+      try {
+        await stopUserProgram(transport, 300)
+        ;({ payload: fastHello } = await tryFastStart())
+      } catch {
+        fastHello = null
+      }
     }
-  }
-  unsubRunningCheck()
+    unsubRunningCheck()
 
-  if (fastHello) {
-    const header = parseHelloHeader(fastHello)
-    if (
-      header &&
-      header.protocolVersion === expectedProtocolVersion &&
-      header.runtimeHash === expectedHash
-    ) {
-      emitProgress("ready", totalBytes)
-      return { helloPayload: fastHello, flashed: false }
+    if (fastHello) {
+      const header = parseHelloHeader(fastHello)
+      if (
+        header &&
+        header.protocolVersion === expectedProtocolVersion &&
+        header.runtimeHash === expectedHash
+      ) {
+        emitProgress("ready", totalBytes)
+        return { helloPayload: fastHello, flashed: false }
+      }
     }
   }
 

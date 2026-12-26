@@ -55,6 +55,8 @@ const MAX_STDOUT_LINES = 500
 export interface ConnectHubOptions {
   transport: BleTransport
   watchdogTimeoutMs?: number
+  /** Try starting slot 0 before uploading to reuse a matching runtime (default: false). */
+  fastStart?: boolean
   helloTimeoutMs?: number
   postFlashHelloTimeoutMs?: number
   onFlashProgress?: (progress: FlashProgress) => void
@@ -66,6 +68,8 @@ export interface DisconnectHubOptions {
 }
 
 export interface StartProgramOptions {
+  /** Try starting slot 0 before uploading (default: true on an active BLE connection). */
+  fastStart?: boolean
   helloTimeoutMs?: number
   postFlashHelloTimeoutMs?: number
   onFlashProgress?: (progress: FlashProgress) => void
@@ -264,6 +268,7 @@ export class Hub {
       this.transport,
       this.capabilities,
       {
+        fastStart: options.fastStart ?? true,
         helloTimeoutMs: options.helloTimeoutMs,
         postFlashHelloTimeoutMs: options.postFlashHelloTimeoutMs,
         onFlashProgress: options.onFlashProgress,
@@ -1148,6 +1153,7 @@ export async function connectHub(options: ConnectHubOptions): Promise<Hub> {
     transport,
     capabilities,
     {
+      fastStart: options.fastStart ?? false,
       helloTimeoutMs: options.helloTimeoutMs,
       postFlashHelloTimeoutMs: options.postFlashHelloTimeoutMs,
       onFlashProgress: options.onFlashProgress,

@@ -39,6 +39,10 @@ it("renders onboarding at the setup route without a hub", async () => {
     )
   ).toBeInTheDocument()
   expect(screen.getByText("Connect Your Hub")).toBeInTheDocument()
+  const skipUploadCheckbox = screen.getByRole("checkbox", {
+    name: "I already have the required control program on my hub.",
+  })
+  expect(skipUploadCheckbox).not.toBeChecked()
   expect(
     screen.getByRole("button", { name: /Start Demo/i })
   ).toBeInTheDocument()

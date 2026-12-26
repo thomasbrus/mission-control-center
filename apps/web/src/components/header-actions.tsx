@@ -153,7 +153,11 @@ export function HeaderActions({
             </Button>
             <Menu
               onAction={(value) => {
-                if (value === "demo") void connectSimulatedHub(false)
+                if (value === "skip-upload") {
+                  void connectRealHub({ skipUpload: true })
+                } else if (value === "demo") {
+                  void connectSimulatedHub(false)
+                }
               }}
             >
               <Tooltip>
@@ -177,6 +181,9 @@ export function HeaderActions({
                 <TooltipContent>{m.common_more_options()}</TooltipContent>
               </Tooltip>
               <MenuContent side="bottom" align="end">
+                <MenuItem value="skip-upload">
+                  {m.header_add_hub_skip_upload()}
+                </MenuItem>
                 <MenuItem value="demo">{m.header_add_demo_hub()}</MenuItem>
               </MenuContent>
             </Menu>
